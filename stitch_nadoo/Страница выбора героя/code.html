@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<title>Nadoo - Выбор персонажа</title>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .material-symbols-outlined.fill {
+            font-variation-settings: 'FILL' 1;
+        }
+        body {
+            background-color: #0c0e17;
+            font-family: 'Manrope', sans-serif;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+        }
+        .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(0, 236, 236, 0.15);
+        }
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        .bg-gradient-emerald {
+            background: linear-gradient(135deg, #00ecec 0%, #009393 100%);
+        }
+        .icon-fill {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+<!-- Tailwind Config -->
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+              "background": "#0c0e17",
+              "surface": "#0c0e17",
+              "primary": "#cd96ff",
+              "on-background": "#f0f0fd",
+              "on-surface": "#f0f0fd",
+              "on-surface-variant": "#aaaab7",
+              "primary-container": "#c484ff",
+              "surface-container-low": "#11131d",
+              "surface-container-highest": "#222532",
+              "outline-variant": "#464752",
+              "secondary": "#00ecec",
+              "tertiary": "#ff51fa"
+            },
+        "borderRadius": {
+              "DEFAULT": "1rem",
+              "lg": "2rem",
+              "xl": "3rem",
+              "full": "9999px"
+            },
+        "spacing": {
+              "container-padding": "20px",
+              "md": "16px",
+              "unit": "4px",
+              "xs": "4px",
+              "xl": "32px",
+              "sm": "8px",
+              "gutter": "12px",
+              "lg": "24px"
+            },
+        "fontFamily": {
+              "headline": ["Plus Jakarta Sans", "sans-serif"],
+              "body": ["Manrope", "sans-serif"],
+              "inter": ["Inter", "sans-serif"],
+              "h1": ["Plus Jakarta Sans", "sans-serif"],
+              "h2": ["Plus Jakarta Sans", "sans-serif"]
+            },
+        "fontSize": {
+              "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+              "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+              "label-sm": ["12px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+              "body-md": ["16px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}],
+              "body-lg": ["18px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}]
+            }
+      },
+    },
+  }
+</script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen pb-40">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<button class="text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>menu</span>
+</button>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>notifications</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-grow pt-24 px-container-padding space-y-lg max-w-2xl mx-auto w-full">
+<!-- Character Showcase Card -->
+<div class="relative w-full aspect-[3/4] glass-panel rounded-[2rem] overflow-hidden flex flex-col justify-end glow-cyan group">
+<!-- Background Glow -->
+<div class="absolute inset-0 bg-gradient-to-b from-secondary/5 to-transparent pointer-events-none"></div>
+<!-- Character Image -->
+<img alt="Zayka Character" class="absolute inset-0 w-full h-full object-cover object-center z-0 filter contrast-125 brightness-90" data-alt="A high-fidelity 3D render of the Bunny mascot with headphones and a colorful hoodie standing in a neon-lit forest." src="https://lh3.googleusercontent.com/aida/ADBb0ugzNuxHdXbbHyOJrcuPVBm658Z2qRoFFFKthAJPCgJY1eKJSNgihc96rFRFHZOZN3r0N8bg3Yvn1eMV8UTm3m5jxOIBuHOcMxISEX3TIGBOZxKSAY4xtSj-yCFauVJRPnuqxoP5Vo52v9tH3uOi-iMtgyXAQrDAiDxOLoCxEAZaz-4E3KrS-wvQ9IbbxdAqI3vSBbprPGntH8vq5lEePmzjx0WGpo3FzUftG8SrOO_N-FkeMxO1khxAphd9"/>
+<!-- Vignette overlay for text readability -->
+<div class="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent z-10"></div>
+<!-- Character Info Block -->
+<div class="relative z-20 p-md flex flex-col gap-sm w-full">
+<h2 class="font-h1 text-h1 text-secondary uppercase drop-shadow-[0_0_8px_rgba(0,236,236,0.5)]">ЗАЙКА</h2>
+<!-- Stats Container -->
+<div class="flex flex-col gap-unit w-full bg-surface-container-highest/60 backdrop-blur-sm p-sm rounded-xl border border-outline-variant/30">
+<!-- Stat: Strength -->
+<div class="flex flex-col gap-[2px]">
+<div class="flex justify-between items-center w-full">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">СИЛА</span>
+<span class="font-label-sm text-label-sm text-secondary">75/100</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-secondary w-[75%] rounded-full shadow-[0_0_10px_rgba(0,236,236,0.8)]"></div>
+</div>
+</div>
+<!-- Stat: Speed -->
+<div class="flex flex-col gap-[2px]">
+<div class="flex justify-between items-center w-full">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">СКОРОСТЬ</span>
+<span class="font-label-sm text-label-sm text-secondary">95/100</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-secondary w-[95%] rounded-full shadow-[0_0_10px_rgba(0,236,236,0.8)]"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Navigation Arrows -->
+<div class="absolute inset-y-0 left-0 z-30 flex items-center pl-4 pointer-events-none">
+<button class="pointer-events-auto flex items-center justify-center w-12 h-12 rounded-full glass-panel text-secondary shadow-[0_0_15px_rgba(0,236,236,0.2)] hover:bg-secondary/10 transition-all active:scale-95 group/arrow border-white/10">
+<span class="material-symbols-outlined !text-3xl drop-shadow-[0_0_8px_rgba(0,236,236,0.5)]">chevron_left</span>
+</button>
+</div>
+<div class="absolute inset-y-0 right-0 z-30 flex items-center pr-4 pointer-events-none">
+<button class="pointer-events-auto flex items-center justify-center w-12 h-12 rounded-full glass-panel text-secondary shadow-[0_0_15px_rgba(0,236,236,0.2)] hover:bg-secondary/10 transition-all active:scale-95 group/arrow border-white/10">
+<span class="material-symbols-outlined !text-3xl drop-shadow-[0_0_8px_rgba(0,236,236,0.5)]">chevron_right</span>
+</button>
+</div></div>
+<!-- Pagination Dots -->
+<div class="flex gap-2 items-center justify-center h-6 mt-sm">
+<div class="w-2 h-2 rounded-full bg-surface-container-highest"></div>
+<div class="w-2 h-2 rounded-full bg-surface-container-highest"></div>
+<div class="w-8 h-2 rounded-full bg-secondary shadow-[0_0_8px_rgba(0,236,236,0.6)]"></div>
+<div class="w-2 h-2 rounded-full bg-surface-container-highest"></div>
+<div class="w-2 h-2 rounded-full bg-surface-container-highest"></div>
+</div>
+</main>
+<!-- Bottom Action & Navigation -->
+<div class="fixed bottom-0 left-0 w-full z-50">
+<!-- Floating Post Button -->
+<div class="px-container-padding pb-8">
+<button class="w-full py-4 rounded-xl bg-gradient-emerald text-background font-extrabold headline uppercase tracking-wider shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-95 transition-all flex items-center justify-center gap-sm">
+                ВЫБРАТЬ ГЕРОЯ
+                <span class="material-symbols-outlined text-background font-extrabold">arrow_forward</span>
+</button>
+</div>
+<!-- BottomNavBar -->
+<nav class="flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)] md:hidden">
+<button class="text-secondary flex flex-col items-center gap-1">
+<span class="material-symbols-outlined icon-fill">home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Главная</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10">
+<span class="headline text-[28px] font-black tracking-tighter flex items-center leading-none">N<span class="text-[20px] font-bold ml-0.5 opacity-90">+</span></span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Аренда</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Кошелек</span>
+</button>
+</nav>
+</div>
+</body></html>

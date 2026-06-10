@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nadoo - Детали задачи</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#14121b",
+                        "primary-container": "#7950f2",
+                        "surface-container-highest": "#36333d",
+                        "tertiary-fixed-dim": "#ffb0c9",
+                        "on-secondary-fixed": "#001c37",
+                        "on-secondary-fixed-variant": "#00487f",
+                        "surface-container-high": "#2b2832",
+                        "inverse-primary": "#673adf",
+                        "surface-container-low": "#1d1a24",
+                        "outline-variant": "#494455",
+                        "on-surface": "#e6e0ee",
+                        "primary-fixed-dim": "#cdbdff",
+                        "on-primary": "#360096",
+                        "surface-variant": "#36333d",
+                        "tertiary-fixed": "#ffd9e2",
+                        "inverse-surface": "#e6e0ee",
+                        "surface": "#14121b",
+                        "secondary": "#00ecec",
+                        "on-surface-variant": "#cac3d7",
+                        "on-primary-container": "#f9f3ff",
+                        "surface-container-lowest": "#0f0d16",
+                        "on-error-container": "#ffdad6",
+                        "surface-bright": "#3b3842",
+                        "on-primary-fixed": "#1f005f",
+                        "error-container": "#93000a",
+                        "secondary-fixed": "#d2e4ff",
+                        "on-tertiary": "#620834",
+                        "primary-fixed": "#e7deff",
+                        "on-background": "#e6e0ee",
+                        "on-secondary-container": "#002b4f",
+                        "on-tertiary-fixed-variant": "#7f234a",
+                        "tertiary-container": "#b44d74",
+                        "on-secondary": "#00325a",
+                        "surface-tint": "#cdbdff",
+                        "surface-dim": "#14121b",
+                        "error": "#ffb4ab",
+                        "secondary-fixed-dim": "#a1c9ff",
+                        "outline": "#948ea1",
+                        "primary": "#cdbdff",
+                        "inverse-on-surface": "#322f39",
+                        "surface-container": "#211e28",
+                        "tertiary": "#ffb0c9",
+                        "on-tertiary-fixed": "#3e001e",
+                        "on-tertiary-container": "#fff3f4",
+                        "on-primary-fixed-variant": "#4e13c7",
+                        "on-error": "#690005",
+                        "secondary-container": "#3294f0"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "container-padding": "20px",
+                        "gutter": "12px",
+                        "sm": "8px",
+                        "md": "16px",
+                        "xs": "4px",
+                        "xl": "32px",
+                        "unit": "4px",
+                        "lg": "24px"
+                    },
+                    "fontFamily": {
+                        "h2": ["Inter"],
+                        "h1": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "body-md": ["Inter"],
+                        "headline": ["Plus Jakarta Sans"],
+                        "body": ["Manrope"],
+                        "inter": ["Inter"]
+                    },
+                    "fontSize": {
+                        "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+                        "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["18px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                        "label-sm": ["12px", { "lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .text-gradient {
+            background: linear-gradient(to right, #228be6, #7950f2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        body {
+            min-height: max(884px, 100dvh);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md min-h-screen pb-32 selection:bg-primary-container selection:text-white">
+<!-- Top Navigation (Restyled to match SCREEN_64) -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<div class="flex items-center">
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors mr-3" onclick="history.back()">
+<span class="material-symbols-outlined text-on-background text-xl">arrow_back</span>
+</button>
+<img alt="User profile avatar" class="w-8 h-8 rounded-full border border-white/10 object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbfgqGR8u7ja76k51qwlQatPPH-pyyJ4WciKYGxhMWLHl950ArcLV5uxGwipVukZlj0zjLfqujyH8JdglaO7O3ADkejIK7p92joq1j9u5tDLSQk9OuGVSGqFmh9WglkVWDAQTL2AIorh2-TPNxvP5k_X9HNheTD2zUvX5i3uJxolwNggLEXjUg58vynN8V5z0LV0OzMPgD9IoPDcLG6ZLViejHMvJtS-hHssQxj2gnC2mvHFPxusQzRrf-EQ6vtb5B2fLuavbHyVeW"/>
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">notifications</span>
+</button>
+</header>
+<main class="pt-20 px-container-padding max-w-2xl mx-auto space-y-lg pb-xl">
+<!-- Hero Image & Core Info -->
+<div class="relative w-full h-[300px] rounded-[24px] overflow-hidden mt-md">
+<img alt="Task Image" class="w-full h-full object-cover" data-alt="Close up of a modern, sleek espresso machine needing repair in a stylish minimalist kitchen setting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPrGncPF2XG810Sxng4u80QKWPuO4AVrgys540EWdujnKwfGIzdksFWDJVo0COKNBKZ2vUWAAfTXGUIOVLYBb1ZYYuVzlQCIeHbU94VFwi3HN_a0Kd71WhLccwpqbhfyidlv-f0hq7SdJ8QSQdoaDPH0AD1TyPCzE0Eel3X_BtC6_VTuVIRFjd8Zh6MGsZMVgn7rGzTK7DSO9cWwNBNGHZ3Qr80Qn-XoD9DS-yx4inOG2G3gM0Gd6YpwVUqvGH2yKrA_5tNSk2QaPV"/>
+<!-- Category Gradient Overlay -->
+<div class="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent"></div>
+<div class="absolute bottom-0 left-0 w-full p-lg flex flex-col gap-sm">
+<div class="flex justify-between items-end">
+<div>
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 mb-3">
+<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+<span class="font-label-sm text-emerald-400">Открыто</span>
+</div>
+<h1 class="font-h1 text-h1 text-white">Ремонт кофемашины</h1>
+</div>
+<div class="text-right">
+<span class="block font-label-sm text-on-surface-variant uppercase mb-1">Вознаграждение</span>
+<span class="font-h1 text-h1 text-primary">5,000 ₽</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Requester Info -->
+<div class="glass-panel rounded-xl p-md flex items-center justify-between">
+<div class="flex items-center gap-md">
+<div class="w-12 h-12 rounded-full overflow-hidden border-2 border-primary-container">
+<img alt="Requester Profile" class="w-full h-full object-cover" data-alt="Portrait of a young professional woman smiling warmly against a blurred office background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDsW9Jbe5zJmKvkn33KD1o6V1vHQwFXIB8lV8ejvlDqNyHEZOqpvytZPK7TjL-87G4CahSThG6FKXXQd39qovcfErxM_miHiQJ5UC0kJQNpOOCjWKwVG3ZEKWveKku6_hNcLIPnAB3SNjz_l5A0GgwPrQDf4loPKV6hwQV2ZMI65DYmcNtuH-MyKufllnQn127NMosVpBkYtc7nZ22IOXbS_bzHabCufwcLeeCjjNMnD5KU_1socfKNtPb1gmQrdmGyRKzDpxyJikCV"/>
+</div>
+<div>
+<h3 class="font-body-lg text-body-lg font-semibold text-white">Elena S.</h3>
+<div class="flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-yellow-500" style="font-variation-settings: 'FILL' 1;">star</span>
+<span>4.9 (24 tasks)</span>
+</div>
+</div>
+</div>
+<button class="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center text-primary-container hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined">chat</span>
+</button>
+</div>
+<!-- Description -->
+<div class="space-y-sm">
+<h2 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Описание</h2>
+<p class="font-body-md text-body-md text-on-surface leading-relaxed glass-panel p-md rounded-xl">
+                My De'Longhi espresso machine stopped heating water. It turns on, but just blinks red. I need someone experienced with coffee machine repairs to take a look. Parts will be paid separately if needed.
+            </p>
+</div>
+<!-- Key Details Grid -->
+<div class="gap-gutter">
+<div class="glass-panel p-md rounded-xl flex flex-col gap-sm">
+<div class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]">category</span>
+</div>
+<div>
+<span class="block font-label-sm text-on-surface-variant uppercase mb-1">Категория</span>
+<span class="font-body-md text-body-md font-semibold text-white">Ремонт техники</span>
+</div>
+</div>
+</div>
+<!-- Location -->
+<div class="space-y-sm">
+<h2 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Местоположение</h2>
+<div class="glass-panel rounded-xl overflow-hidden">
+<div class="h-[120px] bg-surface-container-high relative">
+<img alt="Map location" class="w-full h-full object-cover opacity-60" data-alt="Stylized dark mode digital map view of city streets with a subtle purple glow marker" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDyZqEVSd7TTpXwe7OTH8XR0FfTyz6NKk_X000X5E68-o64sXeFZqfkjLhNTsKsfBtIG7XaT3oG3mYX9pXHAdvILfK-gu4TnB0kvP2z997vmdGgEUM1bQf1fGRQWNYaR0sp-oE_fLawzJ8kH36yvFqrEX2oaZ4vRcdi1lGoJTTZn-u26ordwTJZMoq9wnzH5HdF_2s5Y9FufpD6FgufJrOAmnws49FWBY4AS9M1MtqDwWCNyKxccviraP5wdQI1x0ioY4DNxzqs19Hq"/>
+<div class="absolute inset-0 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary-container text-4xl" style="font-variation-settings: 'FILL' 1;">location_on</span>
+</div>
+</div>
+<div class="p-md flex items-center gap-md">
+<div class="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center text-primary-container shrink-0">
+<span class="material-symbols-outlined text-[20px]">near_me</span>
+</div>
+<div>
+<span class="block font-body-md text-body-md font-semibold text-white">Tverskaya St, 15</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Moscow • ~2.5 km away</span>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Bottom Navigation Bar (Restyled to match SCREEN_64) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Главная</span>
+</button>
+<button class="text-primary flex flex-col items-center gap-1">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10">
+<span class="font-headline text-[28px] font-black tracking-tighter flex items-center leading-none">N<span class="text-[20px] font-bold ml-0.5 opacity-90">+</span></span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Аренда</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Кошелек</span>
+</button>
+</nav>
+</body></html>

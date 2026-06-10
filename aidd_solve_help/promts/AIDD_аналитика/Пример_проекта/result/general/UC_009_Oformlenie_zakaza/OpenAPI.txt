@@ -1,0 +1,67 @@
+# OpenAPI срез UC_009 — Оформить заказ
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/delivery/calculate:
+    post:
+      summary: Рассчитать стоимость доставки (СДЭК)
+      description: UC_009, BR-004.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cityCode: { type: integer }
+                weight: { type: number }
+                length: { type: number }
+                width: { type: number }
+                height: { type: number }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deliveryCost: { type: number }
+                  deliveryMethod: { type: string }
+  /api/orders:
+    post:
+      summary: Создать заказ из корзины
+      description: UC_009. Создаёт заказ в статусе PENDING_PAYMENT; далее оплата (UC_011).
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addressId]
+              properties:
+                addressId: { type: string, format: uuid }
+                deliveryMethod: { type: string }
+                deliveryPointCode: { type: string }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  number: { type: string }
+                  totalAmount: { type: number }
+                  status: { type: string, example: PENDING_PAYMENT }
+        '400': { description: Корзина пуста или недостаточно остатка }
+        '401': { description: Не авторизован }
+```
+
+---
+
+**Трассируемость:** UC_009, REQ-005, BR-004, Order, OrderItem.
+
+**Конец документа**

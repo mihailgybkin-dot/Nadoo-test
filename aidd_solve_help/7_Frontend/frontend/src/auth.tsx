@@ -1,0 +1,284 @@
+import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+
+const TOKEN_KEY = 'solvehelp_token'
+const PHONE_KEY = 'solvehelp_phone'
+
+function safeGetItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function safeSetItem(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* private mode / sandbox */
+  }
+}
+
+function safeRemoveItem(key: string) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
+type AuthContextType = {
+  token: string | null
+  phone: string | null
+  setAuth: (token: string, phone?: string) => void
+  logout: () => void
+}
+
+const AuthContext = createContext<AuthContextType | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(() => safeGetItem(TOKEN_KEY))
+  const [phone, setPhone] = useState<string | null>(() => safeGetItem(PHONE_KEY))
+
+  const setAuth = useCallback((newToken: string, newPhone?: string) => {
+    setToken(newToken)
+    safeSetItem(TOKEN_KEY, newToken)
+    if (newPhone != null) {
+      setPhone(newPhone)
+      safeSetItem(PHONE_KEY, newPhone)
+    }
+  }, [])
+
+  const logout = useCallback(() => {
+    setToken(null)
+    setPhone(null)
+    safeRemoveItem(TOKEN_KEY)
+    safeRemoveItem(PHONE_KEY)
+  }, [])
+
+  return (
+    <AuthContext.Provider value={{ token, phone, setAuth, logout }}>
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
+  return ctx
+}
+
+type ApiClient = {
+  request<T>(path: string, options?: RequestInit): Promise<T>
+  get<T>(path: string): Promise<T>
+  post<T>(path: string, body?: unknown): Promise<T>
+  delete<T>(path: string): Promise<T>
+  /** multipart/form-data (без Content-Type — boundary задаёт браузер) */
+  postForm<T>(path: string, formData: FormData): Promise<T>
+  put<T>(path: string, body?: unknown): Promise<T>
+  patch<T>(path: string, body?: unknown): Promise<T>
+}
+
+/**
+ * База URL бэкенда.
+ * - dev: пусто → относительные /v1/... (прокси Vite на :5173).
+ * - production в браузере: пусто → тот же origin (nginx в Docker проксирует /v1 на backend).
+ * - Capacitor (натив): при сборке `build-android.ps1` / `scripts/ensure-capacitor-api-url.ps1` подставляют
+ *   VITE_API_BASE_URL=http://LAN_IP:8080, если не задано в infra/.env. Иначе в рантайме http://10.0.2.2:8080 (эмулятор).
+ */
+/** Ошибка API с телом JSON (`error`, `message`). */
+export type ApiRequestError = Error & { code?: string; status?: number }
+
+const GATEWAY_RETRY_STATUSES = new Set([502, 503, 504])
+const GATEWAY_RETRY_MS = 4000
+/** Бэкенд в Docker после рестарта поднимается ~1–2 мин — ждём nginx→backend. */
+const GATEWAY_MAX_ATTEMPTS = 25
+const MUTATION_GATEWAY_MAX_ATTEMPTS = 3
+
+function gatewayUnavailableMessage(status: number): string {
+  return status === 502
+    ? 'Сервер API временно недоступен (502): бэкенд запускается или перезагружается. Подождите 1–2 минуты и обновите страницу.'
+    : `Сервер API временно недоступен (${status}). Подождите и обновите страницу.`
+}
+
+function throwParsedHttpError(text: string, status: number): never {
+  let msg = text || `HTTP ${status}`
+  let code: string | undefined
+  if (GATEWAY_RETRY_STATUSES.has(status) && (text.includes('Bad Gateway') || text.includes('<html'))) {
+    msg = gatewayUnavailableMessage(status)
+    code = 'gateway_unavailable'
+  } else {
+    try {
+      const j = JSON.parse(text) as { message?: string; error?: string }
+      if (j && typeof j.message === 'string') msg = j.message
+      if (j && typeof j.error === 'string') code = j.error
+    } catch {
+      if (GATEWAY_RETRY_STATUSES.has(status)) {
+        msg = gatewayUnavailableMessage(status)
+        code = 'gateway_unavailable'
+      }
+    }
+  }
+  const e = new Error(msg) as ApiRequestError
+  e.code = code
+  e.status = status
+  throw e
+}
+
+async function fetchWithGatewayRetry(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const method = init?.method?.toUpperCase() ?? 'GET'
+  const maxAttempts = method === 'GET' || method === 'HEAD' ? GATEWAY_MAX_ATTEMPTS : MUTATION_GATEWAY_MAX_ATTEMPTS
+  let last: Response | null = null
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await fetch(input, init)
+    if (!GATEWAY_RETRY_STATUSES.has(res.status)) return res
+    last = res
+    if (attempt < maxAttempts - 1) {
+      await new Promise((r) => setTimeout(r, GATEWAY_RETRY_MS))
+    }
+  }
+  return last!
+}
+
+function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false
+  const c = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+  try {
+    return Boolean(c?.isNativePlatform?.())
+  } catch {
+    return false
+  }
+}
+
+export function resolveApiBaseUrl(): string {
+  const fromEnv = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
+
+  // Docker / nginx: UI на :5173 или :3000 — API только через тот же origin (/v1 → backend).
+  // Иначе при сборке с VITE_API_BASE_URL=:8080 браузер ловит CORS / «Failed to fetch».
+  if (typeof window !== 'undefined' && import.meta.env.PROD && !isCapacitorNative()) {
+    const { port, protocol } = window.location
+    if (protocol === 'http:' || protocol === 'https:') {
+      if (!port || port === '80' || port === '443' || port === '5173' || port === '3000') {
+        return ''
+      }
+    }
+  }
+
+  if (fromEnv) return fromEnv.replace(/\/$/, '')
+  if (!import.meta.env.PROD || typeof window === 'undefined') return ''
+
+  if (isCapacitorNative()) {
+    // Android emulator → 10.0.2.2. Любое физическое устройство (Android/iPhone): VITE_API_BASE_URL при сборке
+    // (scripts/ensure-capacitor-api-url.* → http://<LAN>:8080). Без этого iOS/Android не попадут в Docker на ПК.
+    try {
+      const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
+      if (plat === 'android') return 'http://10.0.2.2:8080'
+      if (plat === 'ios') return ''
+    } catch {
+      /* ignore */
+    }
+    return 'http://10.0.2.2:8080'
+  }
+
+  const { protocol } = window.location
+  if (protocol !== 'http:' && protocol !== 'https:') return ''
+  return ''
+}
+
+export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
+  const getToken = () => safeGetItem(TOKEN_KEY)
+  function assertNativeIosHasApiBase() {
+    if (!baseUrl?.trim() && isCapacitorNative()) {
+      const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
+      if (plat === 'ios') {
+        throw new Error(
+          'Сборка для iOS без VITE_API_BASE_URL. На Mac перед vite build задайте http://<LAN_ПК>:8080 (см. scripts/ensure-capacitor-api-url.sh).',
+        )
+      }
+    }
+  }
+  /** Если base уже заканчивается на /v1, пути вида /v1/... не дублируем (/v1/v1/...). */
+  const url = (path: string) => {
+    const base = baseUrl.replace(/\/$/, '')
+    let p = path.startsWith('/') ? path : `/${path}`
+    if (base.endsWith('/v1') && p.startsWith('/v1/')) {
+      p = p.slice(3)
+    }
+    return `${base}${p}`
+  }
+
+  async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    assertNativeIosHasApiBase()
+    const token = getToken()
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string>),
+    }
+    if (token) (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`
+
+    const res = await fetchWithGatewayRetry(url(path), { ...options, headers })
+    if (res.status === 401) {
+      const hadToken = !!getToken()
+      safeRemoveItem(TOKEN_KEY)
+      if (hadToken) window.location.href = '/app/auth/register-request'
+      throw new Error('Unauthorized')
+    }
+    if (!res.ok) {
+      const text = await res.text()
+      if (res.status === 403) {
+        const hadToken = !!getToken()
+        safeRemoveItem(TOKEN_KEY)
+        if (hadToken) window.location.href = '/app/auth/register-request'
+      }
+      throwParsedHttpError(text, res.status)
+    }
+    const contentType = res.headers.get('content-type')
+    if (contentType?.includes('application/json')) return res.json() as Promise<T>
+    return undefined as T
+  }
+
+  async function postForm<T>(path: string, formData: FormData): Promise<T> {
+    assertNativeIosHasApiBase()
+    const token = getToken()
+    const headers: HeadersInit = {}
+    if (token) (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`
+    const res = await fetchWithGatewayRetry(url(path), { method: 'POST', body: formData, headers })
+    if (res.status === 401) {
+      const hadToken = !!getToken()
+      safeRemoveItem(TOKEN_KEY)
+      if (hadToken) window.location.href = '/app/auth/register-request'
+      throw new Error('Unauthorized')
+    }
+    if (!res.ok) {
+      const text = await res.text()
+      if (res.status === 403) {
+        const hadToken = !!getToken()
+        safeRemoveItem(TOKEN_KEY)
+        if (hadToken) window.location.href = '/app/auth/register-request'
+      }
+      throwParsedHttpError(text, res.status)
+    }
+    const contentType = res.headers.get('content-type')
+    if (contentType?.includes('application/json')) return res.json() as Promise<T>
+    return undefined as T
+  }
+
+  return {
+    request,
+    get: <T,>(path: string) => request<T>(path, { method: 'GET' }),
+    post: <T,>(path: string, body?: unknown) =>
+      request<T>(path, {
+        method: 'POST',
+        body: body !== undefined ? JSON.stringify(body) : '{}',
+      }),
+    postForm,
+    put: <T,>(path: string, body?: unknown) =>
+      request<T>(path, { method: 'PUT', body: body != null ? JSON.stringify(body) : undefined }),
+    patch: <T,>(path: string, body?: unknown) =>
+      request<T>(path, { method: 'PATCH', body: body != null ? JSON.stringify(body) : undefined }),
+    delete: <T,>(path: string) => request<T>(path, { method: 'DELETE' }),
+  }
+}
+
+export const api = apiClient()

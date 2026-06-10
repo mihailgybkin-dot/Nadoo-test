@@ -1,0 +1,1321 @@
+# Методология Domain-Driven Design (DDD)
+
+---
+
+# РАЗДЕЛ 1. ОПРЕДЕЛЕНИЕ И НАЗНАЧЕНИЕ
+
+## 1.1 Что такое DDD
+
+Domain-Driven Design — это подход к проектированию программных систем, при котором структура кода, терминология и архитектура строятся вокруг предметной области (домена) бизнеса, а не вокруг технических деталей реализации.
+
+Автор: Эрик Эванс, книга "Domain-Driven Design: Tackling Complexity in the Heart of Software" (2003).
+
+**Ключевая идея:**
+> Код должен говорить на языке бизнеса. Изменение бизнес-правила должно приводить к изменению в одном предсказуемом месте кода.
+
+## 1.2 Когда применять DDD
+
+DDD оправдан когда:
+- Предметная область сложная и насыщена бизнес-правилами
+- Команда долгосрочно работает с одной системой
+- Требования часто меняются вместе с развитием бизнеса
+- Несколько команд работают над разными частями одной системы
+- Стоимость ошибки в бизнес-логике высокая
+
+DDD избыточен когда:
+- Система простая: CRUD без сложных правил
+- Проект краткосрочный или прототип
+- Команда маленькая и работает над одним контекстом
+
+## 1.3 Два уровня DDD
+
+```
+┌─────────────────────────────────────────────────────┐
+│ СТРАТЕГИЧЕСКИЙ DDD                                  │
+│ Как разбить большую систему на управляемые части    │
+│                                                     │
+│ Domain -> Subdomain -> Bounded Context ->           │
+│ Ubiquitous Language -> Context Map                  │
+├─────────────────────────────────────────────────────┤
+│ ТАКТИЧЕСКИЙ DDD                                     │
+│ Как устроены части внутри                           │
+│                                                     │
+│ Aggregate -> Entity -> Value Object ->              │
+│ Domain Service -> Repository ->                     │
+│ Factory -> Domain Event                             │
+└─────────────────────────────────────────────────────┘
+```
+
+Стратегический уровень отвечает на вопрос: **что и как делить**.
+Тактический уровень отвечает на вопрос: **как строить внутри каждой части**.
+
+---
+
+# РАЗДЕЛ 2. СТРАТЕГИЧЕСКИЙ DDD
+
+## 2.1 Domain (Домен)
+
+### Определение
+Домен — это предметная область бизнеса, которую автоматизирует система. Вся совокупность знаний, правил, процессов и понятий, которыми оперирует бизнес.
+
+### Назначение
+Обозначить границы задачи. Понять с чем вообще работает система.
+
+### Характеристики
+- Домен один на всю систему
+- Определяется через понимание бизнеса, не через технические требования
+- Не декомпозируется напрямую — делится на поддомены
+
+### Пример
+```
+Бизнес: университет управляет аспирантами
+Домен: управление аспирантурой
+
+Бизнес: металлургический завод производит трубы
+Домен: производство и контроль качества труб
+```
+
+### Вопросы для определения домена
+1. Каким бизнесом занимается заказчик?
+2. Какую главную проблему решает система?
+3. Какими понятиями оперирует бизнес ежедневно?
+
+---
+
+## 2.2 Subdomain (Поддомен)
+
+### Определение
+Поддомен — это логически обособленная часть домена, отвечающая за свою область ответственности.
+
+### Назначение
+Разбить сложный домен на управляемые части. Определить приоритеты вложения ресурсов.
+
+### Три типа поддоменов
+
+| Тип | Описание | Стратегия | Пример |
+|---|---|---|---|
+| Core Domain | Уникальное конкурентное преимущество бизнеса | Разрабатывать лучшими силами, не отдавать на аутсорс | Алгоритм предиктивной аналитики дефектов труб |
+| Supporting Domain | Поддерживает Core, специфичен для бизнеса, но не уникален | Разрабатывать своими силами, можно аутсорс | Управление индивидуальными планами аспирантов |
+| Generic Domain | Стандартная задача, не уникальная для бизнеса | Купить готовое решение | Авторизация, уведомления, логирование |
+
+### Правило приоритизации
+```
+Core Domain -> максимум экспертизы и ресурсов
+Supporting Domain -> хорошая реализация, разумные затраты
+Generic Domain -> покупка готового, минимум затрат
+```
+
+### Вопросы для классификации поддомена
+1. Если убрать эту функцию — потеряет ли бизнес конкурентное преимущество?
+2. Есть ли готовые решения на рынке для этой задачи?
+3. Является ли эта часть уникальной именно для этого бизнеса?
+
+---
+
+## 2.3 Bounded Context (Ограниченный контекст)
+
+### Определение
+Bounded Context — явная граница, внутри которой определённая модель домена имеет строго единый смысл. Одно и то же понятие в разных контекстах может означать разное.
+
+### Назначение
+Исключить неоднозначность понятий. Дать каждой команде автономию над своей моделью. Предотвратить "большую грязную модель" когда один класс пытается удовлетворить всех.
+
+### Ключевые характеристики
+- Один Bounded Context = одна согласованная модель
+- Разные контексты могут иметь одноимённые понятия с разным смыслом
+- Границы контекста часто совпадают с границами команды
+- Один микросервис обычно = один Bounded Context
+
+### Пример различия понятий между контекстами
+
+```
+Понятие "Студент":
+
+В контексте "Учебный процесс":
+  Student {
+    id, fullName, groupId,
+    currentCourseYear, gpa,
+    enrolledDisciplines
+  }
+
+В контексте "Общежитие":
+  Student {
+    id, fullName, roomNumber,
+    checkInDate, paymentStatus
+  }
+
+В контексте "Библиотека":
+  Student {
+    id, fullName, borrowedBooks,
+    fineAmount, readerCardNumber
+  }
+
+Один человек — три разные модели.
+Каждая модель содержит только то, что нужно своему контексту.
+```
+
+```plantuml
+@startuml
+
+package "BC: Academic Process" {
+  class Student {
+    - id: UUID
+    - fullName: String
+    - groupId: UUID
+    - gpa: Double
+    - enrolledDisciplines: List
+  }
+}
+
+package "BC: Dormitory" {
+  class Student {
+    - id: UUID
+    - fullName: String
+    - roomNumber: String
+    - paymentStatus: PaymentStatus
+  }
+}
+
+package "BC: Library" {
+  class Student {
+    - id: UUID
+    - fullName: String
+    - readerCardNumber: String
+    - fineAmount: Money
+  }
+}
+
+note as N1
+  Один человек — три модели.
+  Каждая модель правильная
+  в своём контексте.
+end note
+
+@enduml
+```
+
+### Признаки правильно определённого Bounded Context
+- Команда однозначно понимает каждый термин внутри контекста
+- Изменение модели в одном контексте не требует изменений в другом
+- Контекст можно описать одним предложением: "этот контекст отвечает за..."
+
+---
+
+## 2.4 Ubiquitous Language (Единый язык)
+
+### Определение
+Ubiquitous Language — общий язык, выработанный совместно разработчиками и экспертами предметной области, используемый везде: в разговорах, документации, коде, тестах, схемах.
+
+### Назначение
+Устранить разрыв между тем как бизнес говорит о системе и тем как разработчик её реализует. Когда язык единый — перевод не нужен, ошибки интерпретации исчезают.
+
+### Проблема без Ubiquitous Language
+```
+Аналитик: "Когда заявка одобрена, студент может начать выполнение плана"
+Разработчик: if (application.status_id == 3) { ... }
+Тестировщик: проверить флаг is_approved = true
+БД: поле approved_flag = 1
+
+Одно понятие — четыре разных представления.
+Изменение бизнес-правила требует поиска по всему проекту.
+```
+
+### Правильное применение
+```
+Все стороны договорились: действие называется "approve" (одобрить)
+
+Аналитик: "когда план одобрен..."
+Разработчик: plan.approve()
+Тест: "план должен быть одобрён"
+БД: status = 'APPROVED'
+API: POST /plans/{id}/approve
+```
+
+### Как создавать Ubiquitous Language
+1. Проводить совместные сессии с экспертами предметной области
+2. Фиксировать термины в глоссарии (словаре)
+3. Обновлять словарь при каждом изменении понимания
+4. Отказывать в использовании терминов не из словаря
+
+### Структура записи термина в словаре
+
+```
+Термин: Индивидуальный план
+Контекст: Управление аспирантурой
+Определение: Документ, описывающий программу научной работы
+             аспиранта на период обучения, включающий перечень
+             дисциплин, публикаций и мероприятий
+Синонимы (запрещённые): учебный план, план обучения, ИПР
+Действия: создать, подать на согласование, одобрить,
+          отклонить, скорректировать, закрыть
+Связанные термины: Аспирант, Научный руководитель, Дисциплина
+```
+
+---
+
+## 2.5 Context Map (Карта контекстов)
+
+### Определение
+Context Map — схема, описывающая как Bounded Contexts взаимодействуют между собой и какой тип отношений между ними установлен.
+
+### Назначение
+Визуализировать зависимости между командами и контекстами. Явно зафиксировать кто кому подчиняется и кто за что отвечает.
+
+### Типы отношений между контекстами
+
+| Паттерн | Описание | Когда |
+|---|---|---|
+| Shared Kernel | Общая часть модели, изменяется совместно | Тесно связанные команды |
+| Customer-Supplier | Поставщик диктует API, потребитель адаптируется | Разные команды, одна компания |
+| Conformist | Потребитель полностью принимает модель поставщика | Внешняя система без переговоров |
+| Anti-Corruption Layer | Потребитель переводит чужую модель в свою | Интеграция с legacy или внешним API |
+| Open Host Service | Поставщик публикует открытый протокол интеграции | Много потребителей |
+| Published Language | Общий формат обмена данными (например JSON Schema) | Публичный API |
+| Separate Ways | Контексты не интегрируются | Нет общих данных |
+
+### Пример Context Map
+
+```plantuml
+@startuml
+
+package "BC: Individual Plans" <<upstream>> {
+}
+
+package "BC: Scientific Supervision" <<downstream>> {
+}
+
+package "BC: Academic Registry" <<upstream>> {
+}
+
+package "BC: External LMS" {
+}
+
+"BC: Individual Plans" --> "BC: Scientific Supervision" : Customer-Supplier
+"BC: Academic Registry" --> "BC: Individual Plans" : Conformist
+"BC: Individual Plans" ..> "BC: External LMS" : Anti-Corruption Layer
+
+note on link
+  ACL переводит модель
+  внешней LMS в свою
+end note
+
+@enduml
+```
+
+---
+
+# РАЗДЕЛ 3. ТАКТИЧЕСКИЙ DDD
+
+## 3.1 Entity (Сущность)
+
+### Определение
+Entity — объект домена, обладающий уникальной идентичностью, которая сохраняется на протяжении всего жизненного цикла объекта независимо от изменения его атрибутов.
+
+### Назначение
+Моделировать объекты, которые живут во времени, изменяются, но остаются собой.
+
+### Ключевые характеристики
+- Имеет уникальный идентификатор (ID)
+- Равенство определяется по ID, не по значениям полей
+- Изменяемый (mutable) — атрибуты меняются в течение жизни
+- Имеет жизненный цикл: создание, изменение, удаление
+
+### Диагностический вопрос
+> "Если у двух объектов одинаковые данные, но разные ID — это один объект или два?"
+
+Если два разных объекта — это Entity.
+
+### Правила проектирования Entity
+1. ID генерируется при создании и никогда не меняется
+2. Бизнес-поведение выражается через методы, не через сеттеры
+3. Защита инвариантов внутри методов, не снаружи
+4. Не использовать примитивные типы там, где нужен Value Object
+
+### UML пример
+
+```plantuml
+@startuml
+
+class IndividualPlan <<Entity>> {
+  - id: UUID                          <<identity>>
+  - studentId: UUID
+  - supervisorId: UUID
+  - status: PlanStatus
+  - academicYear: AcademicYear        <<value object>>
+  - createdAt: Instant
+  - updatedAt: Instant
+  --
+  + submit(): void
+  + approve(approvedBy: UUID): void
+  + reject(reason: String): void
+  + addDiscipline(discipline: Discipline): void
+  + removeDiscipline(disciplineId: UUID): void
+  - ensureEditable(): void
+  - ensureNotExpired(): void
+}
+
+note right of IndividualPlan
+  План #A-2024-0145 создан в январе.
+  В марте студент добавил дисциплины.
+  В апреле план подан на согласование.
+  В мае план одобрен.
+  
+  Всё это время — это план #A-2024-0145.
+  ID не изменился.
+  
+  equals() сравнивает id, не поля.
+end note
+
+@enduml
+```
+
+### Антипаттерны Entity
+
+```java
+// ПЛОХО: анемичная модель — только данные, логика снаружи
+plan.setStatus(PlanStatus.APPROVED);
+plan.setApprovedAt(Instant.now());
+plan.setApprovedBy(userId);
+
+// ХОРОШО: поведение внутри сущности
+plan.approve(userId);
+// внутри approve(): проверка статуса + установка полей + публикация события
+```
+
+---
+
+## 3.2 Value Object (Объект-значение)
+
+### Определение
+Value Object — объект домена, не имеющий идентичности. Определяется исключительно значением своих атрибутов. Неизменяемый.
+
+### Назначение
+Выражать концепции домена, для которых важно только значение. Обогащать примитивные типы смыслом и поведением. Делать невозможным некорректное состояние.
+
+### Ключевые характеристики
+- Нет идентификатора
+- Равенство по значению всех атрибутов
+- Immutable: нельзя изменить, только заменить целиком
+- Самодостаточный: содержит валидацию и поведение
+
+### Диагностический вопрос
+> "Если у двух объектов одинаковые данные — это один объект или два?"
+
+Если один и тот же — Value Object.
+
+### Правила проектирования Value Object
+1. Всегда immutable — никаких сеттеров
+2. Валидация в конструкторе — невозможно создать невалидный объект
+3. Методы возвращают новый Value Object, не меняют существующий
+4. Везде где возможно — заменяй примитив на Value Object
+
+### UML пример
+
+```plantuml
+@startuml
+
+class AcademicYear <<Value Object>> {
+  - year: int
+  - term: Term
+  --
+  + AcademicYear(year: int, term: Term)
+  + isCurrentYear(): boolean
+  + next(): AcademicYear
+  + toString(): String
+}
+
+class PublicationCount <<Value Object>> {
+  - required: int
+  - completed: int
+  --
+  + PublicationCount(required: int, completed: int)
+  + isCompleted(): boolean
+  + remaining(): int
+  + percentage(): double
+}
+
+class DateRange <<Value Object>> {
+  - startDate: LocalDate
+  - endDate: LocalDate
+  --
+  + DateRange(start: LocalDate, end: LocalDate)
+  + contains(date: LocalDate): boolean
+  + overlaps(other: DateRange): boolean
+  + getDuration(): Period
+}
+
+note right of AcademicYear
+  AcademicYear(2024, SPRING)
+  == AcademicYear(2024, SPRING)
+  
+  Без ID. По значению.
+  
+  Immutable:
+  нельзя year = 2025
+  можно academicYear = new AcademicYear(2025, FALL)
+end note
+
+note right of PublicationCount
+  Вместо двух примитивов int:
+    int requiredPublications = 3;
+    int completedPublications = 1;
+  
+  Один Value Object с поведением:
+    count.isCompleted()
+    count.remaining()
+    count.percentage()
+end note
+
+@enduml
+```
+
+### Когда использовать Value Object вместо примитива
+
+```
+Плохо (примитивы):
+  String email;
+  int creditHours;
+  double gpa;
+  String startDate;
+  String endDate;
+
+Хорошо (Value Objects):
+  Email email;               -- содержит валидацию формата
+  CreditHours creditHours;   -- содержит ограничения диапазона
+  GradePointAverage gpa;     -- содержит шкалу и расчёт
+  DateRange studyPeriod;     -- содержит проверку дат и методы
+```
+
+---
+
+## 3.3 Aggregate (Агрегат)
+
+### Определение
+Aggregate — кластер связанных объектов (Entity и Value Objects), рассматриваемый как единица изменения. Один объект является корнем агрегата (Aggregate Root) и является единственной точкой входа для внешнего взаимодействия.
+
+### Назначение
+Защитить инварианты — бизнес-правила, которые должны всегда соблюдаться для группы связанных объектов. Определить границы транзакции.
+
+### Ключевые характеристики
+- Один Aggregate Root — единственная точка входа
+- Транзакция не пересекает границы агрегата
+- Ссылки на другие агрегаты — только по ID
+- Агрегат должен быть минимальным по размеру
+
+### Диагностический вопрос
+> "Какие объекты должны быть согласованы одновременно, чтобы бизнес-правило не было нарушено?"
+
+Эти объекты — один агрегат.
+
+### Четыре правила агрегата (Vaughn Vernon)
+
+```
+Правило 1: Защищай инварианты внутри границ агрегата
+  Всё что должно быть согласовано — внутри одного агрегата
+
+Правило 2: Проектируй маленькие агрегаты
+  Большой агрегат = медленные транзакции = конфликты блокировок
+
+Правило 3: Ссылайся на другие агрегаты только по идентификатору
+  Order хранит customerId: UUID, не объект Customer
+
+Правило 4: Обновляй другие агрегаты через доменные события
+  Eventual consistency между агрегатами через события
+```
+
+### UML пример
+
+```plantuml
+@startuml
+
+package "Aggregate: IndividualPlan" {
+
+  class IndividualPlan <<Aggregate Root>> {
+    - id: UUID
+    - studentId: UUID               <<ref by ID only>>
+    - supervisorId: UUID            <<ref by ID only>>
+    - status: PlanStatus
+    - academicYear: AcademicYear    <<value object>>
+    - disciplines: List<Discipline>
+    - publications: PublicationCount <<value object>>
+    - events: List<DomainEvent>
+    --
+    + addDiscipline(name, credits, semester): void
+    + removeDiscipline(disciplineId: UUID): void
+    + submit(): void
+    + approve(approvedBy: UUID): void
+    + reject(reason: String): void
+    - ensureEditable(): void
+    - ensureMinimumDisciplines(): void
+    - ensurePublicationRequirements(): void
+  }
+
+  class Discipline <<Entity>> {
+    - id: UUID
+    - name: String
+    - credits: CreditHours         <<value object>>
+    - semester: Semester           <<value object>>
+    - type: DisciplineType
+  }
+
+  class AcademicYear <<Value Object>> {
+    - year: int
+    - term: Term
+  }
+
+  class PublicationCount <<Value Object>> {
+    - required: int
+    - completed: int
+  }
+
+  class CreditHours <<Value Object>> {
+    - value: int
+  }
+
+  class PlanStatus <<Enum>> {
+    DRAFT
+    SUBMITTED
+    APPROVED
+    REJECTED
+    EXPIRED
+  }
+
+  IndividualPlan "1" *-- "0..*" Discipline
+  IndividualPlan --> AcademicYear
+  IndividualPlan --> PublicationCount
+  IndividualPlan --> PlanStatus
+  Discipline --> CreditHours
+}
+
+note top of IndividualPlan
+  ИНВАРИАНТЫ АГРЕГАТА:
+  1. Нельзя подать план без дисциплин
+  2. Нельзя одобрить план в статусе DRAFT (только SUBMITTED)
+  3. Нельзя добавить дисциплину в одобренный план
+  4. Сумма кредитов не может превышать лимит года
+  
+  Все проверки — внутри методов агрегата.
+  Снаружи управлять статусом — нельзя.
+end note
+
+@enduml
+```
+
+### Граница транзакции
+
+```
+ПРАВИЛЬНО: одна транзакция — один агрегат
+
+  BEGIN TRANSACTION
+    plan = planRepository.findById(planId)
+    plan.approve(userId)
+    planRepository.save(plan)
+  COMMIT
+
+НЕПРАВИЛЬНО: одна транзакция — два агрегата
+
+  BEGIN TRANSACTION
+    plan = planRepository.findById(planId)
+    plan.approve(userId)
+    planRepository.save(plan)
+    
+    student = studentRepository.findById(plan.studentId)
+    student.markPlanApproved()       <- второй агрегат
+    studentRepository.save(student)
+  COMMIT
+
+Вместо этого: plan.approve() публикует PlanApproved,
+на которое подписывается Student контекст
+и обновляет себя асинхронно.
+```
+
+---
+
+## 3.4 Domain Service (Доменный сервис)
+
+### Определение
+Domain Service — объект без состояния, реализующий доменную логику, которая не принадлежит естественно ни одному агрегату или сущности.
+
+### Назначение
+Разместить бизнес-логику, которая требует координации нескольких агрегатов или не вписывается в ни один из них без искусственного усложнения.
+
+### Ключевые характеристики
+- Stateless: нет внутреннего состояния
+- Оперирует доменными понятиями, не техническими
+- Имя отражает действие или операцию домена
+- Не путать с Application Service (use case) и Infrastructure Service
+
+### Диагностический вопрос
+> "Кому из существующих агрегатов естественно принадлежит эта операция?"
+
+Если никому — это Domain Service.
+
+### Различие типов сервисов
+
+| Тип | Слой | Знает о домене | Имеет состояние | Пример |
+|---|---|---|---|---|
+| Domain Service | Domain | да | нет | PlanValidationService |
+| Application Service | Application | частично | нет | ApprovePlanUseCase |
+| Infrastructure Service | Infrastructure | нет | иногда | EmailNotificationService |
+
+### UML пример
+
+```plantuml
+@startuml
+
+class PlanComplianceService <<Domain Service>> {
+  --
+  + validateAgainstCurriculum(plan: IndividualPlan, curriculum: Curriculum): ValidationResult
+  + checkSupervisorCapacity(supervisorId: UUID, year: AcademicYear): boolean
+  + calculateAcademicLoad(plan: IndividualPlan): AcademicLoad
+}
+
+class PlanTransferService <<Domain Service>> {
+  --
+  + transferToNewSupervisor(planId: UUID, newSupervisorId: UUID): void
+}
+
+note right of PlanComplianceService
+  validateAgainstCurriculum:
+  - нужен IndividualPlan (один агрегат)
+  - нужен Curriculum (другой агрегат)
+  - логика принадлежит домену,
+    но не одному из агрегатов
+  -> Domain Service
+
+  checkSupervisorCapacity:
+  - нужно посчитать нагрузку
+    по всем планам руководителя
+  - затрагивает много агрегатов
+  -> Domain Service
+end note
+
+@enduml
+```
+
+---
+
+## 3.5 Repository (Репозиторий)
+
+### Определение
+Repository — абстракция, предоставляющая доменному слою коллекционный интерфейс доступа к агрегатам, скрывающая детали хранения данных.
+
+### Назначение
+Изолировать доменную логику от инфраструктуры хранения. Дать домену возможность работать с агрегатами как с коллекцией в памяти, независимо от реальной технологии хранения.
+
+### Ключевые характеристики
+- Интерфейс определяется в доменном слое
+- Реализация находится в инфраструктурном слое
+- Только для агрегатов — не для внутренних Entity
+- Методы говорят на языке домена, не на языке SQL
+
+### Правила проектирования Repository
+1. Один Repository на один тип агрегата
+2. Не создавать репозиторий для Entity внутри агрегата
+3. Методы поиска — только те, которые реально нужны домену
+4. Не смешивать чтение и запись в одном репозитории если используется CQRS
+
+### UML пример
+
+```plantuml
+@startuml
+
+interface IndividualPlanRepository <<Repository>> {
+  + findById(id: UUID): Optional<IndividualPlan>
+  + findByStudentId(studentId: UUID): List<IndividualPlan>
+  + findBySupervisorId(supervisorId: UUID): List<IndividualPlan>
+  + findByStatusAndYear(status: PlanStatus, year: AcademicYear): List<IndividualPlan>
+  + save(plan: IndividualPlan): void
+  + delete(id: UUID): void
+  + exists(id: UUID): boolean
+}
+
+class PostgresIndividualPlanRepository implements IndividualPlanRepository {
+  - dataSource: DataSource
+  - planMapper: PlanMapper
+}
+
+class InMemoryIndividualPlanRepository implements IndividualPlanRepository {
+  - storage: Map<UUID, IndividualPlan>
+}
+
+note right of IndividualPlanRepository
+  Интерфейс в доменном слое.
+  
+  Домен говорит:
+  "найди план по студенту"
+  "сохрани план"
+  
+  Домен не знает:
+  - какая БД используется
+  - какой SQL запрос
+
+---
+
+## 3.6 Factory (Фабрика)
+
+### Определение
+Factory — объект или метод, инкапсулирующий логику создания сложных агрегатов или объектов домена, когда конструктор недостаточен для выражения бизнес-смысла создания.
+
+### Назначение
+Перенести сложную логику создания объекта из конструктора в отдельное место. Гарантировать что созданный объект всегда находится в валидном начальном состоянии.
+
+### Ключевые характеристики
+- Создание — это тоже бизнес-логика, не технический конструктор
+- Factory знает как собрать объект из частей
+- Скрывает детали сборки от клиентского кода
+- Гарантирует инварианты на момент создания
+
+### Диагностический вопрос
+> "Является ли создание этого объекта сложным или содержит бизнес-правила?"
+
+Если да — нужна Factory.
+
+### Три формы Factory
+
+```
+1. Static Factory Method — метод на самом агрегате
+   IndividualPlan.createDraft(studentId, supervisorId, year)
+
+2. Factory Object — отдельный класс
+   IndividualPlanFactory.createFromApplication(application)
+
+3. Factory Method на другом агрегате — когда создание
+   одного агрегата инициируется другим
+   application.createIndividualPlan()
+```
+
+### UML пример
+
+```plantuml
+@startuml
+
+class IndividualPlanFactory <<Factory>> {
+  --
+  + createDraft(studentId: UUID, supervisorId: UUID, year: AcademicYear): IndividualPlan
+  + createFromApplication(application: AdmissionApplication): IndividualPlan
+  + createRepeatPlan(existingPlan: IndividualPlan, newYear: AcademicYear): IndividualPlan
+}
+
+class IndividualPlan <<Aggregate Root>> {
+  - id: UUID
+  - studentId: UUID
+  - supervisorId: UUID
+  - status: PlanStatus
+  - academicYear: AcademicYear
+  --
+  + {static} createDraft(studentId, supervisorId, year): IndividualPlan
+}
+
+IndividualPlanFactory --> IndividualPlan : creates
+
+note right of IndividualPlanFactory
+  createDraft:
+  - генерирует UUID
+  - устанавливает статус DRAFT
+  - проставляет createdAt
+  - валидирует обязательные поля
+  - публикует PlanCreated event
+
+  createFromApplication:
+  - достаёт данные из заявления
+  - копирует научного руководителя
+  - переносит выбранные дисциплины
+  - это бизнес-логика, не конструктор
+end note
+
+note right of IndividualPlan
+  Static Factory Method
+  прямо на агрегате —
+  удобно для простых случаев:
+
+  IndividualPlan.createDraft(
+    studentId, supervisorId, year
+  )
+end note
+
+@enduml
+```
+
+### Сравнение: конструктор vs Factory
+
+```java
+// ПЛОХО: конструктор с логикой и магическими значениями
+IndividualPlan plan = new IndividualPlan(
+    UUID.randomUUID(),
+    studentId,
+    supervisorId,
+    "DRAFT",           // магическая строка
+    LocalDate.now(),   // логика внутри конструктора
+    null,
+    null
+);
+
+// ХОРОШО: Factory скрывает детали, выражает намерение
+IndividualPlan plan = IndividualPlan.createDraft(
+    studentId,
+    supervisorId,
+    AcademicYear.current()
+);
+// Внутри: UUID, статус, дата — всё проставлено правильно
+```
+
+---
+
+## 3.7 Domain Event (Доменное событие)
+
+### Определение
+Domain Event — неизменяемый объект, фиксирующий факт того, что в домене произошло нечто значимое для бизнеса. Выражается в прошедшем времени.
+
+### Назначение
+Уведомить другие части системы о важных изменениях без создания прямых зависимостей между агрегатами и контекстами. Обеспечить eventual consistency между агрегатами.
+
+### Ключевые характеристики
+- Immutable: факт нельзя изменить
+- Прошедшее время: PlanApproved, не ApprovePlan
+- Содержит минимум данных: что произошло, когда, с чем
+- Публикуется агрегатом после изменения состояния
+
+### Диагностический вопрос
+> "Что важного только что произошло в домене? Кому об этом нужно знать?"
+
+Ответ — это Domain Event.
+
+### Жизненный цикл Domain Event
+
+```
+1. Агрегат выполняет действие
+   plan.approve(userId)
+
+2. Агрегат создаёт событие внутри метода
+   this.events.add(new PlanApproved(this.id, userId, Instant.now()))
+
+3. Repository сохраняет агрегат и извлекает события
+   planRepository.save(plan)
+   events = plan.pullDomainEvents()
+
+4. Application Service публикует события
+   eventBus.publish(events)
+
+5. Подписчики реагируют независимо
+   NotificationHandler -> отправляет уведомление студенту
+   SupervisorLoadHandler -> обновляет нагрузку руководителя
+   AuditHandler -> пишет в журнал аудита
+```
+
+### UML пример
+
+```plantuml
+@startuml
+
+abstract class DomainEvent {
+  - eventId: UUID
+  - occurredAt: Instant
+  --
+  + getEventId(): UUID
+  + getOccurredAt(): Instant
+}
+
+class PlanCreated extends DomainEvent {
+  - planId: UUID
+  - studentId: UUID
+  - supervisorId: UUID
+  - academicYear: AcademicYear
+}
+
+class PlanSubmitted extends DomainEvent {
+  - planId: UUID
+  - studentId: UUID
+  - submittedAt: Instant
+}
+
+class PlanApproved extends DomainEvent {
+  - planId: UUID
+  - approvedBy: UUID
+  - approvedAt: Instant
+}
+
+class PlanRejected extends DomainEvent {
+  - planId: UUID
+  - rejectedBy: UUID
+  - reason: String
+  - rejectedAt: Instant
+}
+
+class PlanExpired extends DomainEvent {
+  - planId: UUID
+  - expiredAt: Instant
+  - lastStatus: PlanStatus
+}
+
+note right of DomainEvent
+  Immutable.
+  Прошедшее время.
+  
+  PlanApproved — факт.
+  Не команда ApprovePlan.
+  Не запрос IsPlanApproved.
+  
+  Именно: "план был одобрен".
+end note
+
+note bottom of PlanApproved
+  Подписчики:
+  - NotificationService
+    -> уведомить студента
+  - SupervisorLoadService
+    -> зачесть в нагрузку
+  - AuditService
+    -> записать в журнал
+  
+  Агрегат не знает о подписчиках.
+  Подписчики не знают друг о друге.
+end note
+
+@enduml
+```
+
+---
+
+# РАЗДЕЛ 4. СЛОИСТАЯ АРХИТЕКТУРА DDD
+
+## 4.1 Структура слоёв
+
+DDD предполагает чёткое разделение на слои с направленными зависимостями.
+
+```
+┌─────────────────────────────────────────────┐
+│ PRESENTATION LAYER (Слой представления)     │
+│ REST Controllers, GraphQL, gRPC             │
+│ Отвечает за: приём запросов, отдачу ответов │
+├─────────────────────────────────────────────┤
+│ APPLICATION LAYER (Слой приложения)         │
+│ Use Cases, Application Services, Commands   │
+│ Отвечает за: оркестрацию, транзакции        │
+├─────────────────────────────────────────────┤
+│ DOMAIN LAYER (Доменный слой)                │
+│ Aggregates, Entities, Value Objects         │
+│ Domain Services, Repositories (interfaces) │
+│ Domain Events, Factories                   │
+│ Отвечает за: бизнес-логику и правила        │
+├─────────────────────────────────────────────┤
+│ INFRASTRUCTURE LAYER (Инфраструктурный)     │
+│ Repository implementations, ORM, messaging  │
+│ External APIs, Email, File Storage          │
+│ Отвечает за: технические детали             │
+└─────────────────────────────────────────────┘
+
+Направление зависимостей: сверху вниз.
+Domain Layer не зависит ни от кого.
+```
+
+## 4.2 Что живёт в каждом слое
+
+```plantuml
+@startuml
+
+package "Presentation Layer" {
+  class PlanController {
+    + submitPlan(planId: UUID): ResponseEntity
+    + approvePlan(planId: UUID, request: ApproveRequest): ResponseEntity
+  }
+  class PlanDTO
+  class ApproveRequest
+}
+
+package "Application Layer" {
+  class SubmitPlanUseCase {
+    + execute(planId: UUID): void
+  }
+  class ApprovePlanUseCase {
+    + execute(planId: UUID, approverId: UUID): void
+  }
+  class PlanQueryService {
+    + findByStudent(studentId: UUID): List<PlanSummaryDTO>
+  }
+}
+
+package "Domain Layer" {
+  class IndividualPlan <<Aggregate Root>>
+  class Discipline <<Entity>>
+  class AcademicYear <<Value Object>>
+  class PlanComplianceService <<Domain Service>>
+  interface IndividualPlanRepository <<Repository>>
+  class PlanApproved <<Domain Event>>
+  class IndividualPlanFactory <<Factory>>
+}
+
+package "Infrastructure Layer" {
+  class PostgresPlanRepository implements IndividualPlanRepository
+  class KafkaEventPublisher
+  class EmailNotificationAdapter
+}
+
+PlanController --> SubmitPlanUseCase
+PlanController --> ApprovePlanUseCase
+SubmitPlanUseCase --> IndividualPlanRepository
+SubmitPlanUseCase --> IndividualPlan
+ApprovePlanUseCase --> IndividualPlanRepository
+ApprovePlanUseCase --> PlanComplianceService
+
+note top of "Domain Layer"
+  Domain Layer ни от кого не зависит.
+  Только от самого себя.
+  Никаких импортов из других слоёв.
+end note
+
+@enduml
+```
+
+## 4.3 Правила зависимостей между слоями
+
+```
+МОЖНО:
+  Presentation -> Application
+  Presentation -> Domain (DTO маппинг)
+  Application -> Domain
+  Infrastructure -> Domain (реализует интерфейсы)
+
+НЕЛЬЗЯ:
+  Domain -> Application
+  Domain -> Infrastructure
+  Domain -> Presentation
+  Application -> Infrastructure (только через интерфейсы)
+```
+
+## 4.4 Поток выполнения запроса
+
+```
+HTTP Request
+    |
+    v
+[PlanController]
+  - принять запрос
+  - валидация формата (не бизнес!)
+  - замапить в команду
+    |
+    v
+[ApprovePlanUseCase]
+  - начать транзакцию
+  - загрузить агрегат через Repository
+  - вызвать Domain Service если нужно
+  - вызвать метод агрегата
+  - сохранить агрегат
+  - опубликовать Domain Events
+  - завершить транзакцию
+    |
+    v
+[IndividualPlan.approve()]
+  - проверить инварианты
+  - изменить состояние
+  - добавить PlanApproved в список событий
+    |
+    v
+[PostgresPlanRepository.save()]
+  - сохранить в БД
+  - вернуть события агрегата
+    |
+    v
+[KafkaEventPublisher]
+  - опубликовать PlanApproved
+    |
+    v
+[Subscribers]
+  - NotificationHandler
+  - AuditHandler
+  - SupervisorLoadHandler
+```
+
+---
+
+# РАЗДЕЛ 5. ПОЛНАЯ СБОРКА
+
+## 5.1 Итоговая карта всех паттернов
+
+```plantuml
+@startuml
+
+skinparam packageStyle rectangle
+
+package "СТРАТЕГИЧЕСКИЙ DDD" {
+
+  package "Domain: Управление аспирантурой" {
+
+    package "BC: Individual Plans" <<Core>> {
+      package "Aggregate: IndividualPlan" {
+        class IndividualPlan <<Aggregate Root>>
+        class Discipline <<Entity>>
+        class AcademicYear <<Value Object>>
+        class PublicationCount <<Value Object>>
+      }
+      class PlanComplianceService <<Domain Service>>
+      interface IndividualPlanRepository <<Repository>>
+      class IndividualPlanFactory <<Factory>>
+      class PlanApproved <<Domain Event>>
+      class PlanSubmitted <<Domain Event>>
+    }
+
+    package "BC: Scientific Supervision" <<Supporting>> {
+      class Supervisor <<Aggregate Root>>
+      class SupervisorCapacity <<Value Object>>
+    }
+
+    package "BC: Academic Registry" <<Generic>> {
+      class Student <<Aggregate Root>>
+    }
+  }
+}
+
+IndividualPlan "1" *-- "0..*" Discipline
+IndividualPlan --> AcademicYear
+IndividualPlan --> PublicationCount
+IndividualPlan ..> PlanApproved : publishes
+IndividualPlan ..> PlanSubmitted : publishes
+IndividualPlanFactory --> IndividualPlan : creates
+PlanComplianceService --> IndividualPlan
+PlanComplianceService --> Supervisor
+IndividualPlanRepository --> IndividualPlan
+
+"BC: Individual Plans" ..> "BC: Scientific Supervision" : Customer-Supplier
+"BC: Academic Registry" ..> "BC: Individual Plans" : Conformist
+
+@enduml
+```
+
+---
+
+# РАЗДЕЛ 6. СПРАВОЧНЫЕ ТАБЛИЦЫ
+
+## 6.1 Сводная таблица всех паттернов
+
+| Паттерн | Слой | Назначение | Идентификатор | Изменяемость | Состояние |
+|---|---|---|---|---|---|
+| Entity | Domain | Объект с жизненным циклом | да (ID) | да | да |
+| Value Object | Domain | Описательная концепция | нет | нет (immutable) | да |
+| Aggregate Root | Domain | Защита инвариантов группы | да (ID) | да | да |
+| Domain Service | Domain | Логика между агрегатами | нет | нет (stateless) | нет |
+| Repository | Domain / Infra | Доступ к агрегатам | нет | нет | нет |
+| Factory | Domain | Создание агрегатов | нет | нет | нет |
+| Domain Event | Domain | Факт изменения домена | да (eventId) | нет (immutable) | да |
+| Application Service | Application | Оркестрация use case | нет | нет | нет |
+
+## 6.2 Диагностические вопросы
+
+```
+ЧТО ЭТО: Entity или Value Object?
+  "Важно ли знать что это именно ЭТОТ объект, а не другой с теми же данными?"
+  Да -> Entity
+  Нет -> Value Object
+
+ЧТО ЭТО: метод агрегата или Domain Service?
+  "Кому из агрегатов естественно принадлежит эта операция?"
+  Одному конкретному -> метод агрегата
+  Никому или нескольким -> Domain Service
+
+ЧТО ЭТО: внутри агрегата или отдельный агрегат?
+  "Должны ли эти объекты быть согласованы в одной транзакции?"
+  Да -> один агрегат
+  Нет -> разные агрегаты, связь через события
+
+ЧТО ЭТО: нужна ли Factory?
+  "Содержит ли создание объекта бизнес-логику или сложную сборку?"
+  Да -> Factory
+  Нет -> Static Factory Method или конструктор
+
+ЧТО ЭТО: нужен ли Domain Event?
+  "Должны ли другие части системы знать что это произошло?"
+  Да -> Domain Event
+  Нет -> просто изменение состояния
+```
+
+## 6.3 Антипаттерны и как их избегать
+
+| Антипаттерн | Симптом | Решение |
+|---|---|---|
+| Anemic Domain Model | Агрегаты — только данные, логика в сервисах | Перенести логику в методы агрегата |
+| Fat Service | Domain Service знает обо всём | Разбить, вернуть логику в агрегаты |
+| God Aggregate | Один агрегат содержит весь домен | Разбить по инвариантам |
+| Repository для Entity | DisciplineRepository вместо PlanRepository | Только агрегаты имеют репозиторий |
+| Primitive Obsession | String email, int credits везде | Заменить на Value Objects |
+| Missing Ubiquitous Language | Разные термины в коде и у бизнеса | Создать и соблюдать глоссарий |
+| Leaky Abstraction | Domain зависит от Infrastructure | Инвертировать зависимости через интерфейсы |
+
+---
+
+# РАЗДЕЛ 7. ЧЕКЛИСТ ПРИМЕНЕНИЯ DDD
+
+## 7.1 Стратегический уровень
+
+```
+[ ] Домен определён и сформулирован одним предложением
+[ ] Поддомены выявлены и классифицированы (Core/Supporting/Generic)
+[ ] Для каждого Generic поддомена рассмотрено готовое решение
+[ ] Bounded Contexts определены и названы
+[ ] Для каждого BC сформулирована зона ответственности
+[ ] Ubiquitous Language задокументирован в глоссарии
+[ ] Context Map построена с типами отношений
+[ ] Каждый термин однозначен внутри своего BC
+```
+
+## 7.2 Тактический уровень
+
+```
+[ ] Агрегаты определены по инвариантам, не по данным
+[ ] Каждый агрегат минимален — только необходимые объекты
+[ ] Агрегаты ссылаются друг на друга только по ID
+[ ] Entity определены — у каждого есть ID и жизненный цикл
+[ ] Value Objects выявлены — примитивы заменены там где нужно
+[ ] Domain Services stateless и именованы по действию домена
+[ ] Repository интерфейсы в домене, реализации в инфраструктуре
+[ ] Repository созданы только для агрегатов
+[ ] Factory использована где создание сложное
+[ ] Domain Events созданы для всех значимых фактов домена
+[ ] События именованы в прошедшем времени
+[ ] Один агрегат = одна транзакция
+```
+
+## 7.3 Архитектурный уровень
+
+```
+[ ] Domain Layer не зависит от других слоёв
+[ ] Application Layer оркестрирует, не содержит бизнес-логику
+[ ] Infrastructure Layer реализует интерфейсы из Domain Layer
+[ ] Зависимости направлены внутрь к Domain Layer
+[ ] Ubiquitous Language используется в названиях классов и методов
+```
+
+---
+
+# РАЗДЕЛ 8. БЫСТРЫЙ СПРАВОЧНИК
+
+## Когда что применять — одна страница
+
+```
+НОВЫЙ ОБЪЕКТ ДОМЕНА
+  Есть уникальность во времени -> Entity
+  Важно только значение -> Value Object
+
+ГРУППА ОБЪЕКТОВ
+  Нужна согласованность -> Aggregate
+  Корень -> Aggregate Root
+  Создание сложное -> Factory
+
+ЛОГИКА
+  Принадлежит одному агрегату -> метод агрегата
+  Принадлежит нескольким -> Domain Service
+  Техническая операция -> Application Service
+
+ХРАНЕНИЕ
+  Достать/сохранить агрегат -> Repository
+  Только для Aggregate Root -> никогда для внутренних Entity
+
+КОММУНИКАЦИЯ
+  Что-то произошло -> Domain Event
+  Синхронная координация -> Domain Service
+  Интеграция контекстов -> Domain Event + ACL
+
+ГРАНИЦА СИСТЕМЫ
+  Одна область ответственности -> Bounded Context
+  Разные смыслы одного слова -> разные Bounded Contexts
+  Тип поддомена -> приоритет ресурсов
+```

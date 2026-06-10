@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html class="dark" lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nado Маркет — Лисичка</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+  .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  body { font-family: 'Manrope', sans-serif; background-color: #0c0e17; min-height: max(884px, 100dvh); color: #dbe5de; }
+  h1, h2, h3, .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+  .glass-panel {
+    background: rgba(34, 37, 50, 0.4);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .bg-gradient-cta { background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%); }
+  .shadow-cta { box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4); }
+  .skin-card.selected { border-color: rgba(205, 150, 255, 0.6); box-shadow: 0 0 24px rgba(205, 150, 255, 0.25); }
+</style>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "primary": "#cd96ff",
+        "secondary": "#00ecec",
+        "tertiary-container": "#ffda5e",
+        "on-surface": "#dbe5de",
+        "on-surface-variant": "#b9cbbf",
+        "surface-container-low": "#141d19",
+        "surface-container-highest": "#2d3732",
+        "outline-variant": "#3a4a42",
+        "background": "#0c0e17",
+        "error": "#ffb4ab"
+      },
+      spacing: { "container-padding": "20px", "md": "16px", "lg": "24px", "gutter": "12px" }
+    }
+  }
+};
+</script>
+</head>
+<body class="bg-background text-on-surface min-h-screen flex flex-col pb-8 antialiased">
+<header class="fixed top-0 w-full z-50 flex items-center gap-3 px-5 h-16 bg-surface-container-low/80 backdrop-blur-xl border-b border-white/5">
+<a href="../Страница семейный кабинет (Ребенок)/code.html" class="text-primary hover:opacity-80 transition-opacity no-underline">
+<span class="material-symbols-outlined">arrow_back</span>
+</a>
+<h1 class="text-lg font-black italic bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">Nado Маркет</h1>
+<div class="ml-auto flex items-center gap-2 glass-panel px-3 py-1.5 rounded-full">
+<span class="material-symbols-outlined text-tertiary-container text-[18px]" style="font-variation-settings: 'FILL' 1;">stars</span>
+<span id="market-nadliks" class="font-bold text-tertiary-container">450</span>
+</div>
+</header>
+
+<main class="flex-grow pt-20 px-container-padding max-w-4xl mx-auto w-full flex flex-col gap-lg">
+<section class="w-full">
+<div id="market-fox-wrap" class="w-full aspect-square max-h-[360px] min-h-[280px] rounded-2xl overflow-hidden bg-surface-container-low/50 border border-white/5 relative mx-auto max-w-[400px]">
+<canvas id="market-fox-canvas" class="w-full h-full block touch-none cursor-grab active:cursor-grabbing"></canvas>
+<div id="market-fox-loading" class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-container-low/90 text-on-surface-variant text-sm">
+<span class="material-symbols-outlined animate-spin text-primary">progress_activity</span>
+<span>Загрузка…</span>
+</div>
+</div>
+<p class="text-center text-xs text-on-surface-variant mt-2">Крутите · Нажмите для анимации</p>
+</section>
+
+<section>
+<h2 class="text-xl font-bold mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">checkroom</span>
+Скины для лисички
+</h2>
+<div id="skin-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+<p id="market-message" class="text-sm text-center mt-4 min-h-[1.25rem] text-on-surface-variant"></p>
+<button id="skin-action-btn" type="button" class="w-full max-w-md mx-auto mt-2 bg-gradient-cta shadow-cta text-white font-bold py-4 px-6 rounded-xl transition-transform active:scale-95 hidden">
+  Купить и надеть
+</button>
+</section>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import { NadooFoxAvatar } from '../shared/fox-avatar.js';
+import {
+  FOX_SKINS,
+  getNadliks,
+  getEquippedSkin,
+  getOwnedSkins,
+  ownsSkin,
+  setEquippedSkin,
+  buyAndEquipSkin,
+  getSkinConfig,
+} from '../shared/fox-store.js';
+
+const canvas = document.getElementById('market-fox-canvas');
+const loading = document.getElementById('market-fox-loading');
+const nadliksEl = document.getElementById('market-nadliks');
+const skinList = document.getElementById('skin-list');
+const messageEl = document.getElementById('market-message');
+const actionBtn = document.getElementById('skin-action-btn');
+
+let previewSkinId = getEquippedSkin();
+let avatar;
+
+function updateActionButton() {
+  if (!actionBtn) return;
+  const skin = getSkinConfig(previewSkinId);
+  if (!skin) {
+    actionBtn.classList.add('hidden');
+    return;
+  }
+  if (skin.id === 'none') {
+    if (getEquippedSkin() === 'none') {
+      actionBtn.classList.add('hidden');
+      return;
+    }
+    actionBtn.classList.remove('hidden');
+    actionBtn.textContent = 'Надеть базовый образ';
+    return;
+  }
+  actionBtn.classList.remove('hidden');
+  const owned = ownsSkin(skin.id);
+  const equipped = getEquippedSkin() === skin.id;
+  if (owned && equipped) {
+    actionBtn.classList.add('hidden');
+    return;
+  }
+  if (owned) {
+    actionBtn.textContent = 'Надеть';
+  } else {
+    actionBtn.textContent = `Купить и надеть · ${skin.price} Nadliks`;
+  }
+}
+
+function showMessage(text, isError = false) {
+  if (!messageEl) return;
+  messageEl.textContent = text;
+  messageEl.className = isError ? 'text-sm text-center mt-4 text-error' : 'text-sm text-center mt-4 text-secondary';
+}
+
+function refreshNadliks() {
+  if (nadliksEl) nadliksEl.textContent = String(getNadliks());
+}
+
+function renderSkinCards() {
+  const equipped = getEquippedSkin();
+  skinList.innerHTML = '';
+
+  FOX_SKINS.forEach((skin) => {
+    if (skin.id === 'none') {
+      const card = document.createElement('button');
+      card.type = 'button';
+      const isPreview = previewSkinId === 'none';
+      card.className = `skin-card glass-panel p-4 rounded-xl text-left w-full border border-transparent ${isPreview ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div class="flex gap-4 items-center">
+          <div class="w-20 h-20 rounded-lg bg-surface-container-highest flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-primary text-[32px]">pets</span>
+          </div>
+          <div>
+            <h3 class="font-bold">${skin.name}</h3>
+            <p class="text-xs text-on-surface-variant mt-1">${skin.description}</p>
+            <p class="text-[10px] uppercase tracking-widest text-primary mt-2 font-bold">Бесплатно</p>
+          </div>
+        </div>`;
+      card.addEventListener('click', () => onSkinPreview('none'));
+      skinList.appendChild(card);
+      return;
+    }
+    const owned = ownsSkin(skin.id);
+    const isEquipped = equipped === skin.id;
+    const isPreview = previewSkinId === skin.id;
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `skin-card glass-panel p-4 rounded-xl text-left transition-all border border-transparent hover:border-primary/30 ${isPreview ? 'selected' : ''}`;
+    card.innerHTML = `
+      <div class="flex gap-4 items-center">
+        <div class="w-20 h-20 rounded-lg bg-surface-container-highest overflow-hidden shrink-0 border border-white/5">
+          <img src="../assets/fox/preview-glasses.png" alt="${skin.name}" class="w-full h-full object-cover" onerror="this.style.display='none'"/>
+        </div>
+        <div class="flex-grow min-w-0">
+          <h3 class="font-bold text-on-surface">${skin.name}</h3>
+          <p class="text-xs text-on-surface-variant mt-1 line-clamp-2">${skin.description}</p>
+          <div class="mt-2 flex items-center gap-2 flex-wrap">
+            <span class="text-tertiary-container font-bold text-sm flex items-center gap-1">
+              ${skin.price}
+              <span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">stars</span>
+            </span>
+            ${owned ? '<span class="text-[10px] uppercase tracking-widest text-secondary font-bold">Куплено</span>' : ''}
+            ${isEquipped ? '<span class="text-[10px] uppercase tracking-widest text-primary font-bold">Надето</span>' : ''}
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 text-xs font-bold uppercase tracking-widest text-primary">${isPreview ? 'Просмотр' : 'Выбрать'}</div>
+    `;
+
+    card.addEventListener('click', () => onSkinPreview(skin.id));
+    skinList.appendChild(card);
+  });
+}
+
+async function onSkinPreview(skinId) {
+  previewSkinId = skinId;
+  renderSkinCards();
+  updateActionButton();
+  await avatar?.applySkinById(skinId);
+  const skin = getSkinConfig(skinId);
+  if (skinId === 'none') {
+    showMessage(getEquippedSkin() === 'none' ? 'Базовый образ надет.' : 'Просмотр базового образа.');
+  } else if (ownsSkin(skinId) && getEquippedSkin() === skinId) {
+    showMessage(`Скин «${skin.name}» надет.`);
+  } else if (ownsSkin(skinId)) {
+    showMessage(`«${skin.name}» — нажмите «Надеть», чтобы сохранить на главной.`);
+  } else {
+    showMessage(`Просмотр «${skin.name}». Стоимость: ${skin.price} Nadliks.`);
+  }
+}
+
+async function onSkinAction() {
+  const skinId = previewSkinId;
+  if (!skinId) return;
+
+  if (skinId === 'none') {
+    setEquippedSkin('none');
+    showMessage('Базовый образ надет.');
+    renderSkinCards();
+    updateActionButton();
+    await avatar?.applyEquippedSkin();
+    return;
+  }
+
+  if (ownsSkin(skinId)) {
+    const result = setEquippedSkin(skinId);
+    if (result.ok) {
+      showMessage('Скин надет! На главной лисичка обновится автоматически.');
+      renderSkinCards();
+      updateActionButton();
+      await avatar?.applyEquippedSkin();
+    }
+    return;
+  }
+
+  const result = buyAndEquipSkin(skinId);
+  refreshNadliks();
+
+  if (result.ok) {
+    showMessage(`Скин «${getSkinConfig(skinId).name}» куплен и надет!`);
+    renderSkinCards();
+    updateActionButton();
+    await avatar?.applyEquippedSkin();
+    return;
+  }
+
+  if (result.error === 'insufficient_funds') {
+    showMessage(`Недостаточно Nadliks. Нужно ${getSkinConfig(skinId).price}, у вас ${getNadliks()}.`, true);
+    previewSkinId = getEquippedSkin();
+    renderSkinCards();
+    updateActionButton();
+    await avatar?.applyEquippedSkin();
+    return;
+  }
+
+  showMessage('Не удалось применить скин.', true);
+}
+
+actionBtn?.addEventListener('click', onSkinAction);
+
+refreshNadliks();
+window.addEventListener('nadoo-nadliks-change', refreshNadliks);
+window.addEventListener('nadoo-skin-change', renderSkinCards);
+
+renderSkinCards();
+updateActionButton();
+
+avatar = new NadooFoxAvatar(canvas, { assetBase: '../assets/fox/' });
+avatar.init().then(async () => {
+  loading?.classList.add('hidden');
+  await avatar.applySkinById(previewSkinId);
+}).catch((err) => {
+  console.error(err);
+  if (loading) loading.innerHTML = '<span class="text-error text-center px-4 text-sm">Загрузите через Live Server</span>';
+});
+</script>
+</body>
+</html>

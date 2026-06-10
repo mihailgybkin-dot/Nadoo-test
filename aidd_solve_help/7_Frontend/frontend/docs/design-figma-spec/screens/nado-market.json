@@ -1,0 +1,22 @@
+{
+  "screen_id": "nado_market",
+  "name": "Надо маркет",
+  "route": "/app/nado-market",
+  "access": "authenticated",
+  "purpose": "Магазин косметики персонажа за внутреннюю валюту «надлики» (дети до 18 с датой рождения).",
+  "states": [
+    {
+      "id": "disabled_not_child",
+      "ui": "alert_gray_back_button",
+      "copy": "Доступен только детям до 18 лет с указанной датой рождения в профиле."
+    },
+    {
+      "id": "shop",
+      "header": ["back", "badge_nadlik_balance"],
+      "intro_copy": "Правила начисления надликов за семейные задания; экипировка по слотам",
+      "list_item": ["name", "slot", "price_nadliks", "owned_badge", "buy_or_equip_toggle"],
+      "empty": "Нет товаров для пола — указать пол в профиле"
+    }
+  ],
+  "design_notes": "Дружелюбный детский тон в рамках общей дизайн-системы; фиолетовые акценты."
+}

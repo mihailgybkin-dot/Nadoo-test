@@ -1,0 +1,46 @@
+# Диаграмма последовательности: UC_005 — Управлять адресами доставки
+**Дата:** 17 февраля 2026 | **UC:** UC_005
+
+---
+
+## Участники
+
+| Участник | Тип | Роль |
+|----------|-----|------|
+| Пользователь | Actor | Покупатель/Администратор |
+| Frontend | Object | Список адресов, форма добавления/редактирования |
+| Backend | Object | CRUD адресов (привязка к user_id из JWT) |
+
+---
+
+## Основной сценарий (добавление адреса)
+
+```plantuml
+@startuml UC_005
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Добавить адрес
+FE -> FE : Форма (город, улица, дом, индекс, isDefault)
+User -> FE : Заполнить и сохранить
+FE -> BE : POST /api/addresses (Bearer, body)
+BE -> BE : INSERT address (user_id из JWT)
+BE --> FE : 201 { address }
+FE --> User : Адрес добавлен
+@enduml
+```
+
+---
+
+## API (срез)
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/addresses | Список адресов текущего пользователя |
+| POST | /api/addresses | Создать адрес |
+| PATCH | /api/addresses/{id} | Обновить адрес |
+| DELETE | /api/addresses/{id} | Удалить адрес (только свой) |
+
+---
+
+**Конец документа**

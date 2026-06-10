@@ -1,0 +1,3 @@
+# Сборка без доступа к Docker Hub: dist уже собран локально (npm run build).
+FROM infra-frontend:latest
+COPY dist /usr/share/nginx/html

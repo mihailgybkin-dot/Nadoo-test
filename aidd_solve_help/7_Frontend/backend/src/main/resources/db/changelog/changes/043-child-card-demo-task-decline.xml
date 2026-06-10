@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="043-child-card-demo-task-decline" author="solvehelp">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="child_demo_card_number"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="child_demo_card_number" type="varchar(32)"/>
+            <column name="child_demo_card_confirmed_at" type="timestamp"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="043-child-task-declined-at" author="solvehelp">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="child_tasks" columnName="declined_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="child_tasks">
+            <column name="declined_at" type="timestamp"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

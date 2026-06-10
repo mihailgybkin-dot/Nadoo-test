@@ -1,0 +1,49 @@
+# Диаграмма последовательности: UC_011 — Оплатить заказ
+**Дата:** 17 февраля 2026 | **UC:** UC_011
+
+---
+
+## Участники
+
+Пользователь, Frontend, Backend, ЮКасса.
+
+---
+
+```plantuml
+@startuml UC_011
+actor User
+participant FE as Frontend
+participant BE as Backend
+participant YK as "ЮКасса"
+User -> FE : Оплатить заказ (orderId)
+FE -> BE : POST /api/orders/{id}/payment (Bearer)
+BE -> BE : Проверить order.status = PENDING_PAYMENT
+BE -> YK : Создать платёж (amount, returnUrl, metadata)
+YK --> BE : paymentUrl, paymentId
+BE --> FE : 200 { paymentUrl }
+FE --> User : Редирект на ЮКасса
+User -> YK : Ввод карты / СБП
+YK --> User : Редирект на returnUrl?success=true
+User -> FE : Возврат в магазин
+FE -> BE : GET /api/orders/{id} или webhook от ЮКасса
+BE -> YK : Проверить статус платежа
+YK --> BE : paid
+BE -> BE : UPDATE order SET status=PAID; INSERT payment
+BE --> FE : 200 { order }
+FE --> User : «Оплата успешна»
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| POST | /api/orders/{id}/payment | Создать платёж в ЮКасса; возврат paymentUrl |
+| GET | /api/orders/{id} | Получить заказ (в т.ч. статус оплаты) |
+| (Webhook) | /api/webhooks/yookassa | Уведомление от ЮКасса о статусе платежа |
+
+---
+
+**Конец документа**

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Legacy purchases were created before per-mascot column; treat as fox (matches NadoMarketService fallback). -->
+    <changeSet id="049-1-legacy-nado-purchases-mascot-fox" author="cursor">
+        <sql>
+            UPDATE user_nado_purchases
+            SET mascot = 'fox'
+            WHERE mascot IS NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="049-2-resync-mascot-progress-balances" author="cursor">
+        <sql>
+            INSERT INTO user_mascot_progress (user_id, mascot, nadlik_balance)
+            SELECT u.id, LOWER(TRIM(u.child_mascot)), GREATEST(COALESCE(u.nadlik_balance, 0), 0)
+            FROM users u
+            WHERE u.child_mascot IS NOT NULL AND TRIM(u.child_mascot) &lt;&gt; ''
+            ON CONFLICT (user_id, mascot) DO UPDATE
+            SET nadlik_balance = GREATEST(user_mascot_progress.nadlik_balance, EXCLUDED.nadlik_balance);
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

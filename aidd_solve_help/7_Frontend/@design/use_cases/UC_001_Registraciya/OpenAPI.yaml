@@ -1,0 +1,133 @@
+# OpenAPI 3.0 — срез UC_001: Зарегистрировать пользователя
+# Интернет-магазин брендовой одежды и косметики
+
+**Дата создания:** 17 февраля 2026  
+**Версия API:** 1.0.0
+
+---
+
+## Анализ артефактов
+
+Срез охватывает один endpoint регистрации. Регистрация делегируется Keycloak; бэкенд магазина может предоставлять проксирующий endpoint или возвращать URL страницы регистрации Keycloak. Ниже описан вариант с endpoint регистрации на стороне магазина (прокси к Keycloak Admin API или вызов Keycloak).
+
+---
+
+## Спецификация (фрагмент YAML)
+
+```yaml
+openapi: 3.0.3
+info:
+  title: API магазина — UC_001 Регистрация
+  description: Срез API для регистрации пользователя (UC_001). Взаимодействие с Keycloak.
+  version: 1.0.0
+  contact:
+    name: Команда разработки
+
+servers:
+  - url: https://api.shop.example.com
+    description: Production
+  - url: https://api-dev.shop.example.com
+    description: Development
+
+paths:
+  /api/auth/register:
+    post:
+      summary: Зарегистрировать пользователя
+      description: |
+        Создание учётной записи. Данные передаются в Keycloak; при успехе пользователь может войти (UC_002).
+        Use Case: UC_001.
+      operationId: registerUser
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: buyer@example.com
+              password: "SecurePass123!"
+              firstName: Мария
+              lastName: Иванова
+              phone: "+79001234567"
+      responses:
+        '201':
+          description: Пользователь успешно зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterSuccess'
+        '400':
+          description: Невалидные данные (email, пароль не соответствует политике)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EMAIL_EXISTS
+                message: Пользователь с таким email уже зарегистрирован
+        '503':
+          description: Сервис регистрации (Keycloak) недоступен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+        firstName:
+          type: string
+          maxLength: 100
+        lastName:
+          type: string
+          maxLength: 100
+        phone:
+          type: string
+          maxLength: 50
+    RegisterSuccess:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Регистрация успешна. Вы можете войти.
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+```
+
+---
+
+## Матрица трассируемости
+
+| Endpoint | Use Case | Доменная сущность |
+|----------|----------|--------------------|
+| POST /api/auth/register | UC_001 | User (создание в Keycloak; User в БД — при первом входе) |
+
+---
+
+**Конец документа**

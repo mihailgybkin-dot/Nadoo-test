@@ -1,0 +1,51 @@
+# OpenAPI срез UC_011 — Оплатить заказ (ЮКасса)
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/orders/{id}/payment:
+    post:
+      summary: Создать платёж (редирект на ЮКасса)
+      description: UC_011, BR-005. Возвращает URL для оплаты; данные карты не передаются в API магазина.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paymentUrl: { type: string }
+                  paymentId: { type: string }
+        '400': { description: Заказ уже оплачен или не в статусе PENDING_PAYMENT }
+        '403': { description: Чужой заказ }
+        '404': { description: Заказ не найден }
+  /api/orders/{id}:
+    get:
+      summary: Получить заказ (в т.ч. статус оплаты)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  number: { type: string }
+                  status: { type: string }
+                  totalAmount: { type: number }
+                  paymentStatus: { type: string }
+        '403': { description: Чужой заказ (buyer видит только свои) }
+        '404': { description: Не найден }
+```
+
+---
+
+**Трассируемость:** UC_011, REQ-006, BR-005, Order, Payment.
+
+**Конец документа**

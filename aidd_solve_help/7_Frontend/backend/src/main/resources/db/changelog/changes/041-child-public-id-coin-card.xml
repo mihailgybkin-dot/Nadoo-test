@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="041-child-public-id-coin-card" author="solvehelp">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="child_public_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="child_public_id" type="varchar(12)"/>
+            <column name="preferred_coin" type="varchar(20)"/>
+            <column name="child_card_link_requested" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="child_card_parent_approved" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addUniqueConstraint tableName="users" columnNames="child_public_id" constraintName="uk_users_child_public_id"/>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Одноразовая очистка: все сделки аренды и связанные проводки/строки. -->
+    <changeSet id="018-delete-all-rental-deals" author="platform">
+        <sql>DELETE FROM wallet_ledger_entries WHERE deal_id IN (SELECT id FROM deals WHERE deal_type = 'rental')</sql>
+        <sql>DELETE FROM deposits WHERE deal_id IN (SELECT id FROM deals WHERE deal_type = 'rental')</sql>
+        <sql>DELETE FROM transactions WHERE deal_id IN (SELECT id FROM deals WHERE deal_type = 'rental')</sql>
+        <sql>DELETE FROM rental_contracts WHERE deal_id IN (SELECT id FROM deals WHERE deal_type = 'rental')</sql>
+        <sql>DELETE FROM damage_photos WHERE deal_id IN (SELECT id FROM deals WHERE deal_type = 'rental')</sql>
+        <sql>DELETE FROM deals WHERE deal_type = 'rental'</sql>
+    </changeSet>
+</databaseChangeLog>

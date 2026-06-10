@@ -1,0 +1,63 @@
+# OpenAPI срез UC_006 — Просматривать каталог и фильтровать
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/categories:
+    get:
+      summary: Список категорий
+      description: UC_006. Без авторизации.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Category' } }
+  /api/products:
+    get:
+      summary: Список товаров с фильтрами
+      description: UC_006. Параметры: categoryId, brand, minPrice, maxPrice, size, q, page, limit, sort.
+      parameters:
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: brand
+          in: query
+          schema: { type: string }
+        - name: minPrice
+          in: query
+          schema: { type: number }
+        - name: maxPrice
+          in: query
+          schema: { type: number }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ProductListItem' } }
+                  total: { type: integer }
+  /api/products/{id}:
+    get:
+      summary: Карточка товара
+      description: UC_006. Товар с вариантами (размер, цвет, цена, остаток).
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Товар и варианты }
+        '404': { description: Не найден }
+```
+
+---
+
+**Трассируемость:** UC_006, REQ-003, сущности Category, Product, ProductVariant.
+
+**Конец документа**

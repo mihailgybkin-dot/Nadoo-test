@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="008-rental-primary-image" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="rental_listings" columnName="primary_image_url"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="rental_listings">
+            <column name="primary_image_url" type="text"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

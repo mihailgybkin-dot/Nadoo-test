@@ -1,0 +1,71 @@
+# OpenAPI фрагмент: UC_007 — Оформление аренды
+
+openapi: 3.0.3
+info:
+  title: UC_007 Оформление аренды
+  version: 1.0.0
+
+paths:
+  /deals:
+    post:
+      summary: Создать сделку аренды
+      description: UC_007. BR-002 — сделки только через платформу.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deal_type, listing_id]
+              properties:
+                deal_type: { type: string, enum: [rental] }
+                listing_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Сделка создана }
+        '403': { description: Оферта не подписана }
+
+  /deals/{id}/contract-draft:
+    get:
+      summary: Получить бланк договора аренды
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Текст бланка договора }
+
+  /deals/{id}/contract:
+    put:
+      summary: Подписать договор аренды (арендатор/арендодатель)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signature_tenant: { type: string }
+                signature_landlord: { type: string }
+      responses:
+        '200': { description: Договор обновлён }
+
+  /deals/{id}/deposit:
+    post:
+      summary: Внести депозит по сделке аренды
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+      responses:
+        '200': { description: Депозит заморожен }
+        '400': { description: Недостаточно средств }
+
+  /deals/{id}/complete:
+    post:
+      summary: Завершить сделку аренды
+      description: Списание депозита, комиссия 10% (BR-003), выплата арендодателю.
+      responses:
+        '200': { description: Сделка завершена }
+        '400': { description: Невозможно завершить }

@@ -1,0 +1,259 @@
+# UML Class Diagram — доменная модель
+# Интернет-магазин брендовой одежды и косметики
+
+**Дата создания документа:** 17 февраля 2026
+
+---
+
+## Метаданные
+
+| Параметр | Значение |
+|----------|----------|
+| Версия | 1.0 |
+| Дата создания | 17 февраля 2026 |
+| Автор | Системный аналитик |
+| Статус | Черновик |
+| Входные артефакты | ERD_logic, Ubiquitous_Language_Dictionary, Business_Rules_Catalog |
+
+---
+
+## Стереотипы DDD — распределение классов
+
+| Стереотип | Классы | Обоснование |
+|-----------|--------|-------------|
+| <<Entity>> | User, Address, Category, Product, ProductVariant, CartItem, Order, OrderItem, Payment, DeliveryOrder | Объекты с идентичностью (id), жизненный цикл важен |
+| <<Value Object>> | OrderStatus, PaymentStatus, DeliveryMethod | Перечисления/значения без отдельной идентичности |
+| <<Aggregate Root>> | User, Category, Product (корзина по userId), Order | Корни агрегатов: доступ к составу только через корень |
+| <<Service>> | (вне диаграммы: расчёт доставки, создание платежа — вызовы внешних API) | Операции вне сущностей; в модели не отображаются отдельными классами |
+
+---
+
+## PlantUML-код диаграммы
+
+```plantuml
+@startuml UML_Class_Domain
+skinparam class {
+  BackgroundColor<<Entity>> LightBlue
+  BackgroundColor<<Value Object>> LightGreen
+  BackgroundColor<<Aggregate Root>> LightYellow
+}
+
+class User <<Entity>> <<Aggregate Root>> {
+  - id : UUID
+  - keycloakId : String
+  - email : String
+  - firstName : String
+  - lastName : String
+  - phone : String
+  - createdAt : DateTime
+  - updatedAt : DateTime
+  + getProfile() : Profile
+}
+
+class Address <<Entity>> {
+  - id : UUID
+  - userId : UUID
+  - label : String
+  - city : String
+  - cityCode : Int
+  - street : String
+  - building : String
+  - apartment : String
+  - postalCode : String
+  - isDefault : Boolean
+}
+
+class Category <<Entity>> <<Aggregate Root>> {
+  - id : UUID
+  - name : String
+  - slug : String
+  - parentId : UUID
+  - imageUrl : String
+  - sortOrder : Int
+}
+
+class Product <<Entity>> {
+  - id : UUID
+  - name : String
+  - slug : String
+  - description : String
+  - brand : String
+  - categoryId : UUID
+  - images : String[]
+  - basePrice : Decimal
+  - createdAt : DateTime
+}
+
+class ProductVariant <<Entity>> {
+  - id : UUID
+  - productId : UUID
+  - sku : String
+  - size : String
+  - color : String
+  - price : Decimal
+  - stockQuantity : Int
+  - weight : Int
+  - length : Int
+  - width : Int
+  - height : Int
+}
+
+class CartItem <<Entity>> {
+  - id : UUID
+  - userId : UUID
+  - variantId : UUID
+  - quantity : Int
+  - addedAt : DateTime
+}
+
+class Order <<Entity>> <<Aggregate Root>> {
+  - id : UUID
+  - userId : UUID
+  - number : String
+  - status : OrderStatus
+  - deliveryMethod : String
+  - deliveryAddress : String
+  - deliveryPointCode : String
+  - deliveryCost : Decimal
+  - totalAmount : Decimal
+  - paymentId : UUID
+  - cdekOrderUuid : String
+  - trackNumber : String
+  - createdAt : DateTime
+  - updatedAt : DateTime
+  + cancel() : Boolean
+}
+
+class OrderItem <<Entity>> {
+  - id : UUID
+  - orderId : UUID
+  - variantId : UUID
+  - productName : String
+  - variantLabel : String
+  - price : Decimal
+  - quantity : Int
+}
+
+class Payment <<Entity>> {
+  - id : UUID
+  - orderId : UUID
+  - yukassaPaymentId : String
+  - status : PaymentStatus
+  - amount : Decimal
+  - currency : String
+  - confirmationUrl : String
+  - paidAt : DateTime
+  - createdAt : DateTime
+}
+
+class DeliveryOrder <<Entity>> {
+  - id : UUID
+  - orderId : UUID
+  - cdekOrderUuid : String
+  - cdekNumber : String
+  - status : String
+  - trackUrl : String
+  - deliveryPointCode : String
+  - createdAt : DateTime
+  - updatedAt : DateTime
+}
+
+enum OrderStatus <<Value Object>> {
+  CREATED
+  AWAITING_PAYMENT
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus <<Value Object>> {
+  PENDING
+  WAITING_FOR_CAPTURE
+  SUCCEEDED
+  CANCELLED
+  REFUNDED
+}
+
+User "1" -- "0..*" Address : имеет
+Category "0..1" -- "0..*" Category : родитель
+Category "1" -- "0..*" Product : содержит
+Product "1" -- "1..*" ProductVariant : варианты
+User "1" -- "0..*" CartItem : корзина
+ProductVariant "1" -- "0..*" CartItem : в корзине
+User "1" -- "0..*" Order : создаёт
+Order "1" -- "1..*" OrderItem : содержит
+Order "1" -- "0..1" Payment : оплачивается
+Order "1" -- "0..1" DeliveryOrder : доставка
+Order ..> OrderStatus : статус
+Payment ..> PaymentStatus : статус
+
+@enduml
+```
+
+---
+
+## Описание архитектуры классов
+
+- **Агрегат User:** Корень — **User**; в состав входит **Address**. Управление адресами только в контексте пользователя. Соответствует ERD и BR-007 (корзина по userId).
+- **Агрегат каталога:** **Category** (корень иерархии), **Product** (принадлежит категории), **ProductVariant** (принадлежит товару). Управление — роль admin (BR-006).
+- **Корзина:** Набор **CartItem** по userId; корневой «объект» — логическая корзина пользователя. Изменения только через владельца.
+- **Агрегат заказа:** Корень — **Order**; **OrderItem** — состав; **Payment** и **DeliveryOrder** — связанные сущности (могут быть в другом контексте/сервисе). Инварианты: сумма, статус, отмена только до SHIPPED (BR-003).
+- **Value Object:** **OrderStatus**, **PaymentStatus** — перечисления, используются в Order и Payment.
+
+---
+
+## Обоснование стереотипов
+
+- **User, Order, Category (как корни):** Имеют идентичность, через них идёт доступ к составу агрегата — помечены <<Aggregate Root>> и <<Entity>>.
+- **Address, Product, ProductVariant, CartItem, OrderItem, Payment, DeliveryOrder:** Сущности с id, но не корни агрегатов в данной разметке — <<Entity>>.
+- **OrderStatus, PaymentStatus:** Нет собственной идентичности, определяются значением — <<Value Object>>.
+
+---
+
+## Привязка к бизнес-правилам
+
+| Класс / агрегат | Бизнес-правила |
+|------------------|----------------|
+| User | BR-001 (роль buyer/admin в Keycloak), BR-007 (корзина по userId) |
+| Order | BR-002 (buyer видит только свои заказы), BR-003 (отмена до отправки) |
+| Payment | BR-005 (данные карт не хранятся, оплата через ЮКассу) |
+| Category, Product, ProductVariant | BR-006 (управление только admin) |
+| CartItem | BR-007 (корзина только у авторизованного пользователя) |
+
+---
+
+## Трассируемость
+
+| Класс UML | Сущность ERD | Термин словаря |
+|-----------|--------------|----------------|
+| User | User | Пользователь |
+| Address | Address | Адрес доставки |
+| Category | Category | Категория товара |
+| Product | Product | Товар |
+| ProductVariant | ProductVariant | Вариант товара |
+| CartItem | CartItem | Позиция корзины |
+| Order | Order | Заказ |
+| OrderItem | OrderItem | Позиция заказа |
+| Payment | Payment | Платёж |
+| DeliveryOrder | DeliveryOrder | Заявка на доставку |
+| OrderStatus | (атрибут Order) | Статус заказа |
+| PaymentStatus | (атрибут Payment) | — |
+
+---
+
+## Валидация
+
+- [x] Все классы имеют стереотипы DDD
+- [x] Атрибуты с доменными типами (UUID, String, Decimal, DateTime, Int, Boolean)
+- [x] Связи с кратностями (1, 0..*, 1..* и т.д.)
+- [x] Количество классов в пределах 20
+- [x] Термины из Ubiquitous Language Dictionary
+- [x] Согласованность с ERD_logic
+- [x] Бизнес-правила отражены в описании
+
+---
+
+**Конец документа**

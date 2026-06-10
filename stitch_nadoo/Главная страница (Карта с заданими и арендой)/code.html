@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nadoo - Home</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "background": "#14121b",
+                      "primary-container": "#7950f2",
+                      "surface-container-highest": "#36333d",
+                      "tertiary-fixed-dim": "#ffb0c9",
+                      "on-secondary-fixed": "#001c37",
+                      "on-secondary-fixed-variant": "#00487f",
+                      "surface-container-high": "#2b2832",
+                      "inverse-primary": "#673adf",
+                      "surface-container-low": "#1d1a24",
+                      "outline-variant": "#494455",
+                      "on-surface": "#e6e0ee",
+                      "primary-fixed-dim": "#cdbdff",
+                      "on-primary": "#360096",
+                      "surface-variant": "#36333d",
+                      "tertiary-fixed": "#ffd9e2",
+                      "inverse-surface": "#e6e0ee",
+                      "surface": "#14121b",
+                      "secondary": "#a1c9ff",
+                      "on-surface-variant": "#cac3d7",
+                      "on-primary-container": "#f9f3ff",
+                      "surface-container-lowest": "#0f0d16",
+                      "on-error-container": "#ffdad6",
+                      "surface-bright": "#3b3842",
+                      "on-primary-fixed": "#1f005f",
+                      "error-container": "#93000a",
+                      "secondary-fixed": "#d2e4ff",
+                      "on-tertiary": "#620834",
+                      "primary-fixed": "#e7deff",
+                      "on-background": "#e6e0ee",
+                      "on-secondary-container": "#002b4f",
+                      "on-tertiary-fixed-variant": "#7f234a",
+                      "tertiary-container": "#b44d74",
+                      "on-secondary": "#00325a",
+                      "surface-tint": "#cdbdff",
+                      "surface-dim": "#14121b",
+                      "error": "#ffb4ab",
+                      "secondary-fixed-dim": "#a1c9ff",
+                      "outline": "#948ea1",
+                      "primary": "#cdbdff",
+                      "inverse-on-surface": "#322f39",
+                      "surface-container": "#211e28",
+                      "tertiary": "#ffb0c9",
+                      "on-tertiary-fixed": "#3e001e",
+                      "on-tertiary-container": "#fff3f4",
+                      "on-primary-fixed-variant": "#4e13c7",
+                      "on-error": "#690005",
+                      "secondary-container": "#3294f0"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "container-padding": "20px",
+                      "gutter": "12px",
+                      "sm": "8px",
+                      "md": "16px",
+                      "xs": "4px",
+                      "xl": "32px",
+                      "unit": "4px",
+                      "lg": "24px"
+              },
+              "fontFamily": {
+                      "h2": ["Inter"],
+                      "h1": ["Inter"],
+                      "body-lg": ["Inter"],
+                      "label-sm": ["Inter"],
+                      "body-md": ["Inter"]
+              },
+              "fontSize": {
+                      "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+                      "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                      "body-lg": ["18px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                      "label-sm": ["12px", { "lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                      "body-md": ["16px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }]
+              }
+            }
+          }
+        }
+    </script>
+<style>
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+        .bg-gradient-cta {
+            background: linear-gradient(to right, #228be6, #7950f2);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 24px rgba(121, 80, 242, 0.4);
+        }
+    </style></head>
+<body class="bg-background text-on-background min-h-screen relative overflow-hidden font-body-md text-body-md">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-slate-950/80 backdrop-blur-lg border-b border-white/10 shadow-xl shadow-indigo-500/10 font-inter tracking-tight">
+<div class="flex items-center gap-sm">
+<img alt="User Profile" class="w-8 h-8 rounded-full border border-white/20 object-cover" data-alt="Close up portrait of young man with short brown hair wearing white t-shirt against light background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBr4CSKd76-4S6kJrRCbefIvWH2slicPC5tslILj1AMDHRXElHIMGf1WHXf9DOA8R-f7ccHSZx6UWtxpkeorTqCRiixvDHq1Gs-3D5M-lzzHGmN-lxh2Nt1Rz3xfgTCvnQ3PgJG0WsUhngryJEI7ZbPPOsrThhDbVRaqk4rCh9cO-sJ4SaGf_lOmGhF-CYgWHWZn0d1YS8YZTDPAuEr3laV1RDzIuk69XR4zKw_kDkzdcUz3Nmnl_l_GTa-ylOnhpeWOw4n2mV-WAJH"/>
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+            Nadoo
+        </div>
+<button class="text-indigo-400 hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">notifications</span>
+</button>
+</header>
+<!-- Main Content Canvas - Map Area -->
+<main class="absolute inset-0 z-0 pt-16 pb-20 flex flex-col">
+<!-- Map Background -->
+<div class="absolute inset-0 z-0 opacity-80" data-alt="Abstract minimalist map view with soft pastel colors, roads and city blocks depicted in a stylized modern digital cartography style" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDtDPfIffAohqt3lCCU58CxxnzvSf8EBsI5YPLAPOKSzQNaAfcH24kiCBl6EC7V7TQ6fMn22drGks8kvd-q7kquSOWAW4uERiN0oT4l3gcRH3D-RdW56pNdRlFr0p-g_hehUJhyOW9yk0ZYyKBVzMovwlVRJXyWR3ebhhFpx86kx91bNscRKm2HZtZTpWCjEzPNN9zZjVPVerdQAOO_W5xsl3LhOJFQ4TehfUyR982Etd9qGaY082RQikdO3Zq3Gl8v0OQ1X8Oir-Ot'); background-size: cover; background-position: center;">
+<!-- Map Overlay Gradient for depth -->
+<div class="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent"></div>
+<!-- Custom Markers -->
+<div class="absolute top-1/3 left-1/4 transform -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
+<div class="bg-primary-container text-white p-2 rounded-full shadow-[0_0_15px_rgba(121,80,242,0.6)] border-2 border-white/20">
+<span class="material-symbols-outlined text-[18px]">build</span>
+</div>
+<div class="w-1 h-3 bg-primary-container/80 rounded-b-full"></div>
+</div>
+<div class="absolute top-1/2 right-1/4 transform -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
+<div class="bg-secondary-container text-white p-2 rounded-full shadow-[0_0_15px_rgba(50,148,240,0.6)] border-2 border-white/20">
+<span class="material-symbols-outlined text-[18px]">car_rental</span>
+</div>
+<div class="w-1 h-3 bg-secondary-container/80 rounded-b-full"></div>
+</div>
+<div class="absolute bottom-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
+<div class="bg-tertiary-container text-white p-2 rounded-full shadow-[0_0_15px_rgba(180,77,116,0.6)] border-2 border-white/20">
+<span class="material-symbols-outlined text-[18px]">cleaning_services</span>
+</div>
+<div class="w-1 h-3 bg-tertiary-container/80 rounded-b-full"></div>
+</div>
+</div>
+<!-- Search and Toggles -->
+<div class="relative z-20 mt-2 px-container-padding flex flex-col gap-1">
+<!-- Search Bar -->
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">search</span>
+<input class="w-full bg-surface-container-low/80 backdrop-blur-md border border-white/10 rounded-full py-3 pl-12 pr-4 text-on-surface placeholder-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary shadow-lg" placeholder="Search tasks, rentals..." type="text"/>
+</div>
+<!-- Toggles -->
+<div class="flex bg-surface-container-low/80 backdrop-blur-md rounded-full p-1 border border-white/10 shadow-lg">
+<button class="flex-1 py-2 text-center rounded-full bg-primary/20 text-primary font-bold text-label-sm">Tasks</button>
+<button class="flex-1 py-2 text-center rounded-full text-on-surface font-label-sm hover:bg-white/5 transition-colors">Rentals</button>
+</div>
+</div>
+<!-- Draggable Bottom Panel (Simulated state) -->
+<div class="mt-auto relative z-30 w-full pt-0 pb-4 flex flex-col">
+<div class="px-container-padding mb-2 flex justify-between items-end">
+<h2 class="font-h2 text-h2 text-white drop-shadow-md">New Tasks</h2>
+<button class="text-primary text-sm font-semibold drop-shadow-md bg-background/50 px-2 py-1 rounded-md backdrop-blur-sm">See all</button>
+</div>
+<!-- Horizontal Scroll Cards -->
+<div class="flex overflow-x-auto hide-scrollbar gap-md px-container-padding pb-1"><!-- Task Card 1: Repair -->
+<div class="min-w-[240px] bg-surface-container-low rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 backdrop-blur-md bg-opacity-90">
+<div class="flex gap-3">
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0">
+<img alt="Repair" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBr4CSKd76-4S6kJrRCbefIvWH2slicPC5tslILj1AMDHRXElHIMGf1WHXf9DOA8R-f7ccHSZx6UWtxpkeorTqCRiixvDHq1Gs-3D5M-lzzHGmN-lxh2Nt1Rz3xfgTCvnQ3PgJG0WsUhngryJEI7ZbPPOsrThhDbVRaqk4rCh9cO-sJ4SaGf_lOmGhF-CYgWHWZn0d1YS8YZTDPAuEr3laV1RDzIuk69XR4zKw_kDkzdcUz3Nmnl_l_GTa-ylOnhpeWOw4n2mV-WAJH"/>
+</div>
+<div class="flex flex-col justify-between">
+<div>
+<h3 class="font-label-sm text-label-sm text-on-surface truncate">Plumbing Repair</h3>
+<p class="text-xs text-on-surface-variant">0.8 mi away</p>
+</div>
+<div class="flex items-center gap-1">
+<span class="bg-primary/20 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">$50/hr</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Task Card 2: Cleaning -->
+<div class="min-w-[240px] bg-surface-container-low rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 backdrop-blur-md bg-opacity-90">
+<div class="flex gap-3">
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0">
+<span class="material-symbols-outlined text-[40px] text-tertiary flex items-center justify-center w-full h-full bg-surface-container-highest">cleaning_services</span>
+</div>
+<div class="flex flex-col justify-between">
+<div>
+<h3 class="font-label-sm text-label-sm text-on-surface truncate">House Cleaning</h3>
+<p class="text-xs text-on-surface-variant">1.5 mi away</p>
+</div>
+<div class="flex items-center gap-1">
+<span class="bg-tertiary/20 text-tertiary text-[10px] px-2 py-0.5 rounded-full font-bold">$30/hr</span>
+</div>
+</div>
+</div>
+</div></div><div class="px-container-padding mb-2 flex justify-between items-end">
+<h2 class="font-h2 text-h2 text-white drop-shadow-md">New Rentals</h2>
+<button class="text-primary text-sm font-semibold drop-shadow-md bg-background/50 px-2 py-1 rounded-md backdrop-blur-sm">See all</button>
+</div>
+<div class="flex overflow-x-auto hide-scrollbar gap-md px-container-padding">
+<!-- Rental Card 1: Tool -->
+<div class="min-w-[240px] bg-surface-container-low rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 backdrop-blur-md bg-opacity-90">
+<div class="flex gap-3">
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0">
+<img alt="Power Drill" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBB9SanW4CkXxFeHFkts71SpnOBqxsDmW269sZMXSv0cdTJBpumU7Vy7_tqXbulEGqaLYMoMs9je6wqyyUYsif2qDPJHPzs_b8pA65g9QaSRIuV0WThhMJL0cgj-04efgROvCIXhPXpRZGEwEawNMMSCo8jDFFB9tlyCFa_Qyxu09W53SiBAYJKshHvygFq2kAuRhNahnG0TnsWhFob_rslX2-5wGzcFHqzoivpp8f1Cr_6kcYlpEPWv5wXU52sOQ4D4ZYYV5YbQhQ0"/>
+</div>
+<div class="flex flex-col justify-between">
+<div>
+<h3 class="font-label-sm text-label-sm text-on-surface truncate">DeWalt Drill</h3>
+<p class="text-xs text-on-surface-variant">0.5 mi away</p>
+</div>
+<div class="flex items-center gap-1">
+<span class="bg-primary/20 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">$15/day</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Rental Card 2: Car -->
+<div class="min-w-[240px] bg-surface-container-low rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 backdrop-blur-md bg-opacity-90">
+<div class="flex gap-3">
+<div class="w-16 h-16 rounded-xl overflow-hidden shrink-0">
+<img alt="Sports Car" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBAC5TkgOFgqV2t2uMWrl-MQ-yPtnohgpg64JG62mN7sYXihpk0cCpPNz4HVVbmaHKEIa5qNCoFoTHCdWpEyImN0lfl7DadFWPV_cGpBT3nCMthErGymydntqxmdYDWpsJQmlZvluyfH3Y0gdqNQU51lXkXOoJ91lPnIaZ6ilE4Uzw0n7LqE3ho6CjSQW7TkAN9WuI0gXmNf5c7Vxrw2DkZ_tUM80gFZYjuwqX4CwytF5gcepg8Uls-ONoKWc-cP1QN-dC1I7C2IuR_"/>
+</div>
+<div class="flex flex-col justify-between">
+<div>
+<h3 class="font-label-sm text-label-sm text-on-surface truncate">Tesla Model 3</h3>
+<p class="text-xs text-on-surface-variant">1.2 mi away</p>
+</div>
+<div class="flex items-center gap-1">
+<span class="bg-secondary/20 text-secondary text-[10px] px-2 py-0.5 rounded-full font-bold">$80/day</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-slate-950/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(121,80,242,0.15)] md:hidden">
+<button class="text-indigo-400 flex flex-col items-center gap-1 hover:text-white transition-colors scale-90 duration-200">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">ГЛАВНАЯ</span>
+</button>
+<button class="text-slate-500 flex flex-col items-center gap-1 hover:text-white transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">ЗАДАНИЯ</span>
+</button>
+<button class="w-14 h-14 rounded-xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10">
+<span class="font-h2 text-[28px] font-black tracking-tighter flex items-center leading-none">N<span class="text-[20px] font-bold ml-0.5 opacity-90">+</span></span>
+</button>
+<button class="text-slate-500 flex flex-col items-center gap-1 hover:text-white transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">car_rental</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">АРЕНДА</span>
+</button>
+<button class="text-slate-500 flex flex-col items-center gap-1 hover:text-white transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">КОШЕЛЕК</span>
+</button>
+</nav>
+</body></html>

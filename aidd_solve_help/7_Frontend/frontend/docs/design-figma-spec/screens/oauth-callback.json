@@ -1,0 +1,13 @@
+{
+  "screen_id": "oauth_callback",
+  "name": "OAuth callback",
+  "route": "/app/auth/oauth-callback",
+  "access": "public",
+  "purpose": "Короткий технический экран: чтение token из query, редирект в профиль или регистрацию.",
+  "states": [
+    { "id": "loading", "ui": "centered_loader" },
+    { "id": "error", "ui": "alert_red_redirect" }
+  ],
+  "navigation_targets": ["/app/profile", "/app/auth/register-request"],
+  "design_notes": "Минимальный экран; пользователь почти не задерживается."
+}

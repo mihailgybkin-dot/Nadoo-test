@@ -1,0 +1,36 @@
+{
+  "name": "nadoo-capacitor-shell",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "web:build": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "cap:sync": "cap sync",
+    "cap:sync:android": "cap sync android",
+    "cap:sync:ios": "cap sync ios",
+    "android:open": "cap open android",
+    "ios:open": "cap open ios",
+    "android:build": "powershell -ExecutionPolicy Bypass -File ./build-android.ps1",
+    "fullstack": "powershell -ExecutionPolicy Bypass -File ./scripts/run-fullstack.ps1",
+    "up": "powershell -ExecutionPolicy Bypass -File ./scripts/docker-up-hmr.ps1",
+    "up:docker": "powershell -ExecutionPolicy Bypass -File ./scripts/docker-up-hmr.ps1 -NoVite -NoBrowser",
+    "dev:hmr": "npm --prefix frontend run dev:hmr",
+    "mobile": "powershell -ExecutionPolicy Bypass -File ./scripts/start-lan-dev.ps1",
+    "mobile:tunnel": "npx --yes localtunnel --port 5173",
+    "lan:qr": "node ./scripts/print-qr.cjs",
+    "dev": "npm --prefix frontend run dev",
+    "dev:landing": "npm --prefix frontend run dev:landing",
+    "landing": "powershell -ExecutionPolicy Bypass -File ./scripts/start-landing.ps1",
+    "landing:restore": "powershell -ExecutionPolicy Bypass -File ./scripts/restore-landing-assets.ps1",
+    "android": "powershell -ExecutionPolicy Bypass -File ./build-android.ps1",
+    "ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

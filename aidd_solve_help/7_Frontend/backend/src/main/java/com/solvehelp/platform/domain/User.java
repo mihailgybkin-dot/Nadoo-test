@@ -1,0 +1,169 @@
+package com.solvehelp.platform.domain;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+@Entity
+@Table(name = "users")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(unique = true, length = 20)
+    private String phone;
+
+    @Column(name = "first_name", length = 100)
+    private String firstName;
+
+    @Column(name = "last_name", length = 100)
+    private String lastName;
+
+    @Column(unique = true, length = 255)
+    private String email;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Column(name = "parent_id")
+    private UUID parentId;
+
+    @Column(name = "verification_status", nullable = false, length = 20)
+    @Builder.Default
+    private String verificationStatus = "not_verified";
+
+    @Column(name = "registered_at", nullable = false)
+    private Instant registeredAt;
+
+    @Column(length = 20)
+    @Builder.Default
+    private String role = "USER";
+
+    /** Демо-баланс (руб.), далее — интеграция с банком */
+    @Column(name = "balance_rub", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal balanceRub = BigDecimal.ZERO;
+
+    /** Демо: средства, замороженные под активные задания (эскроу до оплаты исполнителю или отмены объявления). */
+    @Column(name = "frozen_balance_rub", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal frozenBalanceRub = BigDecimal.ZERO;
+
+    /** Средний рейтинг по отзывам после сделок (обновляется при новом отзыве). */
+    @Column(name = "rating_avg", precision = 4, scale = 2)
+    private BigDecimal ratingAvg;
+
+    @Column(name = "rating_count", nullable = false)
+    @Builder.Default
+    private Integer ratingCount = 0;
+
+    /** Пол для персонажа ребёнка: {@code female} / {@code male}. */
+    @Column(length = 10)
+    private String gender;
+
+    /** Выбранный персонаж: {@code fox}, {@code bunny}, {@code crocodile}, {@code bear}. */
+    @Column(name = "child_mascot", length = 20)
+    private String childMascot;
+
+    /** Игровая валюта «надлики» (семейные задания, Надо маркет). */
+    @Column(name = "nadlik_balance", nullable = false)
+    @Builder.Default
+    private Integer nadlikBalance = 0;
+
+    /** Детский ID для привязки без телефона (формат ND-XXXXXX). */
+    @Column(name = "child_public_id", length = 12, unique = true)
+    private String childPublicId;
+
+    /** Предпочитаемая монетка: nadlik, nadocoin, nador. */
+    @Column(name = "preferred_coin", length = 20)
+    private String preferredCoin;
+
+    /** Ребёнок запросил привязку карты — ждёт согласия родителя. */
+    @Column(name = "child_card_link_requested", nullable = false)
+    @Builder.Default
+    private boolean childCardLinkRequested = false;
+
+    /** Родитель разрешил привязку детской карты. */
+    @Column(name = "child_card_parent_approved", nullable = false)
+    @Builder.Default
+    private boolean childCardParentApproved = false;
+
+    /** Демо-номер карты ребёнка, заданный родителем до подключения платёжного сервиса. */
+    @Column(name = "child_demo_card_number", length = 32)
+    private String childDemoCardNumber;
+
+    /** Демо: дата подтверждения карты родителем. */
+    @Column(name = "child_demo_card_confirmed_at")
+    private Instant childDemoCardConfirmedAt;
+
+    /** Публичный URL аватара: обычно `/v1/uploads/…` после загрузки. */
+    @Column(name = "avatar_url", columnDefinition = "text")
+    private String avatarUrl;
+
+    /** 1 — телефон, 2 — идентификация, 3 — юрлицо с подпиской. */
+    @Column(name = "verification_level", nullable = false)
+    @Builder.Default
+    private Integer verificationLevel = 1;
+
+    @Column(name = "email_verified", nullable = false)
+    @Builder.Default
+    private boolean emailVerified = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "email_verify_code", length = 10)
+    private String emailVerifyCode;
+
+    @Column(name = "email_verify_expires_at")
+    private Instant emailVerifyExpiresAt;
+
+    @Column(name = "account_type", nullable = false, length = 20)
+    @Builder.Default
+    private String accountType = "individual";
+
+    @Column(name = "pep_consent_at")
+    private Instant pepConsentAt;
+
+    @PrePersist
+    public void prePersist() {
+        if (registeredAt == null) {
+            registeredAt = Instant.now();
+        }
+        if (verificationStatus == null) {
+            verificationStatus = "not_verified";
+        }
+        if (role == null) {
+            role = "USER";
+        }
+        if (balanceRub == null) {
+            balanceRub = BigDecimal.ZERO;
+        }
+        if (frozenBalanceRub == null) {
+            frozenBalanceRub = BigDecimal.ZERO;
+        }
+        if (ratingCount == null) {
+            ratingCount = 0;
+        }
+        if (nadlikBalance == null) {
+            nadlikBalance = 0;
+        }
+        if (verificationLevel == null) {
+            verificationLevel = 1;
+        }
+        if (accountType == null) {
+            accountType = "individual";
+        }
+    }
+}

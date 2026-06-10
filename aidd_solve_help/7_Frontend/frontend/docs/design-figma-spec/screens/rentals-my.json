@@ -1,0 +1,20 @@
+{
+  "screen_id": "rentals_my",
+  "name": "Мои аренды (арендодатель)",
+  "route": "/app/rentals",
+  "access": "public",
+  "purpose": "Табы активных и завершённых аренд/сделок арендодателя; поиск; опубликованные объявления; панели передачи и возврата вещи.",
+  "tabs": [
+    { "key": "active", "emoji_hint": "🔑" },
+    { "key": "completed", "emoji_hint": "✅" }
+  ],
+  "sections": [
+    { "id": "search" },
+    { "id": "published_listings", "actions": ["edit_navigate", "delete_archive"] },
+    { "id": "deal_cards", "contains": ["renter_avatar", "dates", "delivery_mode", "handover_panel_states"] },
+    { "id": "reviews_snippets_where_applicable" }
+  ],
+  "empty_states": ["no_active_rentals", "no_completed", "no_search_hits"],
+  "navigation_targets": ["/app/rentals/:id", "/app/deals/:id", "/app/listings/rental/create", "/app/deals"],
+  "design_notes": "Связь с разделом «Сделки» в текстах пустых состояний."
+}

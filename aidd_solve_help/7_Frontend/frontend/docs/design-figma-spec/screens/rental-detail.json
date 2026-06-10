@@ -1,0 +1,20 @@
+{
+  "screen_id": "rental_detail",
+  "name": "Карточка объявления аренды",
+  "routes": ["/app/rentals/:id", "/app/map/rental/:id"],
+  "access": "public",
+  "purpose": "Просмотр аренды, условия (период, залог, доставка, почасовая, выкуп), карта, действия: чат, бронь/сделка в зависимости от роли и статуса.",
+  "data_blocks": [
+    "hero_media",
+    "category_badge",
+    "title_price_per_period",
+    "parsed_meta_deposit_delivery_hourly_buyout_address",
+    "owner_display",
+    "map_snippet",
+    "handover_return_photos_when_deal_active"
+  ],
+  "actions_by_role": ["guest_cta_login", "tenant_book_or_continue_deal", "owner_manage_listing"],
+  "modals": ["delivery_choice", "period_mode", "confirmations"],
+  "navigation_targets": ["/app/chats/:id", "/app/deals/:id", "/app/listings/rental/create"],
+  "design_notes": "Категории с градиентными плашками; синий акцент аренды #228be6."
+}

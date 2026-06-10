@@ -1,0 +1,24 @@
+# Data Model (срез UC_014) — Отмена заказа
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез: **orders**, **order_items**, **product_variants**. Операции: UPDATE orders SET status = 'CANCELLED'; при необходимости UPDATE product_variants SET stock_quantity = stock_quantity + order_items.quantity для каждой позиции отменённого заказа.
+
+---
+
+## Трассируемость
+
+| Логическая сущность | Физическая таблица | Операции UC_014 |
+|--------------------|--------------------|------------------|
+| Order | orders | UPDATE (status) |
+| OrderItem | order_items | SELECT (для возврата остатков) |
+| ProductVariant | product_variants | UPDATE (восстановление остатков) |
+
+REQ-010, BR-003.
+
+---
+
+**Конец документа**

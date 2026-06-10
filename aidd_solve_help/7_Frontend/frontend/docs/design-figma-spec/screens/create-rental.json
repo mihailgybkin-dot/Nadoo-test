@@ -1,0 +1,21 @@
+{
+  "screen_id": "create_rental",
+  "name": "Создание объявления аренды",
+  "route": "/app/listings/rental/create",
+  "access": "authenticated",
+  "purpose": "Длинная форма публикации аренды с картой и медиа.",
+  "form_groups": [
+    "title_description",
+    "category_select",
+    "price_per_period_deposit",
+    "period_mode_daily_hourly",
+    "delivery_switches_city_out_city_prices",
+    "buyout_optional",
+    "address_map_2gis_geocode_forward_reverse",
+    "media_upload_images_video_multi",
+    "legal_checkbox_confirmations"
+  ],
+  "states": ["draft_restore_optional", "validation_errors", "submit_loading", "success_navigate"],
+  "navigation_targets": ["/app/rentals", "/app/rentals/:id"],
+  "design_notes": "Карта 2GIS + поля адреса; сжатие изображений на клиенте — предусмотреть прогресс и ошибки загрузки."
+}

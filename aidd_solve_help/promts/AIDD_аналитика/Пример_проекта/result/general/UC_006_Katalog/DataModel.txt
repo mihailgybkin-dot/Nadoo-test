@@ -1,0 +1,24 @@
+# Data Model (срез UC_006) — Каталог и фильтрация
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез охватывает таблицы **categories**, **products**, **product_variants**. Только чтение (SELECT). Структуры — по ERD_logic: Category (id, name, slug, parent_id, image_url, sort_order), Product (id, name, slug, description, brand, category_id, images, base_price), ProductVariant (id, product_id, sku, size, color, price, stock_quantity).
+
+---
+
+## Трассируемость
+
+| Логическая сущность | Физическая таблица | Операции UC_006 |
+|--------------------|--------------------|------------------|
+| Category | categories | SELECT |
+| Product | products | SELECT (с фильтрами) |
+| ProductVariant | product_variants | SELECT (остаток, цена для отображения) |
+
+REQ-003, UC_006.
+
+---
+
+**Конец документа**

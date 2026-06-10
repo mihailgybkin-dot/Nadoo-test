@@ -1,0 +1,20 @@
+{
+  "screen_id": "task_detail",
+  "name": "Карточка задания",
+  "routes": ["/app/tasks/:id", "/app/map/task/:id"],
+  "access": "public",
+  "purpose": "Описание задания, вознаграждение, срок, медиа, отклик/сделка; для заказчика — управление откликами и исполнителем.",
+  "data_blocks": [
+    "category_visual",
+    "title_from_description",
+    "reward_amount",
+    "due_date",
+    "media_gallery",
+    "customer_display_optional",
+    "map_optional",
+    "deal_status_banner"
+  ],
+  "actions": ["respond_create_chat_deal_executor", "customer_view_responses", "support_links"],
+  "navigation_targets": ["/app/tasks/:id/responses", "/app/tasks/:id/selected/:executorId", "/app/deals/:id", "/app/chats/:id"],
+  "design_notes": "Зелёный акцент заданий #40c057; состояния черновика/архива объявления."
+}

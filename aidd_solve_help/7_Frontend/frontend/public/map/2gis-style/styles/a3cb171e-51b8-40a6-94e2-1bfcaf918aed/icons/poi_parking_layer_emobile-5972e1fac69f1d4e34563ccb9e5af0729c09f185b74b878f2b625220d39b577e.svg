@@ -1,0 +1,4 @@
+<svg width="50" height="50" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect id="bubble3" width="50" height="50" rx="10" fill="#3D89F5"/>
+<path d="M22 6H26V18H34V6H38V18H42V22H40V26C40 30.4183 36.4183 34 32 34C32 40.0751 27.0751 45 21 45H20C13.3726 45 8 39.6274 8 33V26H12V33C12 37.4183 15.5817 41 20 41H21C24.866 41 28 37.866 28 34C23.5817 34 20 30.4183 20 26V22H18V18H22V6Z" fill="white"/>
+</svg>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="116px" height="116px" viewBox="0 0 116 116" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>floors/bank</title>
+    <g id="floors/bank" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="poi/100/bounding-green-night">
+            <circle id="Oval-Shadow-1" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="58"></circle>
+            <circle id="Oval-Shadow-2" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="56"></circle>
+            <circle id="Oval-Shadow-3" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="54"></circle>
+            <circle id="Oval-Shadow-4" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="52"></circle>
+            <circle id="Oval-2" fill="#4FA078" cx="58" cy="58" r="50"></circle>
+        </g>
+        <path d="M33,74 L35,74 L35,44 L80,44 L80,74 L83,74 L83,78 L86,78 L86,83 L30,83 L30,78 L33,78 L33,74 Z M59.5774879,49.0009331 L52,49 L52,57 L49,57 L49,61 L52,61 L52,64 L49,64 L49,67 L52,67 L52,70 L56,70 L56,67 L62,67 L62,64 L56,64 L56,60.999 L59.5774879,60.9990669 C62.1101012,60.965723 65.9912293,60.0189667 65.9912293,55 C65.9912293,49.8863358 61.9622619,49 59.4356078,49 Z M59.998504,53 C60.6829601,53 62,53.4708042 62,55 C62,56.5291958 60.6829601,57 59.998504,57 L59.998504,57 L56,57 L56,53 Z" id="Rectangle-7" fill="#202122"></path>
+        <polygon id="Path-10" fill="#202122" points="58.0008321 30 29.0029644 41 29.0029644 46 87 46 86.9986997 41"></polygon>
+    </g>
+</svg>

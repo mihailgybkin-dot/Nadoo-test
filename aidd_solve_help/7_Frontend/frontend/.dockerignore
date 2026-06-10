@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+dist
+android
+.gradle
+build
+.git
+.idea
+*.log
+.env
+.env.*
+.docker-prebuilt-context
+Dockerfile.prebuilt
+.dockerignore.prebuilt

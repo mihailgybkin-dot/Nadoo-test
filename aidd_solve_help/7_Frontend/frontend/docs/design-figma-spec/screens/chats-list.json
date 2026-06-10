@@ -1,0 +1,15 @@
+{
+  "screen_id": "chats_list",
+  "name": "Список чатов",
+  "route": "/app/chats",
+  "access": "authenticated",
+  "purpose": "Список всех диалогов пользователя.",
+  "blocks": [
+    "title_chats",
+    "paper_list",
+    "list_item_anchor_peer_name_or_truncated_id"
+  ],
+  "empty_state": "Нет чатов — подсказка откликнуться или открыть чат из сделки",
+  "navigation_targets": ["/app/chats/:chatId"],
+  "design_notes": "Простой список Mantine List."
+}

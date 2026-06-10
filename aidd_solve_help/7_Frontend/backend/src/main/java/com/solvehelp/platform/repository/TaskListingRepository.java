@@ -1,0 +1,31 @@
+package com.solvehelp.platform.repository;
+
+import com.solvehelp.platform.domain.TaskListing;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Repository
+public interface TaskListingRepository extends JpaRepository<TaskListing, UUID> {
+    List<TaskListing> findByCustomerId(UUID customerId);
+
+    List<TaskListing> findByListingStatusAndExecutorSelectionDeadlineAtIsNotNullAndExecutorSelectionDeadlineAtBefore(
+            String listingStatus,
+            Instant before);
+
+    @Query("SELECT t FROM TaskListing t WHERE t.latitude BETWEEN :latMin AND :latMax AND t.longitude BETWEEN :lonMin AND :lonMax "
+            + "AND t.listingStatus IN ('open', 'pending_selection')")
+    List<TaskListing> findByBbox(@Param("latMin") BigDecimal latMin, @Param("latMax") BigDecimal latMax,
+                                 @Param("lonMin") BigDecimal lonMin, @Param("lonMax") BigDecimal lonMax);
+
+    @Query("SELECT t FROM TaskListing t WHERE t.latitude BETWEEN :latMin AND :latMax AND t.longitude BETWEEN :lonMin AND :lonMax AND t.childFriendly = true "
+            + "AND t.listingStatus IN ('open', 'pending_selection')")
+    List<TaskListing> findChildFriendlyByBbox(@Param("latMin") BigDecimal latMin, @Param("latMax") BigDecimal latMax,
+                                              @Param("lonMin") BigDecimal lonMin, @Param("lonMax") BigDecimal lonMax);
+}

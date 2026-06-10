@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="046-1-user-mascot-progress" author="cursor">
+        <createTable tableName="user_mascot_progress">
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mascot" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="nadlik_balance" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addPrimaryKey tableName="user_mascot_progress"
+                       columnNames="user_id, mascot"
+                       constraintName="pk_user_mascot_progress"/>
+
+        <createIndex tableName="user_mascot_progress" indexName="idx_user_mascot_progress_user">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="046-2-user-nado-purchases-mascot" author="cursor">
+        <addColumn tableName="user_nado_purchases">
+            <column name="mascot" type="varchar(20)"/>
+        </addColumn>
+        <createIndex tableName="user_nado_purchases" indexName="idx_user_nado_purchases_user_mascot">
+            <column name="user_id"/>
+            <column name="mascot"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="046-3-seed-mascot-progress-from-users" author="cursor">
+        <sql>
+            INSERT INTO user_mascot_progress (user_id, mascot, nadlik_balance)
+            SELECT u.id, LOWER(TRIM(u.child_mascot)), GREATEST(COALESCE(u.nadlik_balance, 0), 0)
+            FROM users u
+            WHERE u.child_mascot IS NOT NULL AND TRIM(u.child_mascot) &lt;&gt; ''
+            ON CONFLICT (user_id, mascot) DO UPDATE
+            SET nadlik_balance = GREATEST(user_mascot_progress.nadlik_balance, EXCLUDED.nadlik_balance);
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>
+

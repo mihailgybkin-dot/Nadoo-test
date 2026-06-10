@@ -1,0 +1,65 @@
+# OpenAPI фрагмент: UC_015 — Кошельки (2-я очередь)
+
+openapi: 3.0.3
+info:
+  title: UC_015 Кошельки и баланс (2-я очередь)
+  version: 1.0.0
+
+paths:
+  /users/me/wallet:
+    get:
+      summary: Получить баланс кошелька
+      description: UC_015. F-009. 2-я очередь.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  balance: { type: number }
+                  currency: { type: string, example: RUB }
+        '401': { description: Не авторизован }
+
+  /users/me/wallet/transactions:
+    get:
+      summary: История операций по кошельку
+      description: Начисления от сделок, списания, выводы (2-я очередь).
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    amount: { type: number }
+                    type: { type: string }
+                    reference_deal_id: { type: string, format: uuid }
+                    created_at: { type: string, format: date-time }
+        '401': { description: Не авторизован }
+
+  /users/me/wallet/withdraw:
+    post:
+      summary: Запросить вывод средств (2-я очередь)
+      description: F-009. Правила вывода определяются платформой.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+      responses:
+        '202': { description: Заявка на вывод принята }
+        '400': { description: Недостаточно средств или неверная сумма }
+        '401': { description: Не авторизован }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="016-wallet-ledger-entries" author="platform">
+        <createTable tableName="wallet_ledger_entries">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(12,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="direction" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="category" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(512)"/>
+            <column name="deal_id" type="uuid"/>
+            <column name="task_listing_id" type="uuid"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE wallet_ledger_entries ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE wallet_ledger_entries ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <createIndex indexName="idx_wallet_ledger_user_created" tableName="wallet_ledger_entries">
+            <column name="user_id"/>
+            <column name="created_at"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="017-task-listing-hidden-from-owner" author="platform">
+        <addColumn tableName="task_listings">
+            <column name="hidden_from_owner_list" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

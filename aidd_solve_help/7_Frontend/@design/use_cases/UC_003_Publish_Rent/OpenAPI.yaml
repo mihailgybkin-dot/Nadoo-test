@@ -1,0 +1,41 @@
+# OpenAPI фрагмент: UC_003 — Публикация объявления аренды
+
+openapi: 3.0.3
+info:
+  title: UC_003 Публикация объявления аренды
+  version: 1.0.0
+
+paths:
+  /rental-listings:
+    post:
+      summary: Опубликовать объявление аренды
+      description: UC_003. Требуется верификация и оферта (BR-001). REQ-001.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, latitude, longitude, price_per_period]
+              properties:
+                title: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                price_per_period: { type: number, minimum: 0 }
+      responses:
+        '201':
+          description: Объявление создано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  owner_id: { type: string, format: uuid }
+                  title: { type: string }
+                  latitude: { type: number }
+                  longitude: { type: number }
+                  price_per_period: { type: number }
+                  created_at: { type: string, format: date-time }
+        '403': { description: Оферта не подписана или не верифицирован }
+        '401': { description: Не авторизован }

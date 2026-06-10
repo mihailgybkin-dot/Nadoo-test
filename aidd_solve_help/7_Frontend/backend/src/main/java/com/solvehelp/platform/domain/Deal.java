@@ -1,0 +1,209 @@
+package com.solvehelp.platform.domain;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Entity
+@Table(name = "deals")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Deal {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "deal_type", nullable = false, length = 20)
+    private String dealType;
+
+    @Column(nullable = false, length = 30)
+    private String status;
+
+    @Column(name = "rental_listing_id")
+    private UUID rentalListingId;
+
+    @Column(name = "task_listing_id")
+    private UUID taskListingId;
+
+    @Column(name = "tenant_id")
+    private UUID tenantId;
+
+    @Column(name = "landlord_id")
+    private UUID landlordId;
+
+    @Column(name = "customer_id")
+    private UUID customerId;
+
+    @Column(name = "executor_id")
+    private UUID executorId;
+
+    @Column(name = "chat_id")
+    private UUID chatId;
+
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    /**
+     * Конец бесплатного окна брони (60 минут с активации сделки).
+     * Зачисление арендодателю за первый период и доставку — только после передачи вещи арендатору.
+     */
+    @Column(name = "booking_free_until_at")
+    private Instant bookingFreeUntilAt;
+
+    /** Арендатор попросил продлить бесплатную бронь (ожидает решения арендодателя). */
+    @Column(name = "booking_extension_requested_at")
+    private Instant bookingExtensionRequestedAt;
+
+    /** Суммарно добавлено минут бесплатной брони арендодателем (для аудита/ограничений). */
+    @Column(name = "booking_extension_total_minutes", nullable = false)
+    @Builder.Default
+    private int bookingExtensionTotalMinutes = 0;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Column(name = "yookassa_payment_id", length = 100)
+    private String yookassaPaymentId;
+
+    /** Фото при передаче вещи арендатору (URL, из Supabase Storage или внешние). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "pickup_photo_urls", columnDefinition = "jsonb")
+    private List<String> pickupPhotoUrls;
+
+    /** Фото при передаче вещи, загруженные арендатором (до подтверждения арендодателя). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tenant_handover_photo_urls", columnDefinition = "jsonb")
+    private List<String> tenantHandoverPhotoUrls;
+
+    /** Арендатор на месте передачи — запускает окно осмотра 10 мин. */
+    @Column(name = "tenant_reported_handover_arrival_at")
+    private Instant tenantReportedHandoverArrivalAt;
+
+    /** Арендатор подтвердил получение и подписал акт (до передачи арендодателем). */
+    @Column(name = "tenant_receipt_confirmed_at")
+    private Instant tenantReceiptConfirmedAt;
+
+    /** Арендодатель подтвердил передачу и подписал акт — после этого перечисляется период и стартует аренда. */
+    @Column(name = "landlord_handover_confirmed_at")
+    private Instant landlordHandoverConfirmedAt;
+
+    /**
+     * Конец 10-минутного окна осмотра после «Я на месте».
+     * По истечении — автоподтверждение получения арендатором (без списания до акта арендодателя).
+     */
+    @Column(name = "handover_inspection_ends_at")
+    private Instant handoverInspectionEndsAt;
+
+    /** Фото дефектов / осмотра при выдаче (арендатор, после передачи арендодателем). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "inspection_photo_urls", columnDefinition = "jsonb")
+    private List<String> inspectionPhotoUrls;
+
+    /** Фото при возврате от арендатора. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "return_photo_urls", columnDefinition = "jsonb")
+    private List<String> returnPhotoUrls;
+
+    @Column(name = "return_note", columnDefinition = "TEXT")
+    private String returnNote;
+
+    @Column(name = "return_requested_at")
+    private Instant returnRequestedAt;
+
+    /** Фото осмотра при возврате (арендодатель, при приёмке вещи). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "landlord_return_photo_urls", columnDefinition = "jsonb")
+    private List<String> landlordReturnPhotoUrls;
+
+    /** Фото выполнения задания (исполнитель) — URL (Supabase Storage или внешние). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_completion_photo_urls", columnDefinition = "jsonb")
+    private List<String> taskCompletionPhotoUrls;
+
+    /** Начало окна «время на дорогу» (обычно автоматически при назначении исполнителя). */
+    @Column(name = "task_travel_started_at")
+    private Instant taskTravelStartedAt;
+
+    /** Конец окна на дорогу (по умолчанию 60 минут с начала). */
+    @Column(name = "task_travel_free_until_at")
+    private Instant taskTravelFreeUntilAt;
+
+    /** Исполнитель нажал «Приступить к выполнению» / «Я уже у заказчика» — ждём подтверждения заказчика. */
+    @Column(name = "task_executor_reported_arrival_at")
+    private Instant taskExecutorReportedArrivalAt;
+
+    /** Заказчик подтвердил прибытие — официальный старт работы у заказчика; можно отмечать выполнение. */
+    @Column(name = "task_execution_started_at")
+    private Instant taskExecutionStartedAt;
+
+    /** Исполнитель попросил увеличить время на дорогу (ожидает решения заказчика). */
+    @Column(name = "task_travel_extension_requested_at")
+    private Instant taskTravelExtensionRequestedAt;
+
+    /** Сколько минут всего добавлено к окну на дорогу (лимит 180, как в аренде). */
+    @Column(name = "task_travel_extension_total_minutes", nullable = false)
+    @Builder.Default
+    private int taskTravelExtensionTotalMinutes = 0;
+
+    /** Штраф (руб.) при отмене исполнителем после начала поездки (для отображения/аудита). */
+    @Column(name = "task_cancel_penalty_rub", precision = 12, scale = 2)
+    private BigDecimal taskCancelPenaltyRub;
+
+    /** Комментарий исполнителя при отмене задания по несоответствию описанию (без штрафа). */
+    @Column(name = "task_mismatch_cancel_comment", columnDefinition = "TEXT")
+    private String taskMismatchCancelComment;
+
+    /** Фото/видео с места при отмене по несоответствию описанию. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "task_mismatch_cancel_media_urls", columnDefinition = "jsonb")
+    private List<String> taskMismatchCancelMediaUrls;
+
+    /** daily | hourly */
+    @Column(name = "rental_period_mode", length = 16)
+    private String rentalPeriodMode;
+
+    /** pickup | delivery_city | delivery_out_of_city */
+    @Column(name = "delivery_choice", length = 32)
+    private String deliveryChoice;
+
+    @Column(name = "delivery_fee_rub", precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal deliveryFeeRub = BigDecimal.ZERO;
+
+    @Column(name = "buyout_requested", nullable = false)
+    @Builder.Default
+    private boolean buyoutRequested = false;
+
+    @Column(name = "first_period_paid_to_landlord", nullable = false)
+    @Builder.Default
+    private boolean firstPeriodPaidToLandlord = false;
+
+    /** Доставка перечислена арендодателю (после фактической передачи вещи арендатору). */
+    @Column(name = "delivery_fee_paid_to_landlord", nullable = false)
+    @Builder.Default
+    private boolean deliveryFeePaidToLandlord = false;
+
+    @Column(name = "escrow_deposit_rub", precision = 12, scale = 2)
+    private BigDecimal escrowDepositRub;
+
+    @Column(name = "escrow_first_period_rub", precision = 12, scale = 2)
+    private BigDecimal escrowFirstPeriodRub;
+
+    /** Заморозка при брони: залог + первый период + доставка (если есть). */
+    @Column(name = "total_amount_rub", precision = 12, scale = 2)
+    private BigDecimal totalAmountRub;
+
+    /** Следующее автосписание продления аренды (почасовая / посуточная) с доступного баланса арендатора. */
+    @Column(name = "rental_next_charge_at")
+    private Instant rentalNextChargeAt;
+}

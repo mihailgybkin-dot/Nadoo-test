@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="044-nado-market-fox-glasses-only" author="solvehelp">
+        <sql>
+            DELETE FROM user_mascot_equipment
+            WHERE item_id IN (SELECT id FROM nado_market_items WHERE code IS NULL OR code &lt;&gt; 'fox_nexus_visor');
+
+            DELETE FROM user_nado_purchases
+            WHERE item_id IN (SELECT id FROM nado_market_items WHERE code IS NULL OR code &lt;&gt; 'fox_nexus_visor');
+
+            DELETE FROM nado_market_items
+            WHERE code IS NULL OR code &lt;&gt; 'fox_nexus_visor';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

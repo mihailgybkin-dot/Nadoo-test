@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Создать задачу</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#0c0e17",
+                        "surface": "#0c0e17",
+                        "primary": "#cd96ff",
+                        "on-background": "#f0f0fd",
+                        "on-surface": "#f0f0fd",
+                        "on-surface-variant": "#aaaab7",
+                        "primary-container": "#c484ff",
+                        "surface-container-low": "#11131d",
+                        "surface-container-highest": "#222532",
+                        "outline-variant": "#464752",
+                        "secondary": "#00ecec",
+                        "tertiary": "#ff51fa"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "1rem",
+                        "lg": "2rem",
+                        "xl": "3rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Plus Jakarta Sans", "sans-serif"],
+                        "body": ["Manrope", "sans-serif"],
+                        "inter": ["Inter", "sans-serif"],
+                        "h1": ["Plus Jakarta Sans", "sans-serif"],
+                        "body-lg": ["Manrope", "sans-serif"],
+                        "h2": ["Plus Jakarta Sans", "sans-serif"],
+                        "label-sm": ["Inter", "sans-serif"],
+                        "body-md": ["Manrope", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["18px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                        "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+                        "label-sm": ["12px", { "lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }]
+                    },
+                    "spacing": {
+                        "xl": "32px",
+                        "gutter": "12px",
+                        "container-padding": "20px",
+                        "lg": "24px",
+                        "md": "16px",
+                        "unit": "4px",
+                        "sm": "8px",
+                        "xs": "4px"
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { 
+            font-family: 'Manrope', sans-serif; 
+            background-color: #0c0e17;
+            min-height: max(884px, 100dvh);
+            -webkit-font-smoothing: antialiased;
+        }
+        h1, h2, h3, h4, h5, h6, .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan { background: radial-gradient(circle at top right, rgba(0, 236, 236, 0.1) 0%, transparent 70%); }
+        
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        
+        .input-glass {
+            background: rgba(34, 37, 50, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: theme('colors.on-surface');
+            transition: all 0.3s ease;
+        }
+        
+        .input-glass:focus {
+            outline: none;
+            border-color: theme('colors.secondary');
+            box-shadow: 0 0 10px rgba(0, 236, 236, 0.2);
+            background: rgba(34, 37, 50, 0.8);
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen pb-32 flex flex-col items-center">
+<!-- Top Navigation (Contextual: Task Creation is a focused flow, hiding standard nav, using a specific header) -->
+<header class="w-full max-w-md mx-auto sticky top-0 z-50 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 flex justify-between items-center px-6 py-4 font-inter tracking-tight">
+<button class="text-primary hover:opacity-80 active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-2xl">arrow_back</span>
+</button>
+<h1 class="text-xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent uppercase tracking-widest headline">Новая Задача</h1>
+<div class="w-6 h-6"></div> <!-- Spacer for centering -->
+</header>
+<main class="w-full max-w-md mx-auto px-container-padding pt-6 space-y-xl">
+<!-- Step 1: Assignee Selection -->
+<section class="space-y-md">
+<div class="flex items-center gap-2">
+<span class="flex items-center justify-center w-6 h-6 rounded-full bg-secondary/10 text-secondary border border-secondary/20 font-label-sm">1</span>
+<h2 class="headline font-h2 text-h2 text-on-surface">Исполнитель</h2>
+</div>
+<div class="flex gap-4 overflow-x-auto hide-scrollbar pb-2 pt-1">
+<!-- Kid 1 (Active) -->
+<label class="relative flex flex-col items-center gap-2 cursor-pointer group shrink-0">
+<input checked="" class="peer sr-only" name="assignee" type="radio"/>
+<div class="w-16 h-16 rounded-full p-1 rounded-full peer-checked:bg-gradient-cta peer-checked:shadow-cta transition-all">
+<img alt="Child Avatar" class="w-full h-full rounded-full object-cover border-2 border-surface" data-alt="A portrait of a smiling young boy with messy brown hair, wearing a vibrant green hoodie. The background is a dark, abstract tech environment with subtle teal glowing circuits, fitting a cyber-organic aesthetic. Soft studio lighting highlights his face." src="https://lh3.googleusercontent.com/aida/ADBb0ujJy7hWDMNq7QnORgV2gN39j5Ai6Px3gVc-3augMqNxcMlhdHxSFF9_foMTlA_cGIOZl8cQhs_BYh6ej5llSlgZZq1nO7T5uu6ju9dQ1DsMwN-0A5gAMINrRprHkNbv0xxElrOWhlDraDWOTdxktqHInu7-ZHwyz4Yposfm4D0ooic-W_L4lOCVb635EJ94hz1nEtETsWzYkUCSrdkl-cND4qXk4kTcmE604mO8QhRhyMaXpb8U5WHDm-0p"/>
+</div>
+<span class="font-label-sm text-label-sm text-primary peer-checked:text-primary transition-colors">Алексей</span>
+</label>
+<!-- Kid 2 -->
+<label class="relative flex flex-col items-center gap-2 cursor-pointer group shrink-0">
+<input class="peer sr-only" name="assignee" type="radio"/>
+<div class="w-16 h-16 rounded-full p-1 rounded-full border border-white/10 peer-checked:bg-gradient-cta peer-checked:border-transparent transition-all">
+<img alt="Child Avatar" class="w-full h-full rounded-full object-cover border-2 border-surface" data-alt="A portrait of a cheerful young girl with blonde hair in pigtails, wearing a futuristic dark grey jacket with neon yellow accents. The background is deep slate with blurred, ambient glowing geometric shapes in mint and gold. Clean, high-contrast lighting." src="https://lh3.googleusercontent.com/aida/ADBb0ujr8xWfdYK7Hxtv1cL9coYAwKl1K5LrPPRdGVdoQ_z-d9rn4rkYH88zs9ModOFFQRMhANBUQO6ekv7BOjCCBsmhlm9U2pH71BYLZzCMI8q9p9P7D2wrKVTau8vXamOX2Tt5_Lgv67w-j5VzHQyxeZcgYWI9VtdCtW7_O_u8U0HZr7SWZOzarg5kazJfGqJQzWdP_wHzt62-fSMnKnAFBJ9JFtGPnsCrtulMmFcSUZbkJ6LvpWahVILZUx79"/>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant peer-checked:text-primary transition-colors">Мария</span>
+</label>
+<!-- Kid 3 -->
+<label class="relative flex flex-col items-center gap-2 cursor-pointer group shrink-0">
+<input class="peer sr-only" name="assignee" type="radio"/>
+<div class="w-16 h-16 rounded-full p-1 rounded-full border border-white/10 peer-checked:bg-gradient-cta peer-checked:border-transparent transition-all">
+<img alt="Child Avatar" class="w-full h-full rounded-full object-cover border-2 border-surface" data-alt="A portrait of an energetic teenager with short black hair, wearing a sleek black athletic shirt. The background is a dark void with subtle, floating translucent glass shards catching a faint electric green light. Modern, moody studio lighting." src="https://lh3.googleusercontent.com/aida/ADBb0uhRk1W5VvH2hcC3Pn2XlV_JsPWuDde524o1RqGdW6hHikbUmF9OFoAU7CaDRHbhJ1_KtQoNlOjJ-wCJjXIFKZxYw--RqIorPq50GkdfWPLPJpeWvQ3SweKdWvlbno6IbXVHkcxwypxGjUkzg2tT7w33gwodezq7xjssmT7n6mDoP5Aqc0cpxxEyLMLEbyzEqr74vRf0OADHw6y1T_n_CSmsClpGz4s0qv_NOWlqpbqQxw4hRUb5-gEc5Qq-"/>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant peer-checked:text-primary transition-colors">Иван</span>
+</label>
+</div>
+</section>
+<!-- Step 2: Task Details -->
+<section class="space-y-md">
+<div class="flex items-center gap-2">
+<span class="flex items-center justify-center w-6 h-6 rounded-full bg-surface-container-highest text-on-surface-variant border border-white/5 font-label-sm">2</span>
+<h2 class="headline font-h2 text-h2 text-on-surface">Детали задачи</h2>
+</div>
+<div class="glass-panel rounded-2xl p-4 space-y-4">
+<div class="space-y-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Название</label>
+<input class="w-full input-glass rounded-xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant" placeholder="Например: Убрать в комнате" type="text"/>
+</div>
+<div class="space-y-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Описание (необязательно)</label>
+<textarea class="w-full input-glass rounded-xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant resize-none" placeholder="Добавьте подробности..." rows="3"></textarea>
+</div>
+</div>
+</section>
+<!-- Step 3: Reward Configuration -->
+<section class="space-y-md">
+<div class="flex items-center gap-2">
+<span class="flex items-center justify-center w-6 h-6 rounded-full bg-surface-container-highest text-on-surface-variant border border-white/5 font-label-sm">3</span>
+<h2 class="headline font-h2 text-h2 text-on-surface">Вознаграждение</h2>
+</div>
+<div class="glass-panel glow-cyan rounded-3xl p-6 relative overflow-hidden border border-white/10">
+<div class="relative z-10 flex flex-col items-center space-y-6">
+<!-- Total Reward Display -->
+<div class="text-center space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">ИТОГОВАЯ СУММА</span>
+<div class="flex items-baseline justify-center gap-1 text-secondary">
+<span class="headline font-h1 text-[48px] font-black tracking-tighter">150</span>
+<span class="headline font-h2 text-h2">₽</span>
+</div><div class="font-label-sm text-label-sm font-bold tracking-wide mt-1" style="color: #00ecec; text-shadow: 0 0 8px rgba(0, 236, 236, 0.4);">+ 150 Надликов</div>
+</div>
+<!-- Input & Coin Selector -->
+<div class="w-full flex items-center gap-3 bg-surface-container-highest rounded-2xl p-2 border border-white/5">
+<div class="relative flex-1">
+<span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant material-symbols-outlined">payments</span>
+<input class="w-full bg-transparent border-none text-right font-h2 text-h2 text-on-surface focus:ring-0 pl-12 pr-4 py-2 headline" style="-moz-appearance: textfield;" type="number" value="150"/>
+</div>
+<div class="h-8 w-px bg-white/10"></div>
+<div class="flex items-center gap-2 px-2">
+<!-- Coin Icon Selector (Gamification) -->
+<button class="w-10 h-10 rounded-full bg-surface p-1 border-2 border-secondary shadow-[0_0_10px_rgba(0,236,236,0.3)] flex items-center justify-center shrink-0">
+<img alt="Gold Coin" class="w-full h-full object-contain" data-alt="A highly detailed 3D rendering of a futuristic gold coin with a glowing mint green circuit pattern etched into its surface. The coin is floating against a dark, pitch-black background with subtle reflections, conveying wealth and high-tech gamification." src="https://lh3.googleusercontent.com/aida/ADBb0ug26n4JACLMhuGj9GoNPinOcW_dUCfry2OzgaxZ3G0jqcLU3S-2bRGpgoWFGwCrrqdlErI1RaIBjL-FSnvANVJsXZoYhycjZklTkPiipaP1P6WbnEqoB9QaUgpI-CMa3i0UhyWpo9T3tXjZQBU5aPt3GKi-GuhutxW15EOnY5i47PcbMDpDltOYZvKDOhAD50Yvw90LPeh8G86GI52I3OycaQCvP4-iJfmhauar34j7ZktOOqIuiBV46H1e"/>
+</button>
+<button class="w-8 h-8 rounded-full bg-surface-container-low p-1 border border-white/5 opacity-50 hover:opacity-100 transition-opacity flex items-center justify-center shrink-0">
+<img alt="Silver Coin" class="w-full h-full object-contain" data-alt="A sleek 3D rendering of a silver digital token featuring a glowing blue geometric core. It sits against a dark slate background, looking like a premium cryptocurrency asset in a sci-fi video game UI." src="https://lh3.googleusercontent.com/aida/ADBb0uio_o5Va5DBgEfwJwxXshMnIpbMcrbTXy5QECt7CSvdi8HEaAWzP9Cucu7IgcX-ozGqz4LDOOFw8bO6pHkaIyniLBP9mjsvg1KTnsZATChs4wCwrMaezqSiThEkbaDWQazLtynb3yWvZb8qzP9fo-jpTtv0BcIeFnxt0kPGAKxjTrtc1c7nfRNuoU0-yT2p_RREtqZ-iLEBrAfyaKj-5u6bmYzXNWenITDI11VwFCMNAlEYIGPpQ9lnvG6S"/>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Bottom FAB (Contextual for Task Creation) -->
+<div class="fixed bottom-0 w-full max-w-md mx-auto p-4 bg-gradient-to-t from-background via-background/90 to-transparent pb-8 z-50">
+<button class="w-full bg-gradient-cta shadow-cta py-4 rounded-2xl font-body-lg text-body-lg text-white font-bold flex justify-center items-center gap-2 active:scale-95 transition-all border border-white/10">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">rocket_launch</span>
+            Опубликовать Задачу
+        </button>
+</div>
+</body></html>

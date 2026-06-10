@@ -1,0 +1,16 @@
+{
+  "screen_id": "task_executor_confirm",
+  "name": "Подтверждение исполнителя и аренда инструмента",
+  "route": "/app/tasks/:id/selected/:executorId",
+  "access": "authenticated",
+  "purpose": "После выбора исполнителя — нужен ли инструмент из каталога аренды; подбор объявлений по ключевым словам задания.",
+  "blocks": [
+    "executor_summary_placeholder_name",
+    "switch_need_tool_from_rental",
+    "ranked_rental_suggestions_cards_max_5",
+    "special_case_driver_category_copy",
+    "confirm_button_saving_state"
+  ],
+  "navigation_targets": ["/app/deals/:id", "/app/tasks/:id"],
+  "design_notes": "Связка двух доменов (task + rental) — визуально показать опциональность шага."
+}

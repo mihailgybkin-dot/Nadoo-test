@@ -1,0 +1,6 @@
+# Copy this file to local.properties (do not commit local.properties).
+# Path to Android SDK (Android Studio -> SDK Manager -> Android SDK Location).
+# On Windows use escaped backslashes:
+# sdk.dir=C\:\\Users\\YourUser\\AppData\\Local\\Android\\Sdk
+
+sdk.dir=

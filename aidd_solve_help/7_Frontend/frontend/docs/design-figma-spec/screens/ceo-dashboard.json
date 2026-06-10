@@ -1,0 +1,18 @@
+{
+  "screen_id": "ceo_dashboard",
+  "name": "Дашборд CEO",
+  "route": "/app/ceo/dashboard",
+  "access": "authenticated_role_ceo_backend",
+  "purpose": "Агрегированные метрики платформы для руководства.",
+  "layout": "stack_title_plus_simple_grid",
+  "metrics_cards": [
+    { "key": "users_count", "label": "Пользователей" },
+    { "key": "rental_listings_count", "label": "Объявлений аренды" },
+    { "key": "task_listings_count", "label": "Объявлений заданий" },
+    { "key": "completed_deals_count", "label": "Завершённых сделок" },
+    { "key": "total_turnover", "label": "Оборот" },
+    { "key": "total_platform_commission", "label": "Комиссия платформы" }
+  ],
+  "states": ["loading", "error_alert", "data_grid"],
+  "design_notes": "Плотная сетка 1 колонка mobile / 2 sm+; без нижнего маркетингового шума."
+}

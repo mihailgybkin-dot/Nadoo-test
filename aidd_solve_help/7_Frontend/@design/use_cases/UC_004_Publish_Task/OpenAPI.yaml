@@ -1,0 +1,41 @@
+# OpenAPI фрагмент: UC_004 — Публикация объявления задания
+
+openapi: 3.0.3
+info:
+  title: UC_004 Публикация объявления задания
+  version: 1.0.0
+
+paths:
+  /task-listings:
+    post:
+      summary: Опубликовать объявление задания
+      description: UC_004. Верификация и оферта обязательны. REQ-001.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description, latitude, longitude, reward_amount]
+              properties:
+                description: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                reward_amount: { type: number, minimum: 0 }
+      responses:
+        '201':
+          description: Объявление создано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  customer_id: { type: string, format: uuid }
+                  description: { type: string }
+                  latitude: { type: number }
+                  longitude: { type: number }
+                  reward_amount: { type: number }
+                  created_at: { type: string, format: date-time }
+        '403': { description: Оферта не подписана }
+        '401': { description: Не авторизован }

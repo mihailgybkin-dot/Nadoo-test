@@ -1,0 +1,59 @@
+# OpenAPI фрагмент: UC_008 — Выполнение задания
+
+openapi: 3.0.3
+info:
+  title: UC_008 Выполнение задания
+  version: 1.0.0
+
+paths:
+  /deals:
+    post:
+      summary: Создать сделку задания
+      description: UC_008. BR-002, BR-003.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deal_type, listing_id]
+              properties:
+                deal_type: { type: string, enum: [task] }
+                listing_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Сделка создана }
+        '403': { description: Оферта не подписана }
+
+  /deals/{id}/deposit:
+    post:
+      summary: Внести депозит по сделке задания
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number }
+      responses:
+        '200': { description: Депозит заморожен }
+        '400': { description: Недостаточно средств }
+
+  /deals/{id}/status:
+    put:
+      summary: Отметить выполнение (исполнитель)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [completed] }
+      responses:
+        '200': { description: Статус обновлён }
+
+  /deals/{id}/confirm-completion:
+    post:
+      summary: Подтвердить выполнение (заказчик)
+      description: После подтверждения — списание депозита, комиссия 10%, выплата исполнителю (BR-003).
+      responses:
+        '200': { description: Сделка завершена }
+        '400': { description: Невозможно завершить }

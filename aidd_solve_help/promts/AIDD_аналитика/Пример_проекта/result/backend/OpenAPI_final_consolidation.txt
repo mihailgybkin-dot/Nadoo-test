@@ -1,0 +1,1049 @@
+# Консолидированная спецификация API (OpenAPI 3.0.3)
+# Интернет-магазин брендовой одежды и косметики
+
+---
+
+## РЕКВИЗИТЫ ДОКУМЕНТА
+
+| Поле | Значение |
+|------|----------|
+| **Название проекта** | Интернет-магазин брендовой одежды и косметики |
+| **Версия API** | 1.0.0 |
+| **Дата создания** | 2026-02-17 |
+| **Дата обновления** | 2026-02-17 |
+| **Автор** | Системный аналитик |
+| **Статус документа** | Draft |
+| **Целевая аудитория** | Backend- и frontend-разработчики, тестировщики, интеграторы |
+
+---
+
+## 1. ОБЩАЯ ИНФОРМАЦИЯ ОБ API
+
+**Описание API:** REST API для интернет-магазина брендовой одежды и косметики. Обеспечивает аутентификацию (через Keycloak), управление профилем и адресами, каталог товаров, корзину, оформление заказов, оплату (ЮКасса) и доставку (СДЭК), а также админ-функции (категории, товары, все заказы). Роли: **buyer** (покупатель) и **admin** (администратор).
+
+**Базовые URL:**
+- Production: `https://api.shop.example.com`
+- Staging: `https://api-staging.shop.example.com`
+- Development: `http://localhost:8080`
+
+**Версионирование:** Текущая версия 1.0.0. При несовместимых изменениях будет вводиться префикс пути `/api/v2/`. Старые версии поддерживаются не менее 6 месяцев после объявления deprecation.
+
+**Артефакты проекта:**
+- Use Cases: result/Use_Case_Registry.txt
+- ISD: result/ISD.txt
+- ERD: result/ERD_logic.txt
+- Business Rules: result/Business_Rules_Catalog.txt
+- Консолидация из: 14 фрагментов (3PROJECT_vertical/UC_*/OpenAPI.txt)
+
+---
+
+## 2. АУТЕНТИФИКАЦИЯ И АВТОРИЗАЦИЯ
+
+| Элемент | Описание |
+|---------|----------|
+| **Тип аутентификации** | Bearer Token (JWT). Токены выдаёт Keycloak (OAuth2/OIDC). |
+| **Формат токенов** | В заголовке: `Authorization: Bearer <access_token>`. JWT содержит claims: sub (keycloak user id), email, роли (realm roles: buyer или admin). |
+| **Области доступа** | Роль **buyer**: каталог, корзина, профиль, адреса, свои заказы, оформление заказа, оплата. Роль **admin**: всё перечисленное + управление категориями и товарами, просмотр всех заказов (BR-001). |
+| **Получение credentials** | POST к Keycloak token endpoint (grant_type=password или authorization_code). Бэкенд магазина не выдаёт токены, только валидирует JWT. |
+| **Время жизни** | Определяется настройками Keycloak (типично access_token 5–15 мин, refresh_token 30 мин и более). |
+| **Пример запроса с авторизацией** | `GET /api/profile HTTP/1.1` <br> `Host: api.shop.example.com` <br> `Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6...` |
+
+**Публичные endpoints (без Bearer):** POST /api/auth/register, GET /api/categories, GET /api/products, GET /api/products/{id}. Остальные требуют валидного JWT.
+
+---
+
+## 3. ПОЛНАЯ OPENAPI 3.0.3 СПЕЦИФИКАЦИЯ (YAML)
+
+Ниже приведена консолидированная спецификация. Файл можно сохранить как `openapi-consolidated.yaml` и использовать в Swagger Editor, для генерации клиентов и документации.
+
+```yaml
+openapi: 3.0.3
+info:
+  title: Интернет-магазин брендовой одежды и косметики — API
+  version: 1.0.0
+  description: |
+    REST API для каталога, корзины, заказов, профиля и админ-функций.
+    Аутентификация: Keycloak (JWT). Роли: buyer, admin.
+    
+    **Артефакты:** Use_Case_Registry, ISD, ERD_logic, Business_Rules_Catalog.
+    **Дата консолидации:** 2026-02-17.
+  contact:
+    name: Команда разработки
+    email: dev@example.com
+
+servers:
+  - url: https://api.shop.example.com
+    description: Production
+  - url: https://api-staging.shop.example.com
+    description: Staging
+  - url: http://localhost:8080
+    description: Development
+
+tags:
+  - name: Auth
+    description: Регистрация, вход, восстановление пароля, профиль. ISD: [5], [3.1].
+  - name: Addresses
+    description: Адреса доставки. ISD: [3.2].
+  - name: Catalog
+    description: Категории и товары (чтение). ISD: [1.1], [1.2].
+  - name: Cart
+    description: Корзина. ISD: [2.1].
+  - name: Orders
+    description: Заказы (создание, просмотр, отмена). ISD: [2.2], [3.3], [3.4].
+  - name: Payment
+    description: Оплата заказа (ЮКасса). ISD: [2.3].
+  - name: Admin
+    description: Управление каталогом и заказами (роль admin). ISD: [4.1]–[4.4].
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/auth/register:
+    post:
+      summary: Зарегистрировать пользователя
+      description: |
+        Создание учётной записи в Keycloak. При первом входе в магазине создаётся запись User в БД.
+        **Use Case:** UC_001. **ISD:** [5.2] /app/auth/register. **ERD:** User. **BR:** BR-001.
+      operationId: registerUser
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example:
+              email: buyer@example.com
+              password: "SecurePass123!"
+              firstName: Мария
+              lastName: Иванова
+              phone: "+79001234567"
+      responses:
+        '201':
+          description: Пользователь зарегистрирован
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegisterSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { code: EMAIL_EXISTS, message: Пользователь с таким email уже зарегистрирован }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/auth/forgot-password:
+    post:
+      summary: Запросить сброс пароля
+      description: UC_003. ISD [5.3]. Отправка письма со ссылкой через Keycloak.
+      operationId: forgotPassword
+      tags: [Auth]
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses:
+        '202': { description: Запрос принят }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/auth/reset-password:
+    post:
+      summary: Установить новый пароль по токену
+      description: UC_003. После перехода по ссылке из письма.
+      operationId: resetPassword
+      tags: [Auth]
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [token, newPassword], properties: { token: { type: string }, newPassword: { type: string, format: password } } }
+      responses:
+        '200': { description: Пароль обновлён }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/me:
+    get:
+      summary: Получить профиль текущего пользователя
+      description: |
+        Профиль по JWT. При первом вызове создаётся/обновляется User в БД (синхронизация с Keycloak).
+        **Use Case:** UC_002. **ISD:** после входа. **ERD:** User.
+      operationId: getCurrentUser
+      tags: [Auth]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/profile:
+    get:
+      summary: Получить профиль
+      description: UC_004. ISD [3.1]. ERD User.
+      operationId: getProfile
+      tags: [Auth]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      summary: Обновить профиль
+      description: UC_004. ISD [3.1]. Поля firstName, lastName, phone.
+      operationId: updateProfile
+      tags: [Auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                firstName: { type: string, maxLength: 100 }
+                lastName: { type: string, maxLength: 100 }
+                phone: { type: string, maxLength: 50 }
+      responses:
+        '200': { description: Профиль обновлён }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/addresses:
+    get:
+      summary: Список адресов текущего пользователя
+      description: UC_005. ISD [3.2]. ERD Address.
+      operationId: listAddresses
+      tags: [Addresses]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Address' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Добавить адрес
+      description: UC_005. ISD [3.2]. ERD Address.
+      operationId: createAddress
+      tags: [Addresses]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '201': { description: Адрес создан }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/addresses/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    patch:
+      summary: Обновить адрес
+      description: UC_005. Только свой адрес.
+      operationId: updateAddress
+      tags: [Addresses]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '200': { description: Обновлён }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Удалить адрес
+      description: UC_005. Только свой адрес.
+      operationId: deleteAddress
+      tags: [Addresses]
+      responses:
+        '204': { description: Удалён }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/categories:
+    get:
+      summary: Список категорий
+      description: UC_006. ISD [1.1]. ERD Category. Публичный.
+      operationId: listCategories
+      tags: [Catalog]
+      security: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Category' } }
+
+  /api/products:
+    get:
+      summary: Список товаров с фильтрами
+      description: UC_006. ISD [1.1]. ERD Product, ProductVariant. Параметры: categoryId, brand, minPrice, maxPrice, size, q, page, limit.
+      operationId: listProducts
+      tags: [Catalog]
+      security: []
+      parameters:
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: brand
+          in: query
+          schema: { type: string }
+        - name: minPrice
+          in: query
+          schema: { type: number }
+        - name: maxPrice
+          in: query
+          schema: { type: number }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ProductListItem' } }
+                  total: { type: integer }
+
+  /api/products/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    get:
+      summary: Карточка товара
+      description: UC_006. ISD [1.2]. ERD Product, ProductVariant.
+      operationId: getProduct
+      tags: [Catalog]
+      security: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/cart:
+    get:
+      summary: Получить корзину
+      description: UC_007. ISD [2.1]. ERD CartItem. BR-007 — корзина для авторизованного пользователя.
+      operationId: getCart
+      tags: [Cart]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CartItemView' } }
+                  totalAmount: { type: number }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/cart/items:
+    post:
+      summary: Добавить в корзину
+      description: UC_007. ISD [1.2], [2.1]. BR-007.
+      operationId: addCartItem
+      tags: [Cart]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [variantId, quantity]
+              properties:
+                variantId: { type: string, format: uuid }
+                quantity: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Добавлено }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/cart/items/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    patch:
+      summary: Изменить количество в корзине
+      operationId: updateCartItem
+      tags: [Cart]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { quantity: { type: integer, minimum: 0 } } }
+      responses:
+        '200': { description: Обновлено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Удалить позицию из корзины
+      operationId: deleteCartItem
+      tags: [Cart]
+      responses:
+        '204': { description: Удалено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/delivery/calculate:
+    post:
+      summary: Рассчитать стоимость доставки (СДЭК)
+      description: UC_009. ISD [2.2]. BR-004.
+      operationId: calculateDelivery
+      tags: [Orders]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cityCode: { type: integer }
+                weight: { type: number }
+                length: { type: number }
+                width: { type: number }
+                height: { type: number }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: object, properties: { deliveryCost: { type: number }, deliveryMethod: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/orders:
+    post:
+      summary: Создать заказ из корзины
+      description: UC_009. ISD [2.2]. ERD Order, OrderItem. BR-004 (доставка СДЭК).
+      operationId: createOrder
+      tags: [Orders]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addressId]
+              properties:
+                addressId: { type: string, format: uuid }
+                deliveryMethod: { type: string }
+                deliveryPointCode: { type: string }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  number: { type: string }
+                  totalAmount: { type: number }
+                  status: { type: string, example: PENDING_PAYMENT }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      summary: Список своих заказов
+      description: UC_012. ISD [3.3]. BR-002 — только свои заказы для buyer.
+      operationId: listOrders
+      tags: [Orders]
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/orders/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    get:
+      summary: Детали заказа
+      description: UC_012. ISD [3.4]. Только свой заказ (buyer) или любой (admin).
+      operationId: getOrder
+      tags: [Orders]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/payment:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    post:
+      summary: Создать платёж (редирект на ЮКасса)
+      description: UC_011. ISD [2.3]. BR-005 — оплата только ЮКасса, данные карты не хранятся.
+      operationId: createPayment
+      tags: [Payment]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: object, properties: { paymentUrl: { type: string }, paymentId: { type: string } } }
+        '400': { description: Заказ уже оплачен или не в статусе PENDING_PAYMENT }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/orders/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    post:
+      summary: Отменить заказ
+      description: UC_014. ISD [3.4]. BR-003 — отмена только до отправки.
+      operationId: cancelOrder
+      tags: [Orders]
+      responses:
+        '200': { description: Заказ отменён }
+        '400': { description: Заказ уже отправлен }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/categories:
+    get:
+      summary: Список категорий (admin)
+      description: UC_008. ISD [4.1]. Роль admin. ERD Category.
+      operationId: adminListCategories
+      tags: [Admin]
+      responses:
+        '200': { description: Список категорий }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Создать категорию
+      description: UC_008. BR-006. Роль admin.
+      operationId: adminCreateCategory
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string }, slug: { type: string }, parentId: { type: string, format: uuid }, imageUrl: { type: string }, sortOrder: { type: integer } } }
+      responses:
+        '201': { description: Категория создана }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/categories/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    patch:
+      summary: Обновить категорию
+      operationId: adminUpdateCategory
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string }, slug: { type: string }, parentId: { type: string, format: uuid }, imageUrl: { type: string }, sortOrder: { type: integer } } }
+      responses:
+        '200': { description: Обновлено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Удалить категорию
+      operationId: adminDeleteCategory
+      tags: [Admin]
+      responses:
+        '204': { description: Удалено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: В категории есть товары }
+
+  /api/admin/products:
+    get:
+      summary: Список товаров (admin)
+      operationId: adminListProducts
+      tags: [Admin]
+      responses:
+        '200': { description: Список товаров }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Создать товар
+      description: UC_010. ISD [4.3]. BR-006. ERD Product.
+      operationId: adminCreateProduct
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, categoryId]
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                description: { type: string }
+                brand: { type: string }
+                categoryId: { type: string, format: uuid }
+                images: { type: array, items: { type: string } }
+                basePrice: { type: number }
+      responses:
+        '201': { description: Товар создан }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/products/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    patch:
+      summary: Обновить товар
+      operationId: adminUpdateProduct
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string }, slug: { type: string }, description: { type: string }, brand: { type: string }, categoryId: { type: string, format: uuid }, images: { type: array, items: { type: string } }, basePrice: { type: number } } }
+      responses:
+        '200': { description: Обновлено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Удалить товар
+      operationId: adminDeleteProduct
+      tags: [Admin]
+      responses:
+        '204': { description: Удалено }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Есть заказы с этим товаром }
+  /api/admin/products/{id}/variants:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    post:
+      summary: Добавить вариант товара
+      description: UC_010. ERD ProductVariant.
+      operationId: adminCreateVariant
+      tags: [Admin]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [sku, price], properties: { sku: { type: string }, size: { type: string }, color: { type: string }, price: { type: number }, stockQuantity: { type: integer } } }
+      responses:
+        '201': { description: Вариант создан }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/orders:
+    get:
+      summary: Список всех заказов
+      description: UC_013. ISD [4.4]. Роль admin. BR-002 (исключение для admin).
+      operationId: adminListOrders
+      tags: [Admin]
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING_PAYMENT, PAID, SHIPPED, DELIVERED, CANCELLED] }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }, total: { type: integer } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/orders/{id}:
+    parameters: [ { $ref: '#/components/parameters/IdPath' } ]
+    get:
+      summary: Детали заказа (любого)
+      description: UC_013.
+      operationId: adminGetOrder
+      tags: [Admin]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT от Keycloak. В токене — роли buyer или admin.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Уникальный идентификатор (UUID)
+    PageParam:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+      description: Номер страницы
+    LimitParam:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      description: Количество элементов на странице
+
+  responses:
+    BadRequest:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthorized:
+      description: Не авторизован
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { code: UNAUTHORIZED, message: Authentication required }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { code: FORBIDDEN, message: Insufficient permissions }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ServiceUnavailable:
+      description: Внешний сервис недоступен
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { code: EXTERNAL_SERVICE_UNAVAILABLE, message: Keycloak/ЮКасса/СДЭК недоступен }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, description: Машиночитаемый код ошибки }
+        message: { type: string, description: Сообщение для пользователя }
+        details: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
+
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, format: password, minLength: 8 }
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        phone: { type: string, maxLength: 50 }
+    RegisterSuccess:
+      type: object
+      properties:
+        message: { type: string, example: Регистрация успешна. Вы можете войти. }
+
+    UserProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        firstName: { type: string }
+        lastName: { type: string }
+        phone: { type: string }
+        role: { type: string, enum: [buyer, admin] }
+
+    Address:
+      type: object
+      description: ERD Address. ISD [3.2].
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        label: { type: string }
+        city: { type: string }
+        cityCode: { type: integer }
+        street: { type: string }
+        building: { type: string }
+        apartment: { type: string }
+        postalCode: { type: string }
+        isDefault: { type: boolean }
+    AddressInput:
+      type: object
+      properties:
+        label: { type: string, maxLength: 100 }
+        city: { type: string, maxLength: 100 }
+        cityCode: { type: integer }
+        street: { type: string, maxLength: 255 }
+        building: { type: string, maxLength: 50 }
+        apartment: { type: string, maxLength: 50 }
+        postalCode: { type: string, maxLength: 20 }
+        isDefault: { type: boolean }
+
+    Category:
+      type: object
+      description: ERD Category.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        parentId: { type: string, format: uuid }
+        imageUrl: { type: string }
+        sortOrder: { type: integer }
+
+    ProductListItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        brand: { type: string }
+        basePrice: { type: number }
+        images: { type: array, items: { type: string } }
+        categoryId: { type: string, format: uuid }
+    ProductDetail:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        brand: { type: string }
+        categoryId: { type: string, format: uuid }
+        images: { type: array, items: { type: string } }
+        basePrice: { type: number }
+        variants: { type: array, items: { $ref: '#/components/schemas/ProductVariantView' } }
+
+    ProductVariantView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        size: { type: string }
+        color: { type: string }
+        price: { type: number }
+        stockQuantity: { type: integer }
+
+    CartItemView:
+      type: object
+      description: ERD CartItem + данные товара.
+      properties:
+        id: { type: string, format: uuid }
+        variantId: { type: string, format: uuid }
+        productName: { type: string }
+        variantLabel: { type: string }
+        price: { type: number }
+        quantity: { type: integer }
+        stockQuantity: { type: integer }
+
+    OrderSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { type: string }
+        totalAmount: { type: number }
+        createdAt: { type: string, format: date-time }
+    OrderDetail:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { type: string }
+        totalAmount: { type: number }
+        deliveryAddress: { type: string }
+        deliveryCost: { type: number }
+        trackingNumber: { type: string }
+        items: { type: array, items: { type: object, properties: { productName: { type: string }, variantLabel: { type: string }, price: { type: number }, quantity: { type: integer } } } }
+        createdAt: { type: string, format: date-time }
+```
+
+---
+
+## 4. МОДЕЛИ ДАННЫХ (КРАТКИЙ СПРАВОЧНИК)
+
+| Schema | ERD Entity | Описание |
+|--------|------------|----------|
+| RegisterRequest | — | Вход регистрации: email, password, firstName, lastName, phone |
+| UserProfile | User | Профиль: id, email, firstName, lastName, phone, role |
+| Address | Address | Адрес доставки: id, userId, label, city, street, building, apartment, postalCode, isDefault |
+| AddressInput | Address | Тело создания/обновления адреса |
+| Category | Category | Категория каталога |
+| ProductListItem | Product | Элемент списка товаров |
+| ProductDetail | Product, ProductVariant | Товар с вариантами |
+| CartItemView | CartItem | Позиция корзины с данными товара |
+| OrderSummary | Order | Краткие данные заказа для списка |
+| OrderDetail | Order, OrderItem | Детали заказа с позициями |
+| ErrorResponse | — | code, message, details?, timestamp?, requestId? |
+
+**Обязательные поля (required)** в запросах заданы в YAML. Валидация: форматы email, uuid, date-time; minLength/maxLength для строк; minimum для чисел (в т.ч. quantity ≥ 1).
+
+---
+
+## 5. КОДЫ ОШИБОК И ОБРАБОТКА
+
+| HTTP код | Значение | Типичные коды в body (code) |
+|----------|----------|-----------------------------|
+| 200, 201 | Успех | — |
+| 204 | Успех без тела | DELETE |
+| 400 | Невалидные данные | VALIDATION_ERROR, INVALID_INPUT |
+| 401 | Не авторизован | UNAUTHORIZED |
+| 403 | Нет прав / чужой ресурс | FORBIDDEN |
+| 404 | Ресурс не найден | NOT_FOUND |
+| 409 | Конфликт | EMAIL_EXISTS, CONFLICT |
+| 422 | Ошибка бизнес-логики | BUSINESS_RULE_VIOLATION, INVALID_ORDER_STATUS (BR-003) |
+| 500 | Внутренняя ошибка | INTERNAL_ERROR |
+| 503 | Внешний сервис недоступен | EXTERNAL_SERVICE_UNAVAILABLE |
+
+**Структура error response:** Всегда как минимум `code` (string) и `message` (string). Для 400 может быть массив `details` с полями `field`, `message`. Для 422 рекомендуется передавать `businessRule` (ID правила, например BR-003).
+
+**Рекомендации для клиента:** При 401 — перенаправить на вход. При 403 — показать «Недостаточно прав». При 409 (EMAIL_EXISTS) — сообщение «Email уже зарегистрирован». При 503 — «Сервис временно недоступен», предложить повторить позже.
+
+---
+
+## 6. ПРИМЕРЫ ЗАПРОСОВ И ОТВЕТОВ
+
+**Регистрация (POST /api/auth/register):**
+```http
+POST /api/auth/register HTTP/1.1
+Content-Type: application/json
+
+{"email":"buyer@example.com","password":"SecurePass123!","firstName":"Мария","lastName":"Иванова","phone":"+79001234567"}
+```
+Ответ 201:
+```json
+{"message":"Регистрация успешна. Вы можете войти."}
+```
+
+**Получить корзину (GET /api/cart):**
+```http
+GET /api/cart HTTP/1.1
+Authorization: Bearer <JWT>
+```
+Ответ 200:
+```json
+{
+  "items": [
+    {"id":"...","variantId":"...","productName":"Платье","variantLabel":"42, синий","price":5990,"quantity":2,"stockQuantity":10}
+  ],
+  "totalAmount":11980
+}
+```
+
+**Создать заказ (POST /api/orders):**
+```http
+POST /api/orders HTTP/1.1
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+{"addressId":"550e8400-e29b-41d4-a716-446655440000","deliveryMethod":"PVZ","deliveryPointCode":"MSK123"}
+```
+Ответ 201:
+```json
+{"id":"...","number":"ORD-2026-00001","totalAmount":12480,"status":"PENDING_PAYMENT"}
+```
+
+Дополнительные примеры по каждому endpoint заданы в YAML (examples в requestBody и responses).
+
+---
+
+## 7. ОГРАНИЧЕНИЯ И ЛИМИТЫ
+
+| Ограничение | Значение | Примечание |
+|-------------|----------|------------|
+| **Rate limiting** | Рекомендуется: 100 req/min на пользователя для чтения, 20 req/min для записи | Настраивается на уровне API Gateway |
+| **Размер тела запроса** | 1 MB | Для загрузки изображений товаров — отдельный лимит или отдельный endpoint |
+| **Пагинация** | page ≥ 1, limit 1–100, по умолчанию 20 | Параметры page, limit для списков |
+| **Timeout** | Рекомендуется 30 с для клиента | СДЭК/ЮКасса могут увеличивать время ответа |
+| **Длина строк** | По схемам: email 255, имена 100, phone 50, address fields по AddressInput | Валидация на стороне API |
+
+---
+
+## 8. ТРАССИРУЕМОСТЬ К АРТЕФАКТАМ
+
+### 8.1. Endpoint → Use Case / ISD / ERD / Business Rules
+
+| Endpoint | Method | operationId | Use Case | ISD Screen | ERD Entities | Business Rules |
+|----------|--------|-------------|----------|------------|-------------|----------------|
+| /api/auth/register | POST | registerUser | UC_001 | [5.2] | User | BR-001 |
+| /api/auth/forgot-password | POST | forgotPassword | UC_003 | [5.3] | — | — |
+| /api/auth/reset-password | POST | resetPassword | UC_003 | [5.3] | — | — |
+| /api/me | GET | getCurrentUser | UC_002 | — | User | BR-001 |
+| /api/profile | GET, PATCH | getProfile, updateProfile | UC_004 | [3.1] | User | — |
+| /api/addresses | GET, POST | listAddresses, createAddress | UC_005 | [3.2] | Address | — |
+| /api/addresses/{id} | PATCH, DELETE | updateAddress, deleteAddress | UC_005 | [3.2] | Address | — |
+| /api/categories | GET | listCategories | UC_006 | [1.1] | Category | — |
+| /api/products | GET | listProducts | UC_006 | [1.1] | Product, ProductVariant | — |
+| /api/products/{id} | GET | getProduct | UC_006 | [1.2] | Product, ProductVariant | — |
+| /api/cart | GET | getCart | UC_007 | [2.1] | CartItem | BR-007 |
+| /api/cart/items | POST | addCartItem | UC_007 | [2.1], [1.2] | CartItem | BR-007 |
+| /api/cart/items/{id} | PATCH, DELETE | updateCartItem, deleteCartItem | UC_007 | [2.1] | CartItem | BR-007 |
+| /api/delivery/calculate | POST | calculateDelivery | UC_009 | [2.2] | — | BR-004 |
+| /api/orders | POST, GET | createOrder, listOrders | UC_009, UC_012 | [2.2], [3.3] | Order, OrderItem | BR-004, BR-002 |
+| /api/orders/{id} | GET | getOrder | UC_012 | [3.4] | Order, OrderItem | BR-002 |
+| /api/orders/{id}/payment | POST | createPayment | UC_011 | [2.3] | Order, Payment | BR-005 |
+| /api/orders/{id}/cancel | POST | cancelOrder | UC_014 | [3.4] | Order | BR-003 |
+| /api/admin/categories | GET, POST | adminListCategories, adminCreateCategory | UC_008 | [4.1] | Category | BR-006 |
+| /api/admin/categories/{id} | PATCH, DELETE | adminUpdateCategory, adminDeleteCategory | UC_008 | [4.1] | Category | BR-006 |
+| /api/admin/products | GET, POST | adminListProducts, adminCreateProduct | UC_010 | [4.2], [4.3] | Product | BR-006 |
+| /api/admin/products/{id} | PATCH, DELETE | adminUpdateProduct, adminDeleteProduct | UC_010 | [4.3] | Product | BR-006 |
+| /api/admin/products/{id}/variants | POST | adminCreateVariant | UC_010 | [4.3] | ProductVariant | BR-006 |
+| /api/admin/orders | GET | adminListOrders | UC_013 | [4.4] | Order | BR-002 |
+| /api/admin/orders/{id} | GET | adminGetOrder | UC_013 | [4.4] | Order | BR-002 |
+
+### 8.2. ISD Screen → API Endpoints
+
+| ISD Screen | URL (front) | Endpoints (load / actions) |
+|------------|-------------|----------------------------|
+| [1.1] Список товаров | /app/catalog | GET /api/categories, GET /api/products |
+| [1.2] Карточка товара | /app/catalog/product/{id} | GET /api/products/{id}, POST /api/cart/items |
+| [2.1] Корзина | /app/cart | GET /api/cart, PATCH/DELETE /api/cart/items/{id} |
+| [2.2] Оформление заказа | /app/checkout | GET /api/addresses, POST /api/delivery/calculate, POST /api/orders |
+| [2.3] Оплата | /app/orders/{id}/payment | POST /api/orders/{id}/payment |
+| [3.1] Профиль | /app/profile | GET/PATCH /api/profile |
+| [3.2] Адреса | /app/profile/addresses | GET/POST/PATCH/DELETE /api/addresses |
+| [3.3] Мои заказы | /app/profile/orders | GET /api/orders |
+| [3.4] Детали заказа | /app/profile/orders/{id} | GET /api/orders/{id}, POST /api/orders/{id}/cancel |
+| [4.1] Категории (admin) | /app/admin/categories | GET/POST/PATCH/DELETE /api/admin/categories |
+| [4.2], [4.3] Товары (admin) | /app/admin/products | GET/POST/PATCH/DELETE /api/admin/products, POST /api/admin/products/{id}/variants |
+| [4.4] Все заказы | /app/admin/orders | GET /api/admin/orders, GET /api/admin/orders/{id} |
+| [5.1] Вход | /app/auth/login | Keycloak token; затем GET /api/me |
+| [5.2] Регистрация | /app/auth/register | POST /api/auth/register |
+| [5.3] Восстановление пароля | /app/auth/forgot-password, reset-password | POST /api/auth/forgot-password, POST /api/auth/reset-password |
+
+### 8.3. ERD Entity → OpenAPI Schema
+
+| ERD Entity | OpenAPI Schema | Endpoints (CRUD) |
+|------------|-----------------|------------------|
+| User | UserProfile, RegisterRequest | GET /api/me, GET/PATCH /api/profile; регистрация через Keycloak |
+| Address | Address, AddressInput | GET/POST /api/addresses, PATCH/DELETE /api/addresses/{id} |
+| Category | Category | GET /api/categories; GET/POST/PATCH/DELETE /api/admin/categories |
+| Product | ProductListItem, ProductDetail | GET /api/products, GET /api/products/{id}; admin CRUD /api/admin/products |
+| ProductVariant | ProductVariantView | В составе ProductDetail; POST /api/admin/products/{id}/variants |
+| CartItem | CartItemView | GET /api/cart, POST /api/cart/items, PATCH/DELETE /api/cart/items/{id} |
+| Order | OrderSummary, OrderDetail | POST/GET /api/orders, GET /api/orders/{id}, POST /api/orders/{id}/cancel, /payment; admin GET /api/admin/orders |
+| OrderItem | В составе OrderDetail | Создаётся при POST /api/orders |
+| Payment | — (внутр. сущность) | Создаётся при POST /api/orders/{id}/payment, webhook ЮКасса |
+
+### 8.4. Business Rules Coverage
+
+| BR ID | Описание | Реализация в API | Error / проверка |
+|-------|----------|-------------------|------------------|
+| BR-001 | Роли только buyer, admin | JWT + проверка роли на каждом защищённом endpoint | 401/403 |
+| BR-002 | Покупатель видит только свои заказы | GET /api/orders фильтр по user_id; GET /api/orders/{id} проверка владельца | 403/404 |
+| BR-003 | Отмена заказа только до отправки | POST /api/orders/{id}/cancel проверка status | 400, INVALID_ORDER_STATUS |
+| BR-004 | Доставка через СДЭК | POST /api/delivery/calculate, логика при POST /api/orders | 503 при недоступности СДЭК |
+| BR-005 | Оплата только ЮКасса, без хранения карт | POST /api/orders/{id}/payment → редирект, webhook | — |
+| BR-006 | Управление каталогом только admin | Все /api/admin/* проверка роли admin | 403 |
+| BR-007 | Корзина для авторизованного пользователя | Все /api/cart/* требуют Bearer | 401 |
+
+---
+
+## 9. CHANGELOG И МИГРАЦИЯ
+
+| Версия | Дата | Описание |
+|--------|------|----------|
+| 1.0.0 | 2026-02-17 | Первая консолидированная версия API. Покрытие UC_001–UC_014, ISD, ERD, BR. |
+
+**Breaking changes:** Пока не планируются. При появлении несовместимых изменений будет введён префикс версии в пути (например `/api/v2/`) с объявлением deprecation для v1 не менее чем за 6 месяцев.
+
+**Политика поддержки:** Текущая мажорная версия (1.x) поддерживается до объявления следующей мажорной версии и минимум 6 месяцев после deprecation.
+
+---
+
+## 10. ИСПОЛЬЗОВАНИЕ ДЛЯ РАЗРАБОТКИ
+
+1. **Сохранение YAML:** Скопировать блок из раздела 3 в файл `openapi-consolidated.yaml` в корне проекта или в `docs/`.
+2. **Валидация:** Открыть файл в [Swagger Editor](https://editor.swagger.io) и проверить отсутствие ошибок.
+3. **Генерация кода:** Использовать OpenAPI Generator / Swagger Codegen для генерации клиента (frontend) или серверных заглушек (backend).
+4. **Документация:** Раздавать ссылку на Swagger UI или Redoc, сгенерированные из этого YAML.
+5. **Контрактное тестирование:** Использовать спецификацию для тестов (Dredd, Postman, и т.п.).
+
+---
+
+**Конец документа**

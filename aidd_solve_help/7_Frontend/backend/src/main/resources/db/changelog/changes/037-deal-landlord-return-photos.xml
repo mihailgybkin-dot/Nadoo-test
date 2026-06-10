@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="037-deal-landlord-return-photos" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="deals" columnName="landlord_return_photo_urls"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="deals">
+            <column name="landlord_return_photo_urls" type="JSONB"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

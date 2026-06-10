@@ -1,0 +1,608 @@
+openapi: 3.0.3
+info:
+  title: Платформа аренды и handyman-заданий — API
+  description: |
+    REST API единой платформы аренды и handyman-заданий.
+    Обеспечивает регистрацию по телефону, верификацию и оферту, публикацию объявлений аренды и заданий с геопривязкой,
+    чат по объявлению, оформление сделок с депозитом и комиссией платформы 10%.
+    Сделки проводятся только через платформу (BR-002). Термины по Ubiquitous Language.
+  version: 1.0.0
+  contact:
+    name: Команда платформы
+    email: api@platform.example
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.dev.platform.example/v1
+    description: Среда разработки
+  - url: https://api.test.platform.example/v1
+    description: Тестовое окружение
+  - url: https://api.platform.example/v1
+    description: Production
+
+tags:
+  - name: Auth
+    description: Регистрация и аутентификация (UC-001, BR-005)
+  - name: Verification
+    description: Верификация и оферта (UC-002, BR-001, BR-004)
+  - name: RentalListings
+    description: Объявления аренды (UC-003, REQ-001)
+  - name: TaskListings
+    description: Объявления заданий (UC-004, REQ-001)
+  - name: Map
+    description: Карта и объявления (UC-005)
+  - name: Chat
+    description: Чат по объявлению (UC-006, BR-004)
+  - name: Deals
+    description: Сделки аренды и заданий (UC-007, UC-008, BR-002, BR-003)
+  - name: Profile
+    description: Личный кабинет (UC-014)
+  - name: CEO
+    description: Дашборд CEO (UC-011, REQ-003)
+
+paths:
+  /auth/register-request:
+    post:
+      summary: Запросить код подтверждения для регистрации
+      description: |
+        Отправка номера телефона для получения SMS-кода. Use Case UC-001. BR-005 — регистрация по телефону.
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              phone: "+79001234567"
+      responses:
+        '200':
+          description: Код отправлен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  expires_in: { type: integer, description: Секунды до истечения кода }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/register-confirm:
+    post:
+      summary: Подтвердить регистрацию по коду
+      description: Создание учётной записи после ввода кода. UC-001.
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string, example: "+79001234567" }
+                code: { type: string, example: "1234" }
+      responses:
+        '200':
+          description: Пользователь создан, возвращён токен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id: { type: string, format: uuid }
+                  access_token: { type: string }
+        '400':
+          description: Неверный или истёкший код
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me:
+    get:
+      summary: Получить текущего пользователя (личный кабинет)
+      description: UC-014. Профиль и статус верификации.
+      tags: [Profile]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /rental-listings:
+    get:
+      summary: Список объявлений аренды (для карты)
+      description: Поиск по границам карты. UC-005, REQ-001.
+      tags: [RentalListings, Map]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: lat_min
+          in: query
+          required: true
+          schema: { type: number, format: double }
+        - name: lat_max
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_max
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RentalListingSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      summary: Опубликовать объявление аренды
+      description: UC-003. Требуется верификация и оферта (BR-001).
+      tags: [RentalListings]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RentalListingCreate'
+      responses:
+        '201':
+          description: Объявление создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalListing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Оферта не подписана или не верифицирован
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /rental-listings/{id}:
+    get:
+      summary: Получить объявление аренды по ID
+      description: Карточка объявления для карты. UC-005.
+      tags: [RentalListings]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RentalListing'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /task-listings:
+    get:
+      summary: Список объявлений заданий (для карты)
+      description: UC-005, REQ-001.
+      tags: [TaskListings, Map]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: lat_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lat_max
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_max
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskListingSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      summary: Опубликовать объявление задания
+      description: UC-004. Требуется верификация и оферта.
+      tags: [TaskListings]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskListingCreate'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Оферта не подписана
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /task-listings/{id}:
+    get:
+      summary: Получить объявление задания по ID
+      tags: [TaskListings]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListing'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /chats:
+    post:
+      summary: Создать или получить чат по объявлению
+      description: UC-006. Только для верифицированных (BR-004).
+      tags: [Chat]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rental_listing_id: { type: string, format: uuid }
+                task_listing_id: { type: string, format: uuid }
+              oneOf:
+                - required: [rental_listing_id]
+                - required: [task_listing_id]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealChat'
+        '403':
+          description: Для общения в чате необходимо пройти верификацию и подписать оферту
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /chats/{chat_id}/messages:
+    get:
+      summary: Получить сообщения чата
+      tags: [Chat]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chat_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessage'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      summary: Отправить сообщение в чат
+      tags: [Chat]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chat_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Для общения в чате необходимо пройти верификацию
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /deals:
+    post:
+      summary: Создать сделку (аренда или задание)
+      description: UC-007, UC-008. Начало оформления сделки. BR-002 — сделки только через платформу.
+      tags: [Deals]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deal_type, listing_id]
+              properties:
+                deal_type: { type: string, enum: [rental, task] }
+                listing_id: { type: string, format: uuid }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Для участия в сделке необходимо подписать оферту
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /deals/{id}/deposit:
+    post:
+      summary: Внести депозит по сделке
+      description: Заморозка суммы. UC-007, UC-008.
+      tags: [Deals]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number, format: double }
+      responses:
+        '200':
+          description: Депозит заморожен
+        '400':
+          description: Недостаточно средств или неверная сумма
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /deals/{id}/complete:
+    post:
+      summary: Завершить сделку
+      description: Списание депозита, расчёт комиссии 10% (BR-003), выплата второй стороне. UC-007, UC-008.
+      tags: [Deals]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Сделка завершена
+        '400':
+          description: Невозможно завершить (статус, подтверждения)
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /ceo/dashboard:
+    get:
+      summary: Метрики дашборда CEO
+      description: UC-011, REQ-003. Пользователи, объявления, сделки, оборот, комиссия платформы.
+      tags: [CEO]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users_count: { type: integer }
+                  rental_listings_count: { type: integer }
+                  task_listings_count: { type: integer }
+                  completed_deals_count: { type: integer }
+                  total_turnover: { type: number }
+                  total_platform_commission: { type: number }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Доступ только для роли CEO
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      description: Уникальный идентификатор (UUID)
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+          example: "+79001234567"
+          description: Номер телефона (BR-005)
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        phone: { type: string }
+        verification_status: { type: string, enum: [not_verified, verified] }
+        registered_at: { type: string, format: date-time }
+    RentalListingCreate:
+      type: object
+      required: [title, latitude, longitude, price_per_period]
+      properties:
+        title: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        price_per_period: { type: number, minimum: 0 }
+    RentalListing:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        title: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        price_per_period: { type: number }
+        created_at: { type: string, format: date-time }
+    RentalListingSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        price_per_period: { type: number }
+    TaskListingCreate:
+      type: object
+      required: [description, latitude, longitude, reward_amount]
+      properties:
+        description: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        reward_amount: { type: number, minimum: 0 }
+    TaskListing:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customer_id: { type: string, format: uuid }
+        description: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        reward_amount: { type: number }
+        created_at: { type: string, format: date-time }
+    TaskListingSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        description: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        reward_amount: { type: number }
+    DealChat:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        rental_listing_id: { type: string, format: uuid }
+        task_listing_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        chat_id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid }
+        body: { type: string }
+        sent_at: { type: string, format: date-time }
+    Deal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        deal_type: { type: string, enum: [rental, task, child_task] }
+        status: { type: string }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: "VALIDATION_ERROR", message: "Обязательные поля не заполнены" }
+    Unauthorized:
+      description: Требуется аутентификация
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Доступ запрещён
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+security:
+  - bearerAuth: []

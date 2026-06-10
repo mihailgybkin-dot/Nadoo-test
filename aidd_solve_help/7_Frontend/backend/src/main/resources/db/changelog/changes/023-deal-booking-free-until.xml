@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="023-deal-booking-free-until" author="platform">
+        <addColumn tableName="deals">
+            <column name="booking_free_until_at" type="timestamp with time zone"/>
+        </addColumn>
+        <sql>
+            UPDATE deals SET booking_free_until_at = started_at + interval '60 minutes'
+            WHERE deal_type = 'rental' AND started_at IS NOT NULL AND booking_free_until_at IS NULL
+              AND first_period_paid_to_landlord = false;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

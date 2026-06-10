@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .icon-fill {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        ::-webkit-scrollbar { display: none; }
+        
+        body { 
+            font-family: 'Manrope', sans-serif; 
+            background-color: #0c0e17;
+            min-height: max(884px, 100dvh);
+        }
+        h1, h2, h3, h4, h5, h6, .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan { background: radial-gradient(circle at top right, rgba(0, 236, 236, 0.1) 0%, transparent 70%); }
+        
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#0c0e17",
+                        "surface": "#0c0e17",
+                        "primary": "#cd96ff",
+                        "on-background": "#f0f0fd",
+                        "on-surface": "#f0f0fd",
+                        "on-surface-variant": "#aaaab7",
+                        "primary-container": "#c484ff",
+                        "surface-container-low": "#11131d",
+                        "surface-container-highest": "#222532",
+                        "outline-variant": "#464752",
+                        "secondary": "#00ecec",
+                        "tertiary": "#ff51fa"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "1rem",
+                        "lg": "2rem",
+                        "xl": "3rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Plus Jakarta Sans", "sans-serif"],
+                        "body": ["Manrope", "sans-serif"],
+                        "inter": ["Inter", "sans-serif"],
+                        "h1": ["Plus Jakarta Sans", "sans-serif"],
+                        "body-lg": ["Manrope", "sans-serif"],
+                        "h2": ["Plus Jakarta Sans", "sans-serif"],
+                        "label-sm": ["Inter", "sans-serif"],
+                        "body-md": ["Manrope", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["18px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                        "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+                        "label-sm": ["12px", { "lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }]
+                    },
+                    "spacing": {
+                        "xl": "32px",
+                        "gutter": "12px",
+                        "container-padding": "20px",
+                        "lg": "24px",
+                        "md": "16px",
+                        "unit": "4px",
+                        "sm": "8px",
+                        "xs": "4px"
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-surface text-on-surface min-h-screen pb-32 selection:bg-secondary/30 antialiased">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<div class="flex items-center">
+<img alt="User profile avatar" class="w-8 h-8 rounded-full border border-white/10 object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbfgqGR8u7ja76k51qwlQatPPH-pyyJ4WciKYGxhMWLHl950ArcLV5uxGwipVukZlj0zjLfqujyH8JdglaO7O3ADkejIK7p92joq1j9u5tDLSQk9OuGVSGqFmh9WglkVWDAQTL2AIorh2-TPNxvP5k_X9HNheTD2zUvX5i3uJxolwNggLEXjUg58vynN8V5z0LV0OzMPgD9IoPDcLG6ZLViejHMvJtS-hHssQxj2gnC2mvHFPxusQzRrf-EQ6vtb5B2fLuavbHyVeW" style=""/>
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent" style="">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity" style="">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>notifications</span>
+</button>
+</header>
+<main class="pt-24 px-container-padding flex flex-col gap-6 max-w-2xl mx-auto">
+<!-- Search Bar -->
+<div>
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-4 text-on-surface-variant" style="">search</span>
+<input class="w-full bg-surface-container-highest/50 border border-outline-variant/30 rounded-xl py-3 pl-12 pr-4 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-1 focus:ring-secondary focus:border-secondary transition-all" placeholder="Поиск аренды..." type="text"/>
+<button class="ml-3 bg-surface-container-highest/50 border border-outline-variant/30 p-3 rounded-xl text-secondary" style="">
+<span class="material-symbols-outlined" style="">tune</span>
+</button>
+</div>
+</div>
+<!-- Tab Switcher -->
+<div class="flex p-1 bg-surface-container-highest/80 rounded-xl">
+<button class="flex-1 py-2 text-center rounded-lg font-semibold text-sm bg-secondary text-background shadow transition-all" style="">Мои аренды</button>
+<button class="flex-1 py-2 text-center rounded-lg font-medium text-sm text-on-surface-variant hover:text-on-surface transition-all" style="">История</button>
+</div>
+<!-- Section: My Ads (Waiting) -->
+<section>
+<div class="flex justify-between items-center mb-4">
+<h2 class="headline text-2xl font-extrabold text-on-surface tracking-tight" style="">Мои объявления <span class="text-primary text-base font-normal" style="">(Ожидают)</span></h2>
+<button class="text-secondary font-label-sm text-xs uppercase tracking-wider font-bold" style="">Все</button>
+</div>
+<div class="grid grid-cols-1 gap-gutter">
+<!-- Ad Card: DeWalt Drill -->
+<div class="glass-panel glow-cyan rounded-xl overflow-hidden flex items-stretch h-32 relative">
+<div class="w-32 h-full">
+<img class="w-full h-full object-cover opacity-80" data-alt="high-end yellow power drill on a dark workbench with professional depth of field" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBKpZ95tTosPKSd_wh4Ft4nyfBO54ZMY-5mVUyEbxZEYgQZwummFnzOlaEDGowIGfXVdfQp5BpTXpiBwbWWqn9RV0-ZFO1uci7EVRuVy-A7UGa0hkZr4xplwEJHqnyfi2X_H2xUO9uIcTZPJnbbBGu8X_YeBTLyz-2T49GnoyQ41v4_9FKypBm_e4IYtYYT3_bY8qf99R1yIRlZIBaUKv-8D95z9AC1pLuuhA_fvheink8RhXkjmDkdt8GrwCmRMc8Nlf1n288UvfQA" style=""/>
+</div>
+<div class="flex-1 p-md flex flex-col justify-between">
+<div>
+<div class="flex justify-between items-start">
+<h3 class="font-bold text-on-surface text-sm" style="">DeWalt Drill</h3>
+<span class="bg-tertiary/20 text-tertiary text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter border border-tertiary/30" style="">Ожидает одобрения</span>
+</div>
+<p class="text-secondary font-extrabold text-lg mt-1" style="">$15<span class="text-on-surface-variant text-xs font-normal" style="">Возврат через:</span></p>
+</div>
+<div class="flex gap-2 items-center">
+<span class="material-symbols-outlined text-on-surface-variant text-sm" style="">location_on</span>
+<span class="text-on-surface-variant text-[10px] uppercase font-bold tracking-wider" style="">Центральный хаб</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section: Active Rentals -->
+<section>
+<div class="flex justify-between items-center mb-4">
+<h2 class="headline text-2xl font-extrabold text-on-surface tracking-tight" style="">Активные аренды</h2>
+<div class="flex gap-1">
+<div class="w-2 h-2 rounded-full bg-secondary shadow-[0_0_8px_rgba(0,236,236,0.8)]"></div>
+</div>
+</div>
+<div class="space-y-gutter">
+<!-- Rental Card: Mountain Bike -->
+<div class="glass-panel glow-cyan rounded-xl p-md flex gap-md relative overflow-hidden">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 border border-white/5">
+<img class="w-full h-full object-cover opacity-80" data-alt="sleek professional mountain bike detail with matte finish in a moody studio setting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDr73NbIcBHNJLB6DiJ2H9bO994QfVujtqvQZsZyS2AtueX-r3BZys7RUN56CADkQK4X1ebHOet07Guln2nIayNyu4USSbl5BeNmN75EW0lboizRofJ3eWxWkzBUA9bS7ZNvJpefajDc7jGADQbMBeQ1zjjhJrHVtmXNS-zoZ4XDoeX0NThMPK7xwOUucPpNZZFeKhJ1WRAsMCqmzpX0OJn5RdB7LhdFNsL_zS9JJoO9aCU7-VlmhuZH8F5_pgcpxi31XGszf8Nrp-I" style=""/>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h3 class="font-bold text-on-surface text-sm" style="">Mountain Bike Pro</h3>
+<span class="bg-secondary text-background text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter" style="">Активно</span>
+</div>
+<div class="flex items-center gap-2 mb-2">
+<span class="text-on-surface-variant text-xs" style="">Возврат через:</span>
+<span class="text-on-surface font-bold text-xs" style="">2 дн., 4ч</span>
+</div>
+<div class="flex justify-between items-center">
+<p class="text-secondary font-extrabold" style="">$28<span class="text-on-surface-variant text-[10px] font-normal uppercase" style="">/day</span></p>
+<button class="text-primary font-bold text-xs uppercase flex items-center gap-1 hover:opacity-80" style="">ДЕТАЛИ<br/><span class="material-symbols-outlined text-sm" style="">arrow_forward_ios</span></button>
+</div>
+</div>
+</div>
+<!-- Rental Card: Car -->
+<div class="glass-panel glow-cyan rounded-xl p-md flex gap-md relative overflow-hidden">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 border border-white/5">
+<img class="w-full h-full object-cover opacity-80" data-alt="front view of a modern electric car with neon highlights in a dark garage environment" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCLEB2lUENpAhbSPK5a1Wf0gnouzl89tzvLciMHlkLHCDVGomvYFCghA5pT7FWNbwrrn9eZloA0ct36cC2kx-1ZlMP-z0ctrEtC_LKM9dzNozS39UBJPmlp_gWXQLUoBc7zWiFtca10YpH0Aoh9AiTmbMeDHzqN8z1Dy2bqX3knG0SKqdysvIgSDiVmd8Fd6EjOkRcUjWy3hbuwt0L5n9CbV0l2cR5jQB2qpg1e0F11J666PrOFlzcpbK6Y7PJdfk-uckIzPd-DkxYw" style=""/>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h3 class="font-bold text-on-surface text-sm" style="">Tesla Model 3</h3>
+<span class="bg-secondary text-background text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter" style="">Активно</span>
+</div>
+<div class="flex items-center gap-2 mb-2">
+<span class="text-on-surface-variant text-xs" style="">Возврат через:</span>
+<span class="text-on-surface font-bold text-xs" style="">5 дн.</span>
+</div>
+<div class="flex justify-between items-center">
+<p class="text-secondary font-extrabold" style="">$95<span class="text-on-surface-variant text-[10px] font-normal uppercase" style="">/day</span></p>
+<button class="text-primary font-bold text-xs uppercase flex items-center gap-1 hover:opacity-80" style="">ДЕТАЛИ<span class="material-symbols-outlined text-sm" style="">arrow_forward_ios</span></button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Bento Style Empty/Promo slot -->
+<section>
+<div class="bg-gradient-to-r from-primary to-secondary rounded-xl p-lg relative overflow-hidden shadow-[0_0_20px_rgba(0,236,236,0.3)]">
+<div class="relative z-10">
+<h3 class="text-background font-extrabold text-2xl mb-sm headline" style="">Сдавайте свои вещи</h3>
+<p class="text-background/80 text-sm mb-md font-medium" style="">Превратите простаивающие инструменты в дополнительный доход уже сегодня.</p>
+<button class="bg-background text-on-surface px-6 py-2 rounded-xl font-extrabold uppercase tracking-wide text-xs active:scale-95 transition-transform" style="">Разместить объявление</button>
+</div>
+<span class="material-symbols-outlined absolute -bottom-4 -right-4 text-background/10 text-[120px] select-none" style='font-variation-settings: "FILL" 1;'>add_circle</span>
+</div>
+</section>
+</main>
+<!-- Bottom Navigation Bar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)] md:hidden">
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Главная</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10" style="">
+<span class="headline text-[28px] font-black tracking-tighter flex items-center leading-none" style="">N<span class="text-[20px] font-bold ml-0.5 opacity-90" style="">+</span></span>
+</button>
+<button class="text-secondary flex flex-col items-center gap-1" style="">
+<span class="material-symbols-outlined icon-fill" style="">layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Аренда</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Кошелек</span>
+</button>
+</nav>
+</body></html>

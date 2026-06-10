@@ -1,0 +1,46 @@
+# Диаграмма последовательности: UC_004 — Управлять профилем
+**Дата:** 17 февраля 2026 | **UC:** UC_004
+
+---
+
+## Участники
+
+| Участник | Тип | Роль |
+|----------|-----|------|
+| Пользователь | Actor | Покупатель/Администратор |
+| Frontend | Object | Страница профиля, форма редактирования |
+| Backend | Object | API профиля, обновление users |
+
+---
+
+## Основной сценарий (редактирование)
+
+```plantuml
+@startuml UC_004
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Открыть профиль
+FE -> BE : GET /api/profile (Bearer)
+BE --> FE : 200 { user }
+FE --> User : Показать данные
+User -> FE : Редактировать, Сохранить
+FE -> BE : PATCH /api/profile { firstName, lastName, phone }
+BE -> BE : UPDATE users SET ...
+BE --> FE : 200 { user }
+FE --> User : Профиль обновлён
+@enduml
+```
+
+---
+
+## Реестр сообщений / API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/profile | Получить профиль (Bearer) |
+| PATCH | /api/profile | Обновить профиль (firstName, lastName, phone) |
+
+---
+
+**Конец документа**

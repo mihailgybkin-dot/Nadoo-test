@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="116px" height="116px" viewBox="0 0 116 116" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>floors/airport_administration</title>
+    <g id="floors/airport_administration" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="poi/100/bounding-yellow-i">
+            <circle id="Oval-Shadow-1" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="58"></circle>
+            <circle id="Oval-Shadow-2" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="56"></circle>
+            <circle id="Oval-Shadow-3" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="54"></circle>
+            <circle id="Oval-Shadow-4" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="52"></circle>
+            <circle id="Oval" fill="#E7AA00" cx="58" cy="58" r="50"></circle>
+        </g>
+        <path d="M63,43.9999 L63,75.9999 L70,75.9999 L70,85.9999 L46,85.9999 L46,75.9999 L53,75.9999 L53,53.9999 L46,53.9999 L46,43.9999 L63,43.9999 Z M57,27 C60.312,27 63,29.688 63,33 C63,36.312 60.312,39 57,39 C53.688,39 51,36.312 51,33 C51,29.688 53.688,27 57,27 Z" id="Combined-Shape" fill="#202122"></path>
+    </g>
+</svg>

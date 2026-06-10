@@ -1,0 +1,40 @@
+# Диаграмма последовательности: UC_013 — Просматривать все заказы
+**Дата:** 17 февраля 2026 | **UC:** UC_013
+
+---
+
+## Участники
+
+Администратор, Frontend, Backend. Проверка роли admin.
+
+---
+
+```plantuml
+@startuml UC_013
+actor Admin
+participant FE as Frontend
+participant BE as Backend
+Admin -> FE : Открыть «Заказы»
+FE -> BE : GET /api/admin/orders (Bearer admin)
+BE -> BE : Проверить роль admin; SELECT * FROM orders
+BE --> FE : 200 [ orders ]
+FE --> Admin : Таблица всех заказов
+Admin -> FE : Открыть заказ
+FE -> BE : GET /api/admin/orders/{id}
+BE --> FE : 200 { order, items, user }
+FE --> Admin : Детали заказа
+@enduml
+```
+
+---
+
+## API (admin)
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/admin/orders | Все заказы (пагинация, фильтр по статусу) |
+| GET | /api/admin/orders/{id} | Детали любого заказа |
+
+---
+
+**Конец документа**

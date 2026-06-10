@@ -1,0 +1,41 @@
+# Диаграмма последовательности: UC_012 — Просматривать свои заказы
+**Дата:** 17 февраля 2026 | **UC:** UC_012
+
+---
+
+## Участники
+
+Пользователь, Frontend, Backend. Фильтр по user_id из JWT (BR-002).
+
+---
+
+```plantuml
+@startuml UC_012
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Открыть «Мои заказы»
+FE -> BE : GET /api/orders (Bearer)
+BE -> BE : SELECT * FROM orders WHERE user_id = ?
+BE --> FE : 200 [ orders ]
+FE --> User : Список заказов
+User -> FE : Выбрать заказ
+FE -> BE : GET /api/orders/{id} (Bearer)
+BE -> BE : Проверить order.user_id = current_user
+BE --> FE : 200 { order, items, trackingNumber? }
+FE --> User : Детали заказа
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/orders | Список своих заказов (пагинация: page, limit) |
+| GET | /api/orders/{id} | Детали заказа (только свой; для admin см. UC_013) |
+
+---
+
+**Конец документа**

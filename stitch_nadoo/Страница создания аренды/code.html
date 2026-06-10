@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+              "background": "#0c0e17",
+              "surface": "#0c0e17",
+              "primary": "#cd96ff",
+              "on-background": "#f0f0fd",
+              "on-surface": "#f0f0fd",
+              "on-surface-variant": "#aaaab7",
+              "primary-container": "#c484ff",
+              "surface-container-low": "#11131d",
+              "surface-container-highest": "#222532",
+              "outline-variant": "#464752",
+              "secondary": "#00ecec",
+              "tertiary": "#ff51fa"
+            },
+            "borderRadius": {
+              "DEFAULT": "1rem",
+              "lg": "2rem",
+              "xl": "3rem",
+              "full": "9999px"
+            },
+            "spacing": {
+              "container-padding": "20px",
+              "md": "16px",
+              "unit": "4px",
+              "xs": "4px",
+              "xl": "32px",
+              "sm": "8px",
+              "gutter": "12px",
+              "lg": "24px"
+            },
+            "fontFamily": {
+              "headline": ["Plus Jakarta Sans", "sans-serif"],
+              "body": ["Manrope", "sans-serif"],
+              "inter": ["Inter", "sans-serif"],
+              "h1": ["Plus Jakarta Sans", "sans-serif"],
+              "h2": ["Plus Jakarta Sans", "sans-serif"]
+            },
+            "fontSize": {
+              "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+              "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+              "label-sm": ["12px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+              "body-md": ["16px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}],
+              "body-lg": ["18px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0c0e17;
+            font-family: 'Manrope', sans-serif;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+        }
+        .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(0, 236, 236, 0.15);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #00ecec !important;
+            box-shadow: 0 0 10px rgba(0, 236, 236, 0.2);
+        }
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        .bg-gradient-emerald {
+            background: linear-gradient(135deg, #00ecec 0%, #009393 100%);
+        }
+        .icon-fill {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen pb-40">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<div class="flex items-center">
+<img alt="User profile avatar" class="w-8 h-8 rounded-full border border-white/10 object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbfgqGR8u7ja76k51qwlQatPPH-pyyJ4WciKYGxhMWLHl950ArcLV5uxGwipVukZlj0zjLfqujyH8JdglaO7O3ADkejIK7p92joq1j9u5tDLSQk9OuGVSGqFmh9WglkVWDAQTL2AIorh2-TPNxvP5k_X9HNheTD2zUvX5i3uJxolwNggLEXjUg58vynN8V5z0LV0OzMPgD9IoPDcLG6ZLViejHMvJtS-hHssQxj2gnC2mvHFPxusQzRrf-EQ6vtb5B2fLuavbHyVeW"/>
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>notifications</span>
+</button>
+</header>
+<!-- Main Content -->
+<main class="flex-grow pt-24 px-container-padding space-y-lg max-w-2xl mx-auto w-full">
+<!-- Basic Info Section -->
+<div class="glass-panel p-md rounded-xl space-y-md glow-cyan">
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Название</label>
+<input class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface placeholder:text-on-surface-variant/40" placeholder="Напр: Игровая консоль PS5" type="text"/>
+</div>
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Категория</label>
+<div class="relative">
+<select class="w-full appearance-none bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface pr-10">
+<option>Электроника</option>
+<option>Инструменты</option>
+<option>Спорт</option>
+<option>Транспорт</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant">expand_more</span>
+</div>
+</div><div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">СОСТОЯНИЕ</label>
+<div class="relative">
+<select class="w-full appearance-none bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface pr-10">
+<option>Новое</option>
+<option>Как новое</option>
+<option>Хорошее</option>
+<option>Среднее</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Details Section -->
+<div class="glass-panel p-md rounded-xl space-y-xs glow-cyan">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Описание</label>
+<textarea class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface placeholder:text-on-surface-variant/40 resize-none" placeholder="Опишите состояние, комплектацию и условия..." rows="4"></textarea>
+</div>
+<!-- Media Section (Moved here) -->
+<section class="space-y-sm">
+<span class="font-bold text-xs uppercase tracking-wider text-on-surface-variant/80 ml-1">Фото/Видео</span>
+<div class="flex gap-md overflow-x-auto hide-scrollbar py-unit">
+<div class="flex-shrink-0 w-28 h-28 glass-panel rounded-xl border-dashed border-2 border-outline-variant/30 flex flex-col items-center justify-center gap-xs cursor-pointer active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-secondary" style="font-variation-settings: 'FILL' 1;">add_a_photo</span>
+<span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-tighter">Добавить</span>
+</div>
+<div class="flex-shrink-0 w-28 h-28 rounded-xl overflow-hidden relative group border border-white/5">
+<img alt="Sony headphones" class="w-full h-full object-cover opacity-80" data-alt="high-quality studio shot of premium headphones on a dark minimalist surface with neon cyan highlights" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAKeXlpHmAGmccSUX-skKHLmtXpGLky3GM166Tcwsa2thXKuFWQ5N3ZoGRSkuYj5QgLHQbDedsY8ckkTjaJVQMD2-hSXYZfRPF85kl6fbGAeQvwyMQtvjhR__lmSv27HSA5d-xAoDJ10k3y83FrF6wz9VRjVnaA5oAKoZxwbbiAbeb1oHKjEUIbE2JKo4bi91Q7-36es9Oaz5oa5ONmcS-0LizGpSHphEbbrnc1dlHxw4UN7wkRkHh2D9YgLCHo2rXkPN8AUq7srNG4"/>
+<button class="absolute top-1 right-1 bg-surface-container-highest/80 rounded-full p-1 border border-white/10">
+<span class="material-symbols-outlined text-xs text-tertiary">close</span>
+</button>
+</div>
+<div class="flex-shrink-0 w-28 h-28 rounded-xl overflow-hidden relative group border border-white/5">
+<img alt="Modern watch" class="w-full h-full object-cover opacity-60" data-alt="cinematic close-up of a sleek modern smartwatch on a tech-inspired background with subtle green rim lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAH-LTd57S02T9SdKCOWcbVsSyM-EoyBZad48H2jaQ0bd4_Tyzjez5mmzDVQcON8CBPNQtZEVhZKr2AFpGHmayIcJDVgxMvAMbYptlxYAyfT_fiItjyqvIsv8t0yCAEgEywwCHRBF1TVMdUWlT0BDRynpXN8fP-1-kbwBsWErtpjz4OEhTe9toPtiJEdLrxDEGEbmYOT1kHhKpHfA4tg_VC6XR0iYycKZXcijP1J5CA_dIBKy20DhPScUuCiR6v68VSka4tj_i8WODf"/>
+</div>
+</div>
+</section>
+<!-- Location Section -->
+<div class="glass-panel p-md rounded-xl space-y-md glow-cyan">
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Местоположение</label>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary">location_on</span>
+<input class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl pl-10 pr-md py-3 text-on-surface placeholder:text-on-surface-variant/40" placeholder="Введите адрес" type="text"/>
+</div>
+</div>
+<div class="w-full h-32 rounded-xl overflow-hidden border border-outline-variant/30 relative">
+<img alt="Map" class="w-full h-full object-cover opacity-70" data-alt="abstract stylized dark mode map view of city streets with emerald green glowing lines for traffic" data-location="Moscow" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB29pPPWJUsltqqTYgdM-Cag6Weob3MT4kde6yhhOd1k3Ddl6YYlieCri1iJR42cdRjKiAjpyTNOs6wuguwJjCKTa0MXx_gY9kXRQIIRanCSl7Qi_AqWmWDGw0hVZVyz3XSoeKd05XtvIzSDykL5KgoKgvdpgoXQND3BjKCeTUDusfIOUkHxXLZu7Ugdkhk8I9LTZtF1xPYG8U2YmtnVzhPSdGBwfA0XCBsOzxaAD1DqpRDChemb9e26CDBrgw-zVvgRqq8C9Wes6Qf"/>
+<div class="absolute inset-0 bg-secondary/10"></div>
+<div class="absolute inset-0 flex items-center justify-center">
+<div class="w-8 h-8 bg-secondary rounded-full flex items-center justify-center border-2 border-surface shadow-[0_0_15px_rgba(0,236,236,0.8)] animate-pulse">
+<span class="material-symbols-outlined text-background text-sm" style="font-variation-settings: 'FILL' 1;">my_location</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Delivery Method Section -->
+<div class="glass-panel p-md rounded-xl space-y-md glow-cyan">
+<span class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Способ передачи</span>
+<div class="grid grid-cols-1 gap-sm">
+<label class="flex items-center gap-md p-3 bg-surface-container-highest/20 rounded-xl border border-outline-variant/30 cursor-pointer active:scale-[0.98] transition-transform">
+<input checked="" class="w-5 h-5 text-secondary bg-transparent border-outline-variant/50 focus:ring-0 focus:ring-offset-0 rounded-full" name="delivery" type="radio"/>
+<div class="flex flex-col">
+<span class="font-bold text-on-surface text-sm">Самовывоз</span>
+<span class="text-[10px] text-on-surface-variant uppercase font-medium">Арендатор забирает вещь сам</span>
+</div>
+</label>
+<label class="flex items-center gap-md p-3 bg-surface-container-highest/20 rounded-xl border border-outline-variant/30 cursor-pointer">
+<input class="w-5 h-5 text-secondary bg-transparent border-outline-variant/50 focus:ring-0 focus:ring-offset-0 rounded-full" name="delivery" type="radio"/>
+<div class="flex flex-col">
+<span class="font-bold text-on-surface text-sm">Привезу сам</span>
+<span class="text-[10px] text-on-surface-variant uppercase font-medium">Вы доставляете вещь арендатору</span>
+</div>
+</label>
+<label class="flex items-center gap-md p-3 bg-surface-container-highest/20 rounded-xl border border-outline-variant/30 cursor-pointer active:scale-[0.98] transition-transform">
+<input class="w-5 h-5 text-secondary bg-transparent border-outline-variant/50 focus:ring-0 focus:ring-offset-0 rounded-full" name="delivery" type="radio"/>
+<div class="flex flex-col">
+<span class="font-bold text-on-surface text-sm">Оба варианта</span>
+<span class="text-[10px] text-on-surface-variant uppercase font-medium">На выбор клиента</span>
+</div>
+</label></div>
+</div><!-- Minimum Rental Period Section -->
+<div class="glass-panel p-md rounded-xl space-y-md glow-cyan">
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Минимальный срок</label>
+<div class="relative w-1/2">
+<input class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface font-bold pr-20" min="1" placeholder="1" type="number"/>
+<span class="absolute right-3 top-1/2 -translate-y-1/2 text-secondary font-bold text-xs">дня/дней</span>
+</div>
+</div>
+</div>
+<!-- Pricing Section -->
+<div class="glass-panel p-md rounded-xl space-y-lg glow-cyan">
+<div class="grid grid-cols-2 gap-md">
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Цена в день</label>
+<div class="relative">
+<input class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface font-bold pr-10" placeholder="0" type="number"/>
+<span class="absolute right-3 top-1/2 -translate-y-1/2 text-secondary font-bold">₽</span>
+</div>
+</div>
+<div class="space-y-xs">
+<label class="text-xs font-bold uppercase tracking-wider text-on-surface-variant/80 ml-1">Залог</label>
+<div class="relative">
+<input class="w-full bg-surface-container-highest/30 border border-outline-variant/30 rounded-xl px-md py-3 text-on-surface font-bold pr-10" placeholder="0" type="number"/>
+<span class="absolute right-3 top-1/2 -translate-y-1/2 text-secondary font-bold">₽</span>
+</div>
+</div>
+</div>
+<!-- Custom Switches -->
+<div class="space-y-md border-t border-white/5 pt-md">
+<!-- Hourly Rent -->
+<div class="space-y-sm">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-bold text-on-surface">Почасовая аренда</span>
+<span class="text-[10px] text-on-surface-variant uppercase font-medium">Сдавайте на короткий срок</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-background after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-secondary"></div>
+</label>
+</div>
+<div class="relative w-1/2">
+<input class="w-full bg-surface-container-highest/30 border border-secondary/50 rounded-xl px-md py-3 text-on-surface font-bold pr-10" placeholder="Цена в час" type="number"/>
+<span class="absolute right-3 top-1/2 -translate-y-1/2 text-secondary font-bold">₽</span>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Bottom Action & Navigation -->
+<div class="fixed bottom-0 left-0 w-full z-50">
+<!-- Floating Post Button -->
+<div class="px-container-padding pb-8">
+<button class="w-full py-4 rounded-xl bg-gradient-emerald text-background font-extrabold headline uppercase tracking-wider shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-95 transition-all flex items-center justify-center gap-sm">
+                Опубликовать объявление
+            </button>
+</div>
+<!-- BottomNavBar -->
+<nav class="flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)] md:hidden">
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Главная</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10">
+<span class="headline text-[28px] font-black tracking-tighter flex items-center leading-none">N<span class="text-[20px] font-bold ml-0.5 opacity-90">+</span></span>
+</button>
+<button class="text-secondary flex flex-col items-center gap-1">
+<span class="material-symbols-outlined icon-fill">layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Аренда</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Кошелек</span>
+</button>
+</nav>
+</div>
+</body></html>

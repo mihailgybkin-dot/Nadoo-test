@@ -1,0 +1,45 @@
+# Диаграмма последовательности: UC_007 — Управлять корзиной
+**Дата:** 17 февраля 2026 | **UC:** UC_007
+
+---
+
+## Участники
+
+Пользователь, Frontend, Backend. Сущности: CartItem, ProductVariant.
+
+---
+
+```plantuml
+@startuml UC_007
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Добавить в корзину (variantId, quantity)
+FE -> BE : POST /api/cart/items (Bearer, body)
+BE -> BE : Проверить остаток variant; INSERT/UPDATE cart_item
+BE --> FE : 201 / 200
+FE --> User : «Добавлено в корзину»
+User -> FE : Открыть корзину
+FE -> BE : GET /api/cart (Bearer)
+BE --> FE : 200 { items[] }
+FE --> User : Показать корзину
+User -> FE : Изменить количество / Удалить
+FE -> BE : PATCH/DELETE /api/cart/items/{id}
+BE --> FE : 200 / 204
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/cart | Текущая корзина (позиции с товаром, ценой, остатком) |
+| POST | /api/cart/items | Добавить позицию { variantId, quantity } |
+| PATCH | /api/cart/items/{id} | Изменить quantity |
+| DELETE | /api/cart/items/{id} | Удалить позицию |
+
+---
+
+**Конец документа**

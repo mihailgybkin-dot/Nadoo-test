@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="026-parent-link-invites" author="platform">
+        <createTable tableName="parent_link_invites">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="parent_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="child_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="parent_link_invites" baseColumnNames="parent_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_parent_link_invites_parent"/>
+        <addForeignKeyConstraint baseTableName="parent_link_invites" baseColumnNames="child_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_parent_link_invites_child"/>
+        <createIndex indexName="idx_parent_link_invites_parent_status" tableName="parent_link_invites">
+            <column name="parent_id"/>
+            <column name="status"/>
+        </createIndex>
+        <createIndex indexName="idx_parent_link_invites_child_status" tableName="parent_link_invites">
+            <column name="child_id"/>
+            <column name="status"/>
+        </createIndex>
+        <sql>
+            CREATE UNIQUE INDEX ux_parent_link_invites_pending_pair
+            ON parent_link_invites (parent_id, child_id)
+            WHERE status = 'PENDING';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

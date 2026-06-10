@@ -1,0 +1,75 @@
+# OpenAPI фрагмент: UC_014 — Личный кабинет
+
+openapi: 3.0.3
+info:
+  title: UC_014 Личный кабинет
+  version: 1.0.0
+
+paths:
+  /users/me:
+    get:
+      summary: Получить профиль текущего пользователя
+      description: UC_014. F-001. Данные для личного кабинета.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  phone: { type: string }
+                  verification_status: { type: string, enum: [not_verified, verified] }
+                  registered_at: { type: string, format: date-time }
+        '401': { description: Не авторизован }
+    patch:
+      summary: Обновить данные профиля (в пределах правил)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+      responses:
+        '200': { description: Профиль обновлён }
+        '401': { description: Не авторизован }
+
+  /users/me/rental-listings:
+    get:
+      summary: Мои объявления аренды
+      description: Список объявлений аренды текущего пользователя (owner_id).
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    price_per_period: { type: number }
+                    created_at: { type: string, format: date-time }
+        '401': { description: Не авторизован }
+
+  /users/me/task-listings:
+    get:
+      summary: Мои объявления заданий
+      description: Список объявлений заданий текущего пользователя (customer_id).
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    description: { type: string }
+                    reward_amount: { type: number }
+                    created_at: { type: string, format: date-time }
+        '401': { description: Не авторизован }

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="022-user-rating-deal-reviews" author="platform">
+        <addColumn tableName="users">
+            <column name="rating_avg" type="decimal(4,2)"/>
+            <column name="rating_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+
+        <createTable tableName="deal_reviews">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="deal_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reviewer_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reviewee_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stars" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="comment" type="text"/>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="deal_reviews" columnNames="deal_id, reviewer_id"
+                             constraintName="uk_deal_reviews_deal_reviewer"/>
+
+        <createIndex tableName="deal_reviews" indexName="idx_deal_reviews_reviewee">
+            <column name="reviewee_id"/>
+        </createIndex>
+
+        <addForeignKeyConstraint baseTableName="deal_reviews" baseColumnNames="deal_id"
+                                 referencedTableName="deals" referencedColumnNames="id"
+                                 constraintName="fk_deal_reviews_deal" onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint baseTableName="deal_reviews" baseColumnNames="reviewer_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_deal_reviews_reviewer"/>
+
+        <addForeignKeyConstraint baseTableName="deal_reviews" baseColumnNames="reviewee_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_deal_reviews_reviewee"/>
+    </changeSet>
+</databaseChangeLog>

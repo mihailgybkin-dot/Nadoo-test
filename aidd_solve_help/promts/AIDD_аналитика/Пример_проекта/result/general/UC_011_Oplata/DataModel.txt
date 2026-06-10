@@ -1,0 +1,23 @@
+# Data Model (срез UC_011) — Оплата заказа
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез: **orders**, **payments**. При успешной оплате: UPDATE orders SET status = 'PAID'; INSERT payments (order_id, external_id ЮКасса, amount, status, created_at). Поля Payment по ERD: id, order_id, external_id, amount, status, created_at.
+
+---
+
+## Трассируемость
+
+| Логическая сущность | Физическая таблица | Операции UC_011 |
+|--------------------|--------------------|------------------|
+| Order | orders | UPDATE (status) |
+| Payment | payments | INSERT |
+
+REQ-006, BR-005. Интеграция: ЮКасса.
+
+---
+
+**Конец документа**

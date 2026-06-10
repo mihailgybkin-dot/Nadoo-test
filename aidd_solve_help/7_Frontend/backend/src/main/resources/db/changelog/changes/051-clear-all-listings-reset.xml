@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Одноразовая очистка всех объявлений и связанных сделок (все пользователи). -->
+    <changeSet id="051-clear-all-listings-reset" author="platform">
+        <sql>DELETE FROM wallet_ledger_entries</sql>
+        <sql>DELETE FROM deal_reviews</sql>
+        <sql>DELETE FROM child_external_task_requests</sql>
+        <sql>DELETE FROM damage_photos</sql>
+        <sql>DELETE FROM rental_contracts</sql>
+        <sql>DELETE FROM chat_messages</sql>
+        <sql>DELETE FROM app_notifications</sql>
+        <sql>DELETE FROM deposits</sql>
+        <sql>DELETE FROM transactions</sql>
+        <sql>DELETE FROM deals</sql>
+        <sql>DELETE FROM deal_chats</sql>
+        <sql>DELETE FROM task_listings</sql>
+        <sql>DELETE FROM rental_listings</sql>
+    </changeSet>
+</databaseChangeLog>

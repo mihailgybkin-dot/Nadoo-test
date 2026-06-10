@@ -1,0 +1,13 @@
+{
+  "screen_id": "task_responses",
+  "name": "Отклики на задание",
+  "route": "/app/tasks/:id/responses",
+  "access": "authenticated_customer_only",
+  "purpose": "Заказчик видит список откликнувшихся исполнителей и открывает чат.",
+  "layout": "centered_card_max_width_420",
+  "header": ["back_to_tasks", "title Отклики"],
+  "list_row": ["avatar_initial", "display_name", "subtitle", "button_chat"],
+  "empty_state": "Пока нет откликов — подсказка про кнопку на карточке задания",
+  "navigation_targets": ["/app/chats/:chatId", "/app/tasks"],
+  "design_notes": "Минималистичный экран-список на светлом фоне."
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+  <changeSet id="036-task-executor-reported-arrival" author="platform">
+    <addColumn tableName="deals">
+      <column name="task_executor_reported_arrival_at" type="TIMESTAMP WITH TIME ZONE"/>
+    </addColumn>
+    <sql>
+      UPDATE deals SET task_executor_reported_arrival_at = task_execution_started_at
+      WHERE deal_type = 'task' AND task_execution_started_at IS NOT NULL;
+    </sql>
+  </changeSet>
+</databaseChangeLog>

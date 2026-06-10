@@ -1,0 +1,93 @@
+# OpenAPI срез UC_010 — Управлять товарами (admin)
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/admin/products:
+    get:
+      summary: Список товаров (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Список товаров }
+        '403': { description: Не admin }
+    post:
+      summary: Создать товар
+      description: UC_010, BR-006. С полями name, slug, description, brand, categoryId, images[], basePrice.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, categoryId]
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                description: { type: string }
+                brand: { type: string }
+                categoryId: { type: string, format: uuid }
+                images: { type: array, items: { type: string } }
+                basePrice: { type: number }
+      responses:
+        '201': { description: Товар создан }
+        '403': { description: Не admin }
+  /api/admin/products/{id}:
+    patch:
+      summary: Обновить товар
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                description: { type: string }
+                brand: { type: string }
+                categoryId: { type: string, format: uuid }
+                images: { type: array, items: { type: string } }
+                basePrice: { type: number }
+      responses:
+        '200': { description: Обновлено }
+        '403': { description: Не admin }
+        '404': { description: Не найдено }
+    delete:
+      summary: Удалить товар
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Удалено }
+        '403': { description: Не admin }
+        '409': { description: Есть заказы с этим товаром }
+  /api/admin/products/{id}/variants:
+    post:
+      summary: Добавить вариант товара
+      description: sku, size, color, price, stockQuantity, weight, dimensions.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, price]
+              properties:
+                sku: { type: string }
+                size: { type: string }
+                color: { type: string }
+                price: { type: number }
+                stockQuantity: { type: integer }
+      responses:
+        '201': { description: Вариант создан }
+        '403': { description: Не admin }
+```
+
+---
+
+**Трассируемость:** UC_010, REQ-008, BR-006, Product, ProductVariant.
+
+**Конец документа**

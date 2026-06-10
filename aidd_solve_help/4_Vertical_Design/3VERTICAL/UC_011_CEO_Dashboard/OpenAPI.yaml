@@ -1,0 +1,28 @@
+# OpenAPI фрагмент: UC_011 — Просмотр дашборда CEO
+
+openapi: 3.0.3
+info:
+  title: UC_011 Дашборд CEO
+  version: 1.0.0
+
+paths:
+  /ceo/dashboard:
+    get:
+      summary: Получить метрики дашборда CEO
+      description: UC_011. REQ-003. F-014. Доступ только для роли CEO.
+      responses:
+        '200':
+          description: Метрики дашборда
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users_count: { type: integer }
+                  rental_listings_count: { type: integer }
+                  task_listings_count: { type: integer }
+                  completed_deals_count: { type: integer }
+                  total_turnover: { type: number }
+                  total_platform_commission: { type: number }
+        '401': { description: Не авторизован }
+        '403': { description: Доступ только для роли CEO }

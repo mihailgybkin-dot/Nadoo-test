@@ -1,0 +1,35 @@
+{
+  "screen_id": "app_shell",
+  "name": "Оболочка приложения (header + bottom nav + notifications)",
+  "routes": ["* вложенные в /app"],
+  "access": "mixed",
+  "purpose": "Единый каркас всех экранов: бренд, уведомления, профиль, нижняя навигация.",
+  "layout": {
+    "header_height_px": 52,
+    "footer_height_px": 62,
+    "content": "scroll_between_header_footer"
+  },
+  "header": {
+    "left": { "brand": "Nadoo", "link": "/app", "tagline_guest": "Найди мастера · Возьми напрокат" },
+    "right": [
+      { "component": "notification_bell", "visible_if": "authenticated", "behavior": "popover_list_mark_read_navigate" },
+      { "component": "profile_icon", "guest_navigates_to": "/app/auth/register-request", "user_navigates_to": "/app/profile" }
+    ]
+  },
+  "footer_nav": [
+    { "label": "Главная", "path": "/app", "icon": "home" },
+    { "label": "Задания", "path": "/app/tasks", "icon": "task_bubble" },
+    { "label": "Создать", "path": "/app/create", "icon": "brand_N_plus", "prominent": true, "style": "circular_gradient_blue_violet" },
+    { "label": "Аренда", "path": "/app/rentals", "icon": "key" },
+    { "label": "Кошелёк", "path": "/app/wallet", "icon": "wallet" }
+  ],
+  "notifications": {
+    "deep_links_from_payload": ["chat_id → /app/chats/:id", "deal_id → /app/deals/:id", "task_listing_id → /app/tasks/:id", "child_task / external_request → /app/tasks?tab=family"]
+  },
+  "design_tokens_hint": {
+    "primary_blue": "#228be6",
+    "accent_green_tasks": "#40c057",
+    "family_purple": "#7950f2",
+    "create_gradient": ["#228be6", "#7950f2"]
+  }
+}

@@ -1,0 +1,75 @@
+# OpenAPI фрагмент: UC_006 — Общение в чате по объявлению
+
+openapi: 3.0.3
+info:
+  title: UC_006 Общение в чате по объявлению
+  version: 1.0.0
+
+paths:
+  /chats:
+    post:
+      summary: Создать или получить чат по объявлению
+      description: UC_006. Только для верифицированных (BR-004). F-003.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rental_listing_id: { type: string, format: uuid }
+                task_listing_id: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  rental_listing_id: { type: string, format: uuid }
+                  task_listing_id: { type: string, format: uuid }
+                  created_at: { type: string, format: date-time }
+        '403': { description: Для общения в чате необходимо пройти верификацию и подписать оферту }
+        '401': { description: Не авторизован }
+
+  /chats/{chat_id}/messages:
+    get:
+      summary: Получить сообщения чата
+      parameters:
+        - name: chat_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    sender_id: { type: string, format: uuid }
+                    body: { type: string }
+                    sent_at: { type: string, format: date-time }
+        '403': { description: Нет доступа к чату }
+    post:
+      summary: Отправить сообщение в чат
+      parameters:
+        - name: chat_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        '201': { description: Сообщение создано }
+        '403': { description: Для общения в чате необходимо пройти верификацию }
+        '401': { description: Не авторизован }

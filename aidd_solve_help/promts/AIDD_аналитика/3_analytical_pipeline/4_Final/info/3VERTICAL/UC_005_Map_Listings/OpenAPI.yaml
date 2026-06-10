@@ -1,0 +1,106 @@
+# OpenAPI фрагмент: UC_005 — Просмотр карты и объявлений
+
+openapi: 3.0.3
+info:
+  title: UC_005 Просмотр карты и объявлений
+  version: 1.0.0
+
+paths:
+  /rental-listings:
+    get:
+      summary: Список объявлений аренды в границах карты
+      description: UC_005. REQ-001. Параметры bbox для области карты.
+      parameters:
+        - name: lat_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lat_max
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_max
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: Список объявлений для отображения на карте
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    price_per_period: { type: number }
+        '401': { description: Не авторизован }
+
+  /task-listings:
+    get:
+      summary: Список объявлений заданий в границах карты
+      description: UC_005. REQ-001.
+      parameters:
+        - name: lat_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lat_max
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_min
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lon_max
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    description: { type: string }
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    reward_amount: { type: number }
+        '401': { description: Не авторизован }
+
+  /rental-listings/{id}:
+    get:
+      summary: Карточка объявления аренды по ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Карточка объявления }
+        '404': { description: Не найдено }
+
+  /task-listings/{id}:
+    get:
+      summary: Карточка объявления задания по ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Карточка объявления }
+        '404': { description: Не найдено }

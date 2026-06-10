@@ -1,0 +1,16 @@
+{
+  "screen_id": "chat_room",
+  "name": "Комната чата",
+  "route": "/app/chats/:chatId",
+  "access": "authenticated",
+  "purpose": "Переписка один на один по сделке или отклику.",
+  "layout": "full_height_column_minus_shell",
+  "blocks": [
+    { "id": "header", "title_dynamic": "peer_display_name | Чат по заданию | Чат" },
+    { "id": "messages_scroll", "background": "#f5f7fb", "bubbles": ["incoming_left", "outgoing_right", "sender_label_on_foreign"] },
+    { "id": "composer", "contains": ["text_input", "send_button_or_form_submit"] }
+  ],
+  "empty_state": "Нет сообщений — призыв начать диалог",
+  "states": ["loading", "sending"],
+  "design_notes": "Фиксированная высота под мобильный viewport calc(100dvh - header - footer)."
+}

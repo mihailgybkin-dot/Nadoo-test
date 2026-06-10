@@ -1,0 +1,27 @@
+<svg width="122" height="122" viewBox="0 0 122 122" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#filter0_d_1244_8437)">
+<circle cx="61" cy="61" r="50" fill="#858580"/>
+</g>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M95 83H26V87.5C26 89.984 28.208 92 30.9286 92H90.0714C92.792 92 95 89.984 95 87.5V83Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M26 57H95V51H26V57Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M95 41.8873C95 41.8873 73.7702 37.9249 60.5 30C47.2298 37.9249 26 41.8873 26 41.8873V47H95V41.8873Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M58 37H63V18H58V37Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M63 24H73V18H63V24Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M26 80H33V61H26V80Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M39 80H46V61H39V80Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M51 80H58V61H51V80Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M63 80H70V61H63V80Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M75 80H82V61H75V80Z" fill="#202122"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M88 80H95V61H88V80Z" fill="#202122"/>
+<defs>
+<filter id="filter0_d_1244_8437" x="0" y="0" width="122" height="122" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset/>
+<feGaussianBlur stdDeviation="5.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.15 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_1244_8437"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_1244_8437" result="shape"/>
+</filter>
+</defs>
+</svg>

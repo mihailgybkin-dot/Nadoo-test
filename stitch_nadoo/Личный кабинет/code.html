@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+              "background": "#0c0e17",
+              "surface": "#0c0e17",
+              "primary": "#cd96ff",
+              "on-background": "#f0f0fd",
+              "on-surface": "#f0f0fd",
+              "on-surface-variant": "#aaaab7",
+              "primary-container": "#c484ff",
+              "surface-container-low": "#11131d",
+              "surface-container-highest": "#222532",
+              "outline-variant": "#464752",
+              "secondary": "#00ecec",
+              "tertiary": "#ff51fa"
+            },
+            "borderRadius": {
+              "DEFAULT": "1rem",
+              "lg": "2rem",
+              "xl": "3rem",
+              "full": "9999px"
+            },
+            "spacing": {
+              "container-padding": "20px",
+              "md": "16px",
+              "unit": "4px",
+              "xs": "4px",
+              "xl": "32px",
+              "sm": "8px",
+              "gutter": "12px",
+              "lg": "24px"
+            },
+            "fontFamily": {
+              "headline": ["Plus Jakarta Sans", "sans-serif"],
+              "body": ["Manrope", "sans-serif"],
+              "inter": ["Inter", "sans-serif"],
+              "h1": ["Plus Jakarta Sans", "sans-serif"],
+              "h2": ["Plus Jakarta Sans", "sans-serif"]
+            },
+            "fontSize": {
+              "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+              "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+              "label-sm": ["12px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+              "body-md": ["16px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}],
+              "body-lg": ["18px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0c0e17;
+            font-family: 'Manrope', sans-serif;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+        }
+        .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(0, 236, 236, 0.1);
+        }
+        .glow-emerald-heavy {
+            box-shadow: 0 0 30px rgba(0, 236, 236, 0.25);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        .bg-gradient-emerald {
+            background: linear-gradient(135deg, #00ecec 0%, #009393 100%);
+        }
+        .icon-fill {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen pb-32">
+<!-- Header (Consistent with SCREEN_125) -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<div class="flex items-center">
+<img alt="User profile avatar" class="w-8 h-8 rounded-full border border-white/10 object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbfgqGR8u7ja76k51qwlQatPPH-pyyJ4WciKYGxhMWLHl950ArcLV5uxGwipVukZlj0zjLfqujyH8JdglaO7O3ADkejIK7p92joq1j9u5tDLSQk9OuGVSGqFmh9WglkVWDAQTL2AIorh2-TPNxvP5k_X9HNheTD2zUvX5i3uJxolwNggLEXjUg58vynN8V5z0LV0OzMPgD9IoPDcLG6ZLViejHMvJtS-hHssQxj2gnC2mvHFPxusQzRrf-EQ6vtb5B2fLuavbHyVeW"/>
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>notifications</span>
+</button>
+</header>
+<!-- Main Content -->
+<main class="flex-grow pt-24 px-container-padding space-y-lg max-w-2xl mx-auto w-full">
+<!-- Profile Hero -->
+<section class="flex flex-col items-center text-center space-y-4">
+<div class="relative">
+<div class="w-24 h-24 rounded-2xl p-0.5 bg-gradient-to-tr from-secondary to-primary glow-emerald-heavy">
+<img class="w-full h-full rounded-[14px] object-cover" data-alt="User avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCf90wE8KalJwraxK-6AsB_qmHZPP4wp-ck193TXNFx15u9gl9afLzMJ1550pwawiZrVbNTx5VEnaf5RXQg2TtFOa9zAw4017LQAfLuUXli8I_3Zh9FdoDtMCYxIR0MFA8PWUBvzyFJFZUW5ahuvbvXM21l52o5PBOr2UJWetKVxZHHDciTsjRFu3TNulfiTVvzZY6J2o4kOOoznDy_5_0BVEeeNYxLfZdZ4Rnhc2Rkvsal9GgynjPoEffK4IhehrLm-HJlRlhXGDo4"/>
+</div>
+<div class="absolute -bottom-2 -right-2 bg-secondary text-background w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm border-2 border-background headline">
+                33
+            </div>
+</div>
+<div class="space-y-1">
+<h1 class="headline text-2xl font-extrabold text-on-surface uppercase tracking-tight">Задан Заданов</h1>
+<p class="text-on-surface-variant text-sm font-medium opacity-80 tracking-wide">zadanov@example.com</p>
+</div>
+</section>
+<!-- Quick Stats/Balance -->
+<section class="grid grid-cols-2 gap-gutter">
+<div class="glass-panel p-md rounded-xl space-y-1 glow-cyan border-l-4 border-l-secondary">
+<p class="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">Баланс</p>
+<div class="flex items-baseline gap-1">
+<span class="text-xl font-black headline text-secondary">42 500</span>
+<span class="text-xs font-bold text-secondary/70">₽</span>
+</div>
+</div>
+<div class="glass-panel p-md rounded-xl space-y-1 glow-cyan">
+<p class="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">Статус</p>
+<div class="flex items-center gap-2">
+<span class="text-sm font-bold text-primary">Premium</span>
+<span class="material-symbols-outlined text-primary text-sm" style='font-variation-settings: "FILL" 1;'>verified</span>
+</div>
+</div>
+</section>
+<!-- Account Settings Group -->
+<section class="space-y-sm">
+<label class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">Настройки аккаунта</label>
+<div class="glass-panel rounded-xl overflow-hidden glow-cyan divide-y divide-white/5">
+<!-- Row: Phone -->
+<button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70 group-hover:opacity-100" data-icon="call">call</span>
+<span class="text-sm font-semibold">Номер телефона</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-xs font-medium text-on-surface-variant">+7 (999) ...</span>
+<span class="material-symbols-outlined text-on-surface-variant text-sm" data-icon="chevron_right">chevron_right</span>
+</div>
+</button><button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70 group-hover:opacity-100">language</span>
+<span class="text-sm font-semibold">Язык</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-xs font-medium text-on-surface-variant">Русский</span>
+<span class="material-symbols-outlined text-on-surface-variant text-sm">chevron_right</span>
+</div>
+</button><button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70 group-hover:opacity-100">payments</span>
+<span class="text-sm font-semibold">Валюта</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-xs font-medium text-on-surface-variant">RUB (₽)</span>
+<span class="material-symbols-outlined text-on-surface-variant text-sm">chevron_right</span>
+</div>
+</button>
+<!-- Row: Payment -->
+<button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70 group-hover:opacity-100" data-icon="payments">payments</span>
+<span class="text-sm font-semibold">Способы оплаты</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-sm" data-icon="chevron_right">chevron_right</span>
+</button>
+<!-- Row: Notifications -->
+<div class="w-full flex items-center justify-between p-md">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70" data-icon="notifications_active">notifications_active</span>
+<span class="text-sm font-semibold">Уведомления</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer scale-90">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-background after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary"></div>
+</label>
+</div><!-- Row: Dark Theme -->
+<div class="w-full flex items-center justify-between p-md border-t border-white/5">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary opacity-70" data-icon="dark_mode">dark_mode</span>
+<span class="text-sm font-semibold">Тёмная тема</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer scale-90">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-background after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary"></div>
+</label>
+</div>
+</div>
+</section>
+<!-- Security Group -->
+<section class="space-y-sm">
+<label class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">Безопасность</label>
+<div class="glass-panel rounded-xl overflow-hidden glow-cyan divide-y divide-white/5">
+<button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-primary opacity-70" data-icon="key">key</span>
+<span class="text-sm font-semibold">Смена пароля</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-sm" data-icon="chevron_right">chevron_right</span>
+</button>
+<button class="w-full flex items-center justify-between p-md active:bg-white/5 transition-colors group">
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-primary opacity-70" data-icon="verified_user">verified_user</span>
+<span class="text-sm font-semibold">Верификация личности</span>
+</div>
+<span class="text-[10px] font-bold text-secondary uppercase bg-secondary/10 px-2 py-1 rounded">Пройдена</span>
+</button>
+</div>
+</section>
+<!-- Family & Features -->
+<section class="space-y-sm">
+<label class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">Дополнительно</label>
+<div class="space-y-gutter">
+<div class="glass-panel rounded-xl p-md flex items-center justify-between hover:bg-secondary/5 transition-all group border border-transparent hover:border-secondary/20">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined" data-icon="family_restroom">family_restroom</span>
+</div>
+<div>
+<h3 class="text-sm font-bold">Семейный кабинет</h3>
+<p class="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">3 участника</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary transition-colors" data-icon="arrow_forward_ios" style="font-size: 14px;">arrow_forward_ios</span>
+</div>
+<!-- Promotion CTA -->
+<div class="bg-gradient-emerald rounded-xl p-md flex items-center justify-between hover:opacity-90 transition-all cursor-pointer shadow-[0_8px_20px_rgba(0,236,236,0.2)] border border-white/10 group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-xl bg-background/20 flex items-center justify-center text-background">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 1;'>stars</span>
+</div>
+<div>
+<h3 class="text-sm font-black headline text-background uppercase tracking-tight"><div><span style="background-color: initial; font-size: 0.875rem; letter-spacing: -0.025em;">Nadoo Premium</span></div></h3>
+<p class="text-[10px] text-background/70 font-bold uppercase"><br/></p>
+</div>
+</div>
+<button class="bg-background text-secondary text-[10px] font-black px-4 py-2 rounded-lg headline uppercase">Купить</button>
+</div>
+</div>
+</section><!-- Feedback and Chats -->
+<section class="space-y-sm">
+<label class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">Общение и отзывы</label>
+<div class="grid grid-cols-2 gap-gutter">
+<!-- Chats Card -->
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 hover:bg-secondary/5 transition-all group border border-transparent hover:border-secondary/20 cursor-pointer">
+<div class="flex items-center justify-between">
+<div class="w-10 h-10 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined" data-icon="chat_bubble">chat_bubble</span>
+</div>
+<span class="bg-primary text-on-primary text-[10px] font-bold px-2 py-0.5 rounded-full">12</span>
+</div>
+<div>
+<h3 class="text-sm font-bold">Чаты</h3>
+<p class="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">12 новых</p>
+</div>
+</div>
+<!-- Reviews Card -->
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 hover:bg-secondary/5 transition-all group border border-transparent hover:border-secondary/20 cursor-pointer">
+<div class="w-10 h-10 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined" data-icon="star">star</span>
+</div>
+<div>
+<h3 class="text-sm font-bold">Отзывы</h3>
+<p class="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">48 получено</p>
+</div>
+</div>
+</div>
+</section><section class="mt-xl pb-lg">
+<button class="w-full flex items-center justify-center gap-2 py-4 px-md rounded-xl border border-red-500/20 bg-red-500/5 text-red-400 hover:bg-red-500/10 active:scale-[0.98] transition-all group">
+<span class="material-symbols-outlined text-xl group-hover:scale-110 transition-transform">logout</span>
+<span class="text-sm font-bold uppercase tracking-widest headline">Выйти из профиля</span>
+</button>
+</section>
+</main>
+<!-- Bottom Navigation (Consistent with SCREEN_125) -->
+<div class="fixed bottom-0 left-0 w-full z-50">
+<nav class="flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Главная</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10">
+<span class="headline text-[28px] font-black tracking-tighter flex items-center leading-none">N<span class="text-[20px] font-bold ml-0.5 opacity-90">+</span></span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" style='font-variation-settings: "FILL" 0;'>layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Аренда</span>
+</button>
+<button class="text-secondary flex flex-col items-center gap-1">
+<span class="material-symbols-outlined icon-fill">person</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest">Профиль</span>
+</button>
+</nav>
+</div>
+</body></html>

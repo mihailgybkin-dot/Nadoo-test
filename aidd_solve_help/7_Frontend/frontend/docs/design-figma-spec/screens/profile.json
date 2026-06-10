@@ -1,0 +1,17 @@
+{
+  "screen_id": "profile",
+  "name": "Профиль",
+  "route": "/app/profile",
+  "access": "authenticated",
+  "purpose": "Личный кабинет: данные, верификация, отзывы, язык/валюта СНГ, тема, детский маскот; быстрые ссылки в чаты, сделки, кошелёк, семью, Надо маркет.",
+  "sections": [
+    { "id": "hero_header", "contains": ["gradient_background", "back_optional", "avatar_area", "display_name", "rating", "balance_nadliks", "quick_action_buttons"] },
+    { "id": "tabs_or_segments", "contains": ["personal_data_edit", "reviews_left", "reviews_received"] },
+    { "id": "settings_rows", "items": ["language_cis_flags", "currency_cis", "dark_mode_switch", "child_mascot_picker_if_child"] },
+    { "id": "menu_links", "targets": ["/app/wallet", "/app/chats", "/app/tasks?tab=family", "/app/deals", "/app/nado-market", "/app/verification"] },
+    { "id": "logout" }
+  ],
+  "modals": ["phone_change_if_implemented", "child_profile_errors"],
+  "navigation_targets": ["see_menu_links"],
+  "design_notes": "Верхний градиентный блок с белым текстом и стеклянными круглыми кнопками действий."
+}

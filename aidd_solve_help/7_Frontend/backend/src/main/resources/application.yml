@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: platform-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/platform}
+    username: ${SPRING_DATASOURCE_USERNAME:platform}
+    password: ${SPRING_DATASOURCE_PASSWORD:platform}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Даёт время PostgreSQL подняться в Docker до падения приложения (мс). -1 = ждать бесконечно.
+      initialization-fail-timeout: ${HIKARI_INIT_FAIL_TIMEOUT_MS:120000}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        default_schema: public
+        format_sql: true
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 128MB
+      max-request-size: 128MB
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            # Если GOOGLE_CLIENT_ID не задан, бэкенд не упадёт; oauth2Login включается только при заданном id
+            client-id: ${GOOGLE_CLIENT_ID:disabled}
+            client-secret: ${GOOGLE_CLIENT_SECRET:disabled}
+            scope: email, profile, openid
+        provider:
+          google:
+            user-name-attribute: sub
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /v1
+  tomcat:
+    # JSON POST с base64-фото (согласовано с nginx client_max_body_size во frontend)
+    max-http-post-size: 128MB
+    max-http-form-post-size: 128MB
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  base-url: ${BASE_URL:http://localhost:8080}
+  # Ключ 2GIS: карта (фронт) и геокодер Catalog API (бэкенд-прокси). https://platform.2gis.ru/
+  two-gis-api-key: ${TWO_GIS_API_KEY:85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}
+  jwt:
+    secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  cors:
+    # Список паттернов/ориджинов (WebConfig — allowedOriginPatterns): LAN Wi‑Fi, Vite :5173, nginx :3000
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000}
+  sms:
+    enabled: ${SMS_ENABLED:true}
+    api-url: ${SMS_API_URL:}
+  rental:
+    renewal:
+      poll-ms: 60000
+    # Автостарт платной аренды после истечения бесплатной брони (60 мин)
+    booking-expiry:
+      poll-ms: 60000
+  payment:
+    enabled: ${PAYMENT_ENABLED:true}
+    yookassa:
+      shop-id: ${YUKASSA_SHOP_ID:}
+      secret-key: ${YUKASSA_SECRET_KEY:}
+      api-url: ${YUKASSA_API_URL:https://api.yookassa.ru/v3}
+
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: when_authorized
+
+logging:
+  level:
+    org.springframework.security: INFO
+    com.solvehelp: DEBUG

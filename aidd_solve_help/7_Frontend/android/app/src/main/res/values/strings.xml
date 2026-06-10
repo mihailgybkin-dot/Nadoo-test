@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nadoo</string>
+    <string name="title_activity_main">Nadoo</string>
+    <string name="package_name">com.solvehelp.nadoo</string>
+    <string name="custom_url_scheme">com.solvehelp.nadoo</string>
+</resources>

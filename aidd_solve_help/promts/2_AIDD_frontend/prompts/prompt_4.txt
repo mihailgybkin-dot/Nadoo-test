@@ -1,0 +1,21 @@
+Проанализируй текущий проект и сгенерируй инструкцию. Инструкцию размести по следующему адресу внутри текущего проекта [frontend]: [instructions/architecture_and_discipline.md].
+
+Используй строгий системный стиль.
+
+Глобальный архитектурный план: [ВСТАВЬТЕ: напр. FSD / Clean Architecture]
+
+Содержание инструкции:
+
+# Keywords: Перечисли ключевые слова (architecture, layers, boundaries, imports, dependency-graph).
+
+# Core Principles: Сформулируй 3-5 главных правила выбранной архитектуры (например, "Low Coupling", "Unidirectional data flow").
+
+# Directory Structure & Responsibility: Создай таблицу: Путь к папке | За что отвечает | Что запрещено импортировать.
+
+# Public API Rules: Пропиши правила использования index.ts (barrel files). ИИ должен экспортировать только то, что необходимо другим модулям.
+
+# Import Restrictions: Составь список "No-Go" (запрещенных) направлений импорта (напр. из features в pages).
+
+# Enforcement Checklist: Список вопросов, которые ИИ должен задать себе перед созданием файла (напр. "Соответствует ли это местоположение выбранному слою?").
+
+Формат ответа: Markdown

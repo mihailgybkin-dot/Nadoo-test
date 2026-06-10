@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="052-offer-text-support-email" author="platform">
+        <update tableName="offer_texts">
+            <column name="text" valueComputed="REPLACE(text, 'nadoosupport@mail.ru', 'nadoohelp@mail.ru')"/>
+            <where>version = '1.0'</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

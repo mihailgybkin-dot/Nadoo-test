@@ -1,0 +1,66 @@
+# OpenAPI срез UC_007 — Управлять корзиной
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/cart:
+    get:
+      summary: Получить корзину
+      description: UC_007. Список позиций с товаром, ценой, остатком.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CartItemView' } }
+                  totalAmount: { type: number }
+  /api/cart/items:
+    post:
+      summary: Добавить в корзину
+      description: UC_007. BR-007 — корзина для авторизованного пользователя.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [variantId, quantity]
+              properties:
+                variantId: { type: string, format: uuid }
+                quantity: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Добавлено }
+        '400': { description: Недостаточно остатка или невалидный variantId }
+        '401': { description: Не авторизован }
+  /api/cart/items/{id}:
+    patch:
+      summary: Изменить количество
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { quantity: { type: integer, minimum: 0 } } }
+      responses:
+        '200': { description: Обновлено }
+        '403': { description: Чужая позиция }
+        '404': { description: Не найдено }
+    delete:
+      summary: Удалить позицию из корзины
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Удалено }
+        '403': { description: Чужая позиция }
+```
+
+---
+
+**Трассируемость:** UC_007, REQ-004, BR-007, CartItem.
+
+**Конец документа**

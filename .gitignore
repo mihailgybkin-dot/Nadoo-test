@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.local
+.env.*.local
+*.jks
+*.keystore
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+target/
+build/
+*.apk
+*.aab
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Logs
+*.log
+
+# Large binary assets (keep locally; upload via Git LFS later if needed)
+*.glb
+*.zip
+*.tar.gz

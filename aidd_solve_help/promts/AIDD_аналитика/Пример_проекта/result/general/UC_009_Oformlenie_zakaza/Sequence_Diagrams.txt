@@ -1,0 +1,43 @@
+# Диаграмма последовательности: UC_009 — Оформить заказ
+**Дата:** 17 февраля 2026 | **UC:** UC_009
+
+---
+
+## Участники
+
+Пользователь, Frontend, Backend, СДЭК (внешний API расчёта доставки).
+
+---
+
+```plantuml
+@startuml UC_009
+actor User
+participant FE as Frontend
+participant BE as Backend
+participant CDEK as "СДЭК API"
+User -> FE : Оформить заказ (адрес, способ доставки)
+FE -> BE : POST /api/delivery/calculate (address, weight, dimensions)
+BE -> CDEK : Расчёт стоимости доставки
+CDEK --> BE : cost
+BE --> FE : 200 { deliveryCost }
+FE --> User : Показать итог (товары + доставка)
+User -> FE : Подтвердить заказ
+FE -> BE : POST /api/orders (addressId или address, deliveryMethod)
+BE -> BE : Создать Order, OrderItem; списать корзину; уменьшить остатки
+BE --> FE : 201 { orderId, totalAmount }
+FE --> User : Переход к оплате (UC_011)
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| POST | /api/delivery/calculate | Расчёт стоимости доставки (тело: address, weight, dimensions или cityCode) |
+| POST | /api/orders | Создать заказ (body: addressId или address, deliveryMethod, deliveryPointCode?); возврат orderId для оплаты |
+
+---
+
+**Конец документа**

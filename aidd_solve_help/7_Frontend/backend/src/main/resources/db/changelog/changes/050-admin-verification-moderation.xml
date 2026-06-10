@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="050-verification-doc-moderation" author="platform">
+        <addColumn tableName="verification_documents">
+            <column name="reviewed_at" type="timestamptz"/>
+            <column name="reviewed_by" type="uuid"/>
+            <column name="reject_reason" type="varchar(500)"/>
+        </addColumn>
+        <sql>UPDATE verification_documents SET status = 'verified' WHERE status IS NULL OR status = '' OR status = 'verified'</sql>
+        <sql>UPDATE verification_documents SET status = 'pending' WHERE status NOT IN ('pending', 'verified', 'rejected')</sql>
+    </changeSet>
+
+    <changeSet id="050-admin-actions" author="platform">
+        <createTable tableName="admin_actions">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="admin_user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="deal_id" type="uuid"/>
+            <column name="target_user_id" type="uuid"/>
+            <column name="action" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(12,2)"/>
+            <column name="reason" type="varchar(1000)"/>
+            <column name="metadata_json" type="text"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE admin_actions ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE admin_actions ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <createIndex tableName="admin_actions" indexName="idx_admin_actions_deal">
+            <column name="deal_id"/>
+        </createIndex>
+        <createIndex tableName="admin_actions" indexName="idx_admin_actions_created">
+            <column name="created_at"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,195 @@
+# C4 Диаграмма компонентов (Level 3)
+# Интернет-магазин брендовой одежды и косметики
+
+**Проект:** Интернет-магазин брендовой одежды и косметики  
+**Версия:** 1.0  
+**Дата:** 17 февраля 2026  
+**Автор:** Системный аналитик  
+**Статус:** Черновик
+
+---
+
+# 1. Введение
+
+C4 диаграмма компонентов (Component level) детализирует внутреннюю структуру контейнеров системы и показывает основные компоненты приложения, их ответственность и взаимодействие. Документ используется для согласования границ сервисов, планирования разработки и обеспечения трассируемости к Use Cases и бизнес-правилам.
+
+**Область применения:** проектирование бэкенд-сервисов и фронтенд-модулей, планирование API и интеграций с Keycloak, ЮКасса и СДЭК. Документ входит в комплект архитектурной документации после контекстной диаграммы (C4 Level 1) и контейнерной диаграммы (Level 2) и предшествует детализации на уровне кода.
+
+**Целевая аудитория:** архитекторы, backend- и frontend-разработчики, тестировщики интеграций.
+
+---
+
+# 2. Архитектурная диаграмма компонентов
+
+Ниже представлена диаграмма компонентов внутри контейнера «Backend API» (основной сервис приложения). Контейнеры «Web Application» (SPA) и «База данных» показаны как внешние по отношению к компонентам бэкенда. Внешние системы (Keycloak, ЮКасса, СДЭК) уже отражены на контекстной диаграмме C4 Level 1.
+
+```plantuml
+@startuml C4_Components
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+Container_Boundary(backend, "Backend API (Java/Spring)") {
+    Component(auth, "Auth Component", "Spring Security, OAuth2", "Валидация JWT, синхронизация User с Keycloak, регистрация/логин прокси")
+    Component(profile, "Profile & Addresses Component", "Spring Web", "Профиль пользователя, адреса доставки (CRUD)")
+    Component(catalog, "Catalog Component", "Spring Web", "Категории, товары, варианты; фильтрация и пагинация")
+    Component(cart, "Cart Component", "Spring Web", "Корзина: позиции, добавление/изменение/удаление")
+    Component(order, "Order Component", "Spring Web", "Создание заказа, статусы, отмена; расчёт доставки через Delivery")
+    Component(payment, "Payment Component", "Spring Web", "Создание платежа ЮКасса, webhook, обновление статуса заказа")
+    Component(delivery, "Delivery Component", "HTTP Client", "Расчёт стоимости СДЭК, трек-номер, заявка на доставку")
+}
+
+Container_Boundary(spa, "Web Application (SPA)") {
+    Component(ui_catalog, "Catalog UI", "React/Vue", "Каталог, фильтры, карточка товара")
+    Component(ui_cart, "Cart UI", "React/Vue", "Корзина, оформление заказа")
+    Component(ui_profile, "Profile UI", "React/Vue", "Профиль, адреса, мои заказы")
+    Component(ui_admin, "Admin UI", "React/Vue", "Управление категориями, товарами, все заказы")
+}
+
+Container(db, "PostgreSQL", "База данных", "Хранение users, addresses, categories, products, orders, payments")
+
+System_Ext(keycloak, "Keycloak", "IAM")
+System_Ext(yukassa, "ЮКасса", "Платежи")
+System_Ext(cdek, "СДЭК", "Доставка")
+
+Rel(ui_catalog, catalog, "GET /api/products, /api/categories", "HTTPS/JSON")
+Rel(ui_cart, cart, "GET/POST/PATCH/DELETE /api/cart", "HTTPS/JSON")
+Rel(ui_cart, order, "POST /api/orders", "HTTPS/JSON")
+Rel(ui_profile, profile, "GET/PATCH /api/profile, /api/addresses", "HTTPS/JSON")
+Rel(ui_profile, order, "GET /api/orders", "HTTPS/JSON")
+Rel(ui_admin, catalog, "CRUD /api/admin/categories, /api/admin/products", "HTTPS/JSON")
+Rel(ui_admin, order, "GET /api/admin/orders", "HTTPS/JSON")
+
+Rel(auth, keycloak, "Валидация токена, создание пользователя", "OAuth2/OIDC")
+Rel(profile, db, "Чтение/запись users, addresses", "JDBC")
+Rel(catalog, db, "Чтение/запись categories, products, product_variants", "JDBC")
+Rel(cart, db, "Чтение/запись cart_items", "JDBC")
+Rel(order, db, "Чтение/запись orders, order_items", "JDBC")
+Rel(order, delivery, "Расчёт доставки", "HTTP")
+Rel(payment, yukassa, "Создание платежа, webhook", "HTTPS/JSON")
+Rel(delivery, cdek, "Расчёт, заявка, трекинг", "HTTPS/JSON")
+Rel(auth, db, "Синхронизация User", "JDBC")
+Rel(payment, order, "Обновление статуса заказа при оплате", "внутренний вызов")
+
+@enduml
+```
+
+**Описание диаграммы.** Система разбита на контейнер Web Application (SPA) и контейнер Backend API. Внутри Backend API выделены семь компонентов: Auth (интеграция с Keycloak и синхронизация пользователя), Profile & Addresses (профиль и адреса доставки), Catalog (категории и товары), Cart (корзина), Order (заказы и отмена), Payment (интеграция с ЮКасса), Delivery (интеграция с СДЭК). База данных PostgreSQL используется компонентами profile, catalog, cart, order и auth. Внешние системы Keycloak, ЮКасса и СДЭК взаимодействуют с компонентами Auth, Payment и Delivery соответственно. Компоненты SPA (Catalog UI, Cart UI, Profile UI, Admin UI) вызывают API бэкенда по HTTPS/JSON. Связи соответствуют вертикальным срезам UC_001–UC_014 и реестру Use Cases.
+
+**Легенда обозначений:**
+
+| Обозначение | Значение |
+|-------------|----------|
+| Container_Boundary | Граница контейнера (Backend API, Web Application) |
+| Component | Компонент с именем, технологией и кратким описанием |
+| Container | Контейнер (БД) |
+| System_Ext | Внешняя система |
+| Rel | Связь между элементами (направление, описание, протокол) |
+
+---
+
+# 3. Описание компонентов системы
+
+| Наименование компонента | Тип и технология | Ответственность и функции | Архитектурный слой | Ключевые интерфейсы |
+|-------------------------|-------------------|---------------------------|--------------------|---------------------|
+| Auth Component | Backend, Spring Security, OAuth2 | Валидация JWT от Keycloak; синхронизация User в БД при первом запросе; прокси регистрации/входа/сброса пароля | Слой приложения | POST /api/auth/register, GET /api/me, Keycloak Admin API / token |
+| Profile & Addresses Component | Backend, Spring Web | CRUD профиля (firstName, lastName, phone); CRUD адресов доставки пользователя | Слой приложения | GET/PATCH /api/profile, GET/POST/PATCH/DELETE /api/addresses |
+| Catalog Component | Backend, Spring Web | Чтение категорий и товаров с фильтрами; для admin — CRUD категорий и товаров/вариантов | Слой приложения | GET /api/categories, /api/products; /api/admin/categories, /api/admin/products |
+| Cart Component | Backend, Spring Web | Управление корзиной: добавление, изменение количества, удаление позиций; привязка к user_id (BR-007) | Слой приложения | GET/POST /api/cart, PATCH/DELETE /api/cart/items/{id} |
+| Order Component | Backend, Spring Web | Создание заказа из корзины; список своих заказов (buyer) или всех (admin); отмена до отправки (BR-003) | Слой приложения | POST /api/orders, GET /api/orders, GET /api/admin/orders, POST /api/orders/{id}/cancel |
+| Payment Component | Backend, Spring Web, HTTP Client | Создание платежа в ЮКасса, приём webhook, обновление статуса заказа (PAID) | Слой приложения | POST /api/orders/{id}/payment, Webhook /api/webhooks/yookassa |
+| Delivery Component | Backend, HTTP Client | Расчёт стоимости доставки СДЭК; создание заявки; получение трек-номера | Слой приложения | Внутренний вызов от Order; HTTP к API СДЭК |
+| Catalog UI | Frontend, SPA | Страницы каталога, фильтры, карточка товара, добавление в корзину | Презентационный | Маршруты /catalog, /catalog/{id} |
+| Cart UI | Frontend, SPA | Корзина, оформление заказа, выбор адреса и доставки | Презентационный | Маршруты /cart, /checkout |
+| Profile UI | Frontend, SPA | Профиль, адреса, мои заказы | Презентационный | Маршруты /profile, /orders |
+| Admin UI | Frontend, SPA | Управление категориями, товарами, просмотр всех заказов (роль admin) | Презентационный | Маршруты /admin/categories, /admin/products, /admin/orders |
+
+Группировка: бэкенд-компоненты образуют слой приложения (API); они обращаются к слою данных (PostgreSQL) и к внешним системам. Фронтенд-компоненты сгруппированы по зонам ответственности (каталог, корзина/заказ, профиль, админка) и соответствуют персонам (покупатель, администратор) и Use Cases.
+
+---
+
+# 4. Матрица взаимодействий
+
+| Источник | Назначение | Тип взаимодействия | Протокол/способ | Описание | Частота/условия |
+|----------|------------|-------------------|-----------------|----------|-----------------|
+| Catalog UI | Catalog Component | Синхронный запрос | HTTPS/JSON, GET | Получение списка категорий и товаров с фильтрами | При открытии каталога, смене фильтров |
+| Cart UI | Cart Component | Синхронный запрос | HTTPS/JSON, GET/POST/PATCH/DELETE | Корзина: просмотр, добавление, изменение, удаление | При действиях в корзине |
+| Cart UI | Order Component | Синхронный запрос | HTTPS/JSON, POST | Создание заказа из корзины | При подтверждении оформления |
+| Profile UI | Profile Component | Синхронный запрос | HTTPS/JSON, GET/PATCH | Профиль и адреса | При открытии профиля/адресов |
+| Profile UI | Order Component | Синхронный запрос | HTTPS/JSON, GET | Список своих заказов | При открытии «Мои заказы» |
+| Admin UI | Catalog Component | Синхронный запрос | HTTPS/JSON, CRUD | Управление категориями и товарами | При работе админа в панели |
+| Admin UI | Order Component | Синхронный запрос | HTTPS/JSON, GET | Список всех заказов | При открытии раздела заказов |
+| Auth Component | Keycloak | Синхронный запрос | OAuth2/OIDC, JWT | Валидация токена; создание пользователя при регистрации | Каждый запрос с Bearer; регистрация/логин |
+| Auth Component | PostgreSQL | Синхронная запись | JDBC | Создание/обновление User по keycloak_id | При первом запросе после входа |
+| Order Component | Delivery Component | Синхронный вызов | HTTP (внутренний) | Расчёт стоимости доставки | При оформлении заказа |
+| Delivery Component | СДЭК | Синхронный запрос | HTTPS/JSON | Расчёт тарифа, заявка, трекинг | По запросу пользователя/заказа |
+| Payment Component | ЮКасса | Синхронный запрос + webhook | HTTPS/JSON | Создание платежа; приём уведомления об оплате | При нажатии «Оплатить»; асинхронно от ЮКасса |
+| Payment Component | Order Component | Внутренний вызов | In-process | Обновление статуса заказа на PAID | После успешного webhook |
+
+Паттерны: клиент (SPA) — синхронные вызовы REST API; бэкенд — синхронные вызовы к БД и к внешним API (Keycloak, СДЭК, ЮКасса); приём webhook от ЮКасса — асинхронное событие с последующим обновлением заказа.
+
+---
+
+# 5. Архитектурные паттерны
+
+**Layered Architecture (слоистая архитектура).** Backend API организован по слоям: контроллеры (REST) → сервисы (бизнес-логика) → репозитории (доступ к данным). Компоненты Auth, Profile, Catalog, Cart, Order, Payment, Delivery соответствуют сервисным модулям или группам контроллеров. Это упрощает тестирование и замену слоёв.
+
+**Gateway / BFF.** Frontend обращается только к Backend API; Backend выступает как единая точка входа и проксирует вызовы к Keycloak, ЮКасса и СДЭК. Аутентификация централизована в Auth Component (проверка JWT).
+
+**Integration with External Systems.** Интеграции с Keycloak (OAuth2/OIDC), ЮКасса (REST + webhook) и СДЭК (REST) вынесены в отдельные компоненты (Auth, Payment, Delivery), что соответствует принципу единственной ответственности и упрощает замену провайдера.
+
+| Паттерн | Применение в системе | Участвующие компоненты | Преимущества | Ограничения |
+|---------|----------------------|------------------------|--------------|-------------|
+| Layered Architecture | Разделение API, бизнес-логики и данных | Все backend-компоненты, PostgreSQL | Понятная структура, тестируемость | Рост количества слоёв при усложнении |
+| BFF / API Gateway | Единая точка входа для SPA | Backend API в целом, Auth | Централизованная аутентификация, скрытие внешних систем | Backend может стать узким местом |
+| External Service Integration | Вынесение интеграций в отдельные компоненты | Auth–Keycloak, Payment–ЮКасса, Delivery–СДЭК | Замена провайдера без смены бизнес-логики | Зависимость от доступности внешних API |
+
+---
+
+# 6. Технологический стек
+
+| Архитектурный слой | Технология/Фреймворк | Версия | Назначение | Связанные компоненты | Обоснование выбора |
+|--------------------|----------------------|--------|------------|----------------------|--------------------|
+| Frontend | React или Vue | 18.x / 3.x | SPA: каталог, корзина, профиль, админка | Catalog UI, Cart UI, Profile UI, Admin UI | Широкое распространение, экосистема |
+| Backend | Java, Spring Boot | 17, 3.x | REST API, безопасность, интеграции | Все backend-компоненты | Соответствие NFR, экосистема Spring |
+| Безопасность | Spring Security, OAuth2 Resource Server | 6.x | Валидация JWT Keycloak | Auth Component | Стандартная интеграция с Keycloak |
+| БД | PostgreSQL | 15+ | Хранение users, orders, catalog, cart | Profile, Catalog, Cart, Order, Auth | Надёжность, JSON при необходимости |
+| Платежи | ЮКасса API | v3 | Приём платежей, webhook | Payment Component | Требование заказчика (BR-005) |
+| Доставка | СДЭК API | v2 | Расчёт, заявки, трекинг | Delivery Component | Требование заказчика (BR-004) |
+| IAM | Keycloak | 23+ | Аутентификация, роли buyer/admin | Auth Component | Требование REQ-001, BR-001 |
+
+Совместимость: Spring Boot и Keycloak поддерживают OAuth2/OIDC; версии API ЮКасса и СДЭК фиксируются в контрактах интеграции. Рекомендуется зафиксировать версии в конфигурации и тестах интеграции.
+
+---
+
+# 7. Валидация и соответствие принципам
+
+| Принцип/Правило | Статус соответствия | Описание проверки | Выявленные нарушения | Рекомендации |
+|-----------------|---------------------|-------------------|-----------------------|--------------|
+| Single Responsibility | Соответствует | Каждый компонент отвечает за одну область (auth, profile, catalog, cart, order, payment, delivery) | Нет | Сохранять границы при добавлении новых UC |
+| Open/Closed | Частично | Расширение через новые endpoints и модули без изменения существующих | Payment и Order связаны жёстко при обновлении статуса | Рассмотреть событие «PaymentCompleted» для развязки |
+| Liskov Substitution | Не применимо | Нет иерархии подстановки компонентов | — | — |
+| Interface Segregation | Соответствует | API разбит по ресурсам (profile, addresses, cart, orders); admin-эндпоинты отдельно | Нет | Держать отдельные пути для admin |
+| Dependency Inversion | Соответствует | Компоненты зависят от интерфейсов сервисов и репозиториев, не от конкретных реализаций | Нет | Использовать интерфейсы для Delivery и Payment клиентов |
+| Отсутствие циклических зависимостей | Соответствует | Граф направленный: UI → Backend → DB и внешние системы; Payment → Order — однонаправленно | Нет | Не допускать обратных вызовов Order → Payment |
+| Слоистая архитектура | Соответствует | Контроллеры не обращаются к БД напрямую; слой сервисов между API и репозиториями | Нет | Явно документировать слои в коде |
+
+Сводный отчёт: архитектура компонентов соответствует SOLID и слоистой модели. Рекомендуется при реализации ввести явные контракты (интерфейсы) для вызовов Payment → Order и для клиентов СДЭК/ЮКасса, чтобы упростить тесты и возможную замену провайдеров.
+
+---
+
+# 8. Рекомендации по реализации
+
+| Этап разработки | Компоненты | Рекомендации | Риски | Критерии готовности |
+|-----------------|------------|--------------|-------|---------------------|
+| 1. Инфраструктура и Auth | Auth, PostgreSQL (users) | Настроить Keycloak realm, роли buyer/admin; реализовать валидацию JWT и синхронизацию User | Несовпадение claim роли в токене | Вход и получение /api/me работают; роль проверяется |
+| 2. Профиль и адреса | Profile & Addresses | Реализовать CRUD профиля и адресов; проверка user_id из JWT | Нет | UC_004, UC_005 закрыты по API |
+| 3. Каталог и корзина | Catalog, Cart | Каталог с фильтрами; корзина с привязкой к user_id (BR-007) | Остатки при параллельных заказах | UC_006, UC_007 закрыты; админка категорий/товаров (UC_008, UC_010) |
+| 4. Заказы и доставка | Order, Delivery | Создание заказа из корзины; вызов СДЭК для расчёта; отмена до отправки (BR-003) | Доступность API СДЭК | UC_009, UC_012, UC_013, UC_014 закрыты |
+| 5. Оплата | Payment | Создание платежа ЮКасса, webhook, обновление Order | Безопасность webhook (подпись) | UC_011 закрыт; оплата меняет статус заказа |
+
+Стратегия интеграции: сначала замкнуть контур «вход — каталог — корзина — заказ» без реальной оплаты и доставки (заглушки); затем подключить СДЭК и ЮКасса; после этого — полное E2E-тестирование с тестовыми окружениями провайдеров.
+
+---
+
+**Конец документа**

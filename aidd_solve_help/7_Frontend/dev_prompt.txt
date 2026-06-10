@@ -1,0 +1,22 @@
+Репозиторий: aidd-web-solve_help. В папке @design лежат:
+- Архитектура: @design/archi_vision_backlog/archi/*
+- Контракты API: @design/archi_vision_backlog/api/OpenAPI_final_consolidation.txt
+- Use cases: @design/use_cases/UC_* (+ Use_Case_Registry)
+
+Цель: получить работающий MVP интернет-магазина как монорепо:
+- frontend/: React + TypeScript (Vite) SPA
+- backend/: Java 17 + Spring Boot 3 REST API + PostgreSQL + Liquibase
+- infra/: docker-compose для Postgres + Keycloak + backend + frontend
+
+Требования:
+1) Сначала прочитай архитектуру и OpenAPI и создай план реализации всех use cases UC_001–UC_014 с учётом интеграций.
+2) После утверждения плана — реализуй его полностью, не останавливайся, пока не будут завершены все пункты.
+4) Добавь в infra/docker-compose.yml контейнеры backend и frontend (через Dockerfile’ы), чтобы одной командой поднимать Postgres+Keycloak+backend+frontend. Пробрось порты и env (DB_URL, KEYCLOAK_ISSUER_URI, CORS, VITE_*).
+5) Не создавай git-коммиты без запроса. После существенных правок проверяй lints для изменённых файлов.
+
+Какие файлы необходимо изучить:
+- Читать архитектуру: @design/archi_vision_backlog/archi/*
+- Читать контракт API: @design/archi_vision_backlog/api/OpenAPI_final_consolidation.txt
+- Читать use cases: @design/use_cases/UC_* и реестр Use_Case_Registry
+- Итог после чтения: план реализации UC_001–UC_014 с учётом интеграций
+- Затем: полная реализация плана до завершения всех пунктов

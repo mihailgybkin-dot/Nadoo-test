@@ -1,0 +1,41 @@
+{
+  "screen_id": "wallet",
+  "name": "Кошелёк",
+  "route": "/app/wallet",
+  "access": "authenticated",
+  "purpose": "Баланс, заморозка по сделкам, демо-счёт, быстрые действия, модалки перевода/пополнения/вывода, лента операций с фильтром, мини-аналитика по месяцам, рейтинг.",
+  "sections": [
+    {
+      "id": "hero_gradient_dark",
+      "gradient_hint": "155deg #1c1f3a → #2d1b6e → #1a3a5c",
+      "shows": ["available_balance_rub", "frozen_line_if_positive", "demo_badge"]
+    },
+    {
+      "id": "wallet_card",
+      "style": "inner_card_gradient_purple_blue",
+      "shows": ["balance_repeat", "quick_action_icons_row"]
+    },
+    {
+      "id": "month_summary_chips",
+      "shows": ["income_expense_month"]
+    },
+    {
+      "id": "rating_row_optional"
+    },
+    {
+      "id": "frozen_expandable",
+      "shows": ["per_hold_lines_deal_task_rental"]
+    },
+    {
+      "id": "ledger",
+      "filter": ["all", "income", "expense"],
+      "row": ["emoji", "title", "subtitle_category", "date", "amount_signed_style"]
+    },
+    {
+      "id": "analytics_bars",
+      "description": "3 месяца income/expense из леджера"
+    }
+  ],
+  "modals": ["send_between_users", "top_up", "withdraw"],
+  "design_notes": "Премиальный тёмный верх + светлая зона списка; контраст и читаемость сумм."
+}

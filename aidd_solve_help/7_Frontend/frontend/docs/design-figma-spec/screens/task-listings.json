@@ -1,0 +1,27 @@
+{
+  "screen_id": "task_listings",
+  "name": "Список заданий и семейный кабинет",
+  "route": "/app/tasks",
+  "query_tabs": ["my", "pending", "active", "done", "family"],
+  "redirect_alias": "/app/family/tasks → ?tab=family",
+  "access": "public",
+  "purpose": "Табы жизненного цикла заданий; отдельный таб «Семья»: дети, приглашения, внешние запросы, медиа ответов, чаты родитель–ребёнок.",
+  "tabs": [
+    { "key": "my", "label_hint": "Мои / опубликованные" },
+    { "key": "pending", "label_hint": "Ожидают" },
+    { "key": "active", "label_hint": "Активные" },
+    { "key": "done", "label_hint": "Завершённые" },
+    { "key": "family", "label_hint": "Семья", "accent": "#7950f2" }
+  ],
+  "family_subflows": [
+    "invite_child_by_phone",
+    "incoming_outgoing_invitations",
+    "external_task_requests_approve_reject",
+    "child_task_cards_with_media_voice",
+    "open_family_chat"
+  ],
+  "list_item_contains": ["title", "reward", "status", "badges_child_friendly"],
+  "empty_states_per_tab": true,
+  "navigation_targets": ["/app/tasks/:id", "/app/chats/:id", "/app/listings/task/create"],
+  "design_notes": "Самый насыщенный список в продукте — продумать плотность, модалки, пустые состояния."
+}

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+<title>Бронирование - Условия</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+              "background": "#0c0e17",
+              "surface": "#0c0e17",
+              "primary": "#cd96ff",
+              "on-background": "#f0f0fd",
+              "on-surface": "#f0f0fd",
+              "on-surface-variant": "#aaaab7",
+              "primary-container": "#c484ff",
+              "surface-container-low": "#11131d",
+              "surface-container-highest": "#222532",
+              "outline-variant": "#464752",
+              "secondary": "#00ecec",
+              "tertiary": "#ff51fa"
+            },
+            "borderRadius": {
+              "DEFAULT": "1rem",
+              "lg": "2rem",
+              "xl": "3rem",
+              "full": "9999px"
+            },
+            "spacing": {
+              "container-padding": "20px",
+              "md": "16px",
+              "unit": "4px",
+              "xs": "4px",
+              "xl": "32px",
+              "sm": "8px",
+              "gutter": "12px",
+              "lg": "24px"
+            },
+            "fontFamily": {
+              "headline": ["Plus Jakarta Sans", "sans-serif"],
+              "body": ["Manrope", "sans-serif"],
+              "inter": ["Inter", "sans-serif"],
+              "h1": ["Plus Jakarta Sans", "sans-serif"],
+              "h2": ["Plus Jakarta Sans", "sans-serif"]
+            },
+            "fontSize": {
+              "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+              "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+              "label-sm": ["12px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+              "body-md": ["16px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}],
+              "body-lg": ["18px", {"lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0c0e17;
+            font-family: 'Manrope', sans-serif;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+        }
+        .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(0, 236, 236, 0.15);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .bg-gradient-emerald {
+            background: linear-gradient(135deg, #00ecec 0%, #009393 100%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen overflow-hidden">
+<!-- Background Context (Listing view beneath overlay) -->
+<div class="fixed inset-0 z-0 opacity-40">
+<div class="w-full h-1/2 bg-surface-container-low relative">
+<img alt="High-end professional camera body and lens resting on a dark slate surface, moody studio lighting" class="w-full h-full object-cover opacity-60" data-alt="High-end professional camera body and lens resting on a dark slate surface, moody studio lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDd6rpvoKTUZKC7kNqm2e7oMe4-vZUjqHIkyOv1CY8qp1ygMWCJvHSvQXgKbWt_dpyWLs6zbsrGo1qFh9NSwDkxE0DCIyOs9cfZMMdMB2niajv8hJlIHbfYimjk5CGdBCkbU5Thbx5_3yHGH3C56Dlxx3nAacLAx8dwbLcj_8mhqWVW0ppnO8amuTJqrMqwKqf_r0t--bZ2QHnAeMcnaUS8G9scYZVeYAO1C70qD14HHw2usvoAaYuVNmjjDwn29j1Wu6aVWHyk0B7R"/>
+</div>
+<div class="p-container-padding">
+<h2 class="headline text-h2 mb-sm text-secondary">Sony A7 IV + 24-70mm f/2.8</h2>
+<p class="font-body text-body-md text-on-surface-variant mb-md">Профессиональная камера для съемки видео и фото.</p>
+</div>
+</div>
+<!-- Backdrop Overlay -->
+<div class="fixed inset-0 bg-background/80 backdrop-blur-sm z-40 transition-opacity"></div>
+<!-- Bottom Sheet / Overlay Content -->
+<div class="fixed bottom-0 left-0 w-full bg-surface/90 backdrop-blur-xl rounded-t-[3rem] z-50 flex flex-col max-h-[795px] shadow-[0_-8px_32px_rgba(0,0,0,0.5)] border-t border-white/5">
+<!-- Sheet Handle -->
+<div class="w-full flex justify-center pt-sm pb-xs">
+<div class="w-12 h-1.5 bg-outline-variant rounded-full"></div>
+</div>
+<!-- Header -->
+<div class="px-container-padding py-md border-b border-white/5 flex justify-between items-center">
+<h2 class="headline text-h2 text-on-surface">Условия аренды</h2>
+<button class="p-2 rounded-full hover:bg-white/5 transition-colors text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+<!-- Scrollable Content -->
+<div class="overflow-y-auto px-container-padding py-lg flex-1 space-y-xl hide-scrollbar">
+<!-- Rate Selection (Radio Group) -->
+<section>
+<h3 class="font-body text-body-lg font-semibold text-on-surface mb-md">Тариф</h3>
+<div class="space-y-sm">
+<!-- Option 1: Daily -->
+<label class="flex items-center justify-between p-md rounded-xl border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
+<div class="flex items-center gap-md">
+<input checked="" class="w-5 h-5 text-secondary bg-transparent border-secondary/50 focus:ring-0 focus:ring-offset-0 rounded-full" name="rate" type="radio"/>
+<div>
+<div class="font-body text-body-md text-on-surface font-bold">Посуточно</div>
+<div class="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">От 1 дня</div>
+</div>
+</div>
+<div class="font-body text-body-md font-bold text-secondary">3 500 ₽ / день</div>
+</label>
+<!-- Option 2: Hourly -->
+<label class="flex items-center justify-between p-md rounded-xl border border-outline-variant/30 bg-surface-container-highest/20 cursor-pointer hover:bg-surface-container-highest/40 transition-all">
+<div class="flex items-center gap-md">
+<input class="w-5 h-5 text-secondary bg-transparent border-outline-variant/50 focus:ring-0 focus:ring-offset-0 rounded-full" name="rate" type="radio"/>
+<div>
+<div class="font-body text-body-md text-on-surface font-bold">Почасовая</div>
+<div class="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">От 3 часов</div>
+</div>
+</div>
+<div class="font-body text-body-md font-bold text-on-surface">800 ₽ / час</div>
+</label>
+</div>
+</section>
+<!-- Pickup Method -->
+<section>
+<h3 class="font-body text-body-lg font-semibold text-on-surface mb-md">Способ получения</h3>
+<div class="flex flex-wrap gap-sm">
+<!-- Segmented Control Style -->
+<button class="flex-1 py-sm px-md rounded-xl border border-secondary/50 bg-surface-container-highest/30 text-secondary font-inter text-label-sm uppercase tracking-wider text-center transition-colors">
+                        Самовывоз
+                    </button>
+<button class="flex-1 py-sm px-md rounded-xl border border-outline-variant/30 text-on-surface-variant font-inter text-label-sm uppercase tracking-wider text-center hover:bg-surface-container-highest/40 transition-colors">
+                        Доставка
+                    </button>
+<button class="flex-1 py-sm px-md rounded-xl border border-outline-variant/30 text-on-surface-variant font-inter text-label-sm uppercase tracking-wider text-center hover:bg-surface-container-highest/40 transition-colors">
+                        Любой
+                    </button>
+</div>
+<div class="mt-sm flex items-start gap-2 text-on-surface-variant bg-surface-container-highest/20 p-sm rounded-xl border border-outline-variant/20">
+<span class="material-symbols-outlined text-[16px] mt-0.5 text-secondary" data-icon="info">info</span>
+<p class="font-inter text-[10px] font-medium uppercase tracking-wider">При самовывозе адрес будет доступен после подтверждения.</p>
+</div>
+</section>
+<!-- Summary Area -->
+<section class="glass-panel rounded-xl p-md glow-cyan">
+<h3 class="font-body text-body-lg font-semibold text-on-surface mb-md">Сумма к оплате</h3>
+<div class="space-y-sm mb-md border-b border-white/5 pb-md">
+<div class="flex justify-between items-center">
+<span class="font-body text-body-md text-on-surface-variant">Аренда (2 дня)</span>
+<span class="font-body text-body-md text-on-surface font-bold">7 000 ₽</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body text-body-md text-on-surface-variant flex items-center gap-1">
+                            Залог
+                            <span class="material-symbols-outlined text-[14px]" data-icon="help_outline">help_outline</span>
+</span>
+<span class="font-body text-body-md text-on-surface font-bold">15 000 ₽</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body text-body-md text-on-surface-variant">Комиссия сервиса</span>
+<span class="font-body text-body-md text-on-surface font-bold">350 ₽</span>
+</div>
+</div>
+<div class="flex justify-between items-end">
+<div>
+<div class="font-body text-body-md text-on-surface font-bold">Итого к заморозке</div>
+<div class="font-inter text-[10px] uppercase font-medium text-secondary mt-0.5 tracking-wider">Залог вернется после завершения</div>
+</div>
+<div class="headline text-h2 text-secondary">22 350 ₽</div>
+</div>
+</section>
+</div>
+<!-- Sticky Bottom Action -->
+<div class="p-container-padding bg-surface/90 backdrop-blur-xl border-t border-white/5 pb-[calc(20px+env(safe-area-inset-bottom))]">
+<button class="w-full bg-gradient-emerald py-4 rounded-xl font-headline text-body-md font-extrabold uppercase tracking-wider text-background shadow-[0_0_25px_rgba(0,236,236,0.3)] hover:shadow-[0_0_30px_rgba(0,236,236,0.4)] transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+<span>Подтвердить бронирование</span>
+<span class="material-symbols-outlined text-[20px]" data-icon="arrow_forward">arrow_forward</span>
+</button>
+</div>
+</div>
+</body></html>

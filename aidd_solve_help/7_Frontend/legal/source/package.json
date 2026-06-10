@@ -1,0 +1,9 @@
+{
+  "name": "nadoo-legal-pdf",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pdfkit": "^0.16.0",
+    "yaml": "^2.8.0"
+  }
+}

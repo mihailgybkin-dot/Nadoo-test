@@ -1,0 +1,53 @@
+# OpenAPI фрагмент: UC_002 — Верификация и оферта
+
+openapi: 3.0.3
+info:
+  title: UC_002 Верификация и оферта
+  version: 1.0.0
+
+paths:
+  /verification/submit:
+    post:
+      summary: Отправить документ на верификацию
+      description: UC_002. BR-004 — верификация для доступа к чату и сделкам.
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                document: { type: string, format: binary }
+      responses:
+        '200': { description: Верификация пройдена }
+        '400': { description: Документ не прошёл проверку }
+        '401': { description: Не авторизован }
+
+  /offers/current:
+    get:
+      summary: Получить текущий текст оферты
+      description: Версия документа для подписания. BR-001.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  text: { type: string }
+
+  /offers/sign:
+    post:
+      summary: Подписать оферту
+      description: UC_002. Обязательно для аренды/заданий (BR-001). После подписания доступ к чату и сделкам.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                document_version: { type: string }
+      responses:
+        '200': { description: Оферта подписана }
+        '403': { description: Верификация не пройдена }
+        '401': { description: Не авторизован }

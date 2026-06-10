@@ -1,0 +1,16 @@
+{
+  "screen_id": "verification",
+  "name": "Верификация по документу",
+  "route": "/app/verification",
+  "access": "authenticated",
+  "purpose": "Загрузка документа для проверки личности.",
+  "blocks": [
+    "title",
+    "file_input_images_pdf",
+    "submit_button_loading",
+    "alert_success_or_error",
+    "link_to_offer_sign"
+  ],
+  "navigation_targets": ["/app/offers/sign"],
+  "design_notes": "Простая форма в Paper."
+}

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="029-task-due-at" author="platform">
+        <addColumn tableName="task_listings">
+            <column name="due_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="029-child-external-task-requests" author="platform">
+        <createTable tableName="child_external_task_requests">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true"/>
+            </column>
+            <column name="task_listing_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="child_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parent_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(24)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="child_external_task_requests" baseColumnNames="task_listing_id"
+                                 referencedTableName="task_listings" referencedColumnNames="id"
+                                 constraintName="fk_cetr_task_listing"/>
+        <addForeignKeyConstraint baseTableName="child_external_task_requests" baseColumnNames="child_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_cetr_child"/>
+        <addForeignKeyConstraint baseTableName="child_external_task_requests" baseColumnNames="parent_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_cetr_parent"/>
+        <createIndex indexName="idx_cetr_parent_status" tableName="child_external_task_requests">
+            <column name="parent_id"/>
+            <column name="status"/>
+        </createIndex>
+        <createIndex indexName="idx_cetr_task_child" tableName="child_external_task_requests">
+            <column name="task_listing_id"/>
+            <column name="child_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

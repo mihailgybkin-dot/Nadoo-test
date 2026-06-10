@@ -1,0 +1,29 @@
+{
+  "screen_id": "deal_detail",
+  "name": "Детали сделки",
+  "route": "/app/deals/:dealId",
+  "access": "authenticated",
+  "purpose": "Центральный экран исполнения сделки: деньги, эскроу, таймеры брони и продления, карта, доставка vs самовывоз, фото передачи и возврата, инспекция, штрафы, выкуп, отмены по ролям, отзыв после завершения.",
+  "deal_types": ["rental", "task"],
+  "rental_blocks": [
+    "booking_countdown_free_window",
+    "escrow_deposit_first_period_delivery_lines",
+    "rental_next_charge_countdown",
+    "delivery_choice_display_and_actions",
+    "pickup_photos_tenant_landlord",
+    "return_photos_and_notes",
+    "handover_inspection_window",
+    "buyout_flow",
+    "landlord_cancel_delivery_rules",
+    "tenant_cancel_pickup_first_hour_rules",
+    "review_pending_block"
+  ],
+  "task_blocks": [
+    "frozen_reward_display",
+    "executor_customer_actions",
+    "task_support_links",
+    "completion_and_review"
+  ],
+  "shared": ["alerts_errors", "modals_confirm", "link_open_chat_if_exists", "map_2gis_optional"],
+  "design_notes": "Самый сложный экран продукта: иерархия блоков по стадии сделки, не сваливать всё в один столбец без группировки."
+}

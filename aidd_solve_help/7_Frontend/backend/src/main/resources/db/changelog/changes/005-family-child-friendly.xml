@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="005-users-date-of-birth" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="date_of_birth"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="date_of_birth" type="date"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="005-users-parent-id" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="parent_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="parent_id" type="uuid"/>
+        </addColumn>
+        <addForeignKeyConstraint
+            baseTableName="users"
+            baseColumnNames="parent_id"
+            constraintName="fk_users_parent_id"
+            referencedTableName="users"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+    </changeSet>
+
+    <changeSet id="005-task-listings-child-friendly" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="task_listings" columnName="child_friendly"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="task_listings">
+            <column name="child_friendly" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="min_age" type="smallint"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

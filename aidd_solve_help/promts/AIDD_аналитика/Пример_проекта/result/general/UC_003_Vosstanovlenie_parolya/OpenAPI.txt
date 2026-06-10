@@ -1,0 +1,50 @@
+# OpenAPI срез UC_003 — Восстановить пароль
+**Дата:** 17 февраля 2026
+
+---
+
+## Описание
+
+Восстановление пароля обычно реализуется через редирект на страницу Keycloak или вызов Keycloak API. Вариант проксирующих endpoint’ов магазина:
+
+---
+
+```yaml
+paths:
+  /api/auth/forgot-password:
+    post:
+      summary: Запросить сброс пароля
+      description: UC_003. Отправка письма со ссылкой (через Keycloak).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Запрос принят (всегда, из соображений безопасности) }
+  /api/auth/reset-password:
+    post:
+      summary: Установить новый пароль по токену
+      description: UC_003. Вызов после перехода по ссылке из письма.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: { type: string }
+                newPassword: { type: string, format: password }
+      responses:
+        '200': { description: Пароль обновлён }
+        '400': { description: Невалидный или истёкший токен }
+```
+
+---
+
+**Трассируемость:** UC_003, REQ-001.
+
+**Конец документа**

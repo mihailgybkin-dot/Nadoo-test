@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="047-users-verification-level" author="platform">
+        <addColumn tableName="users">
+            <column name="verification_level" type="int" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="email_verified" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="email_verified_at" type="timestamptz"/>
+            <column name="email_verify_code" type="varchar(10)"/>
+            <column name="email_verify_expires_at" type="timestamptz"/>
+            <column name="account_type" type="varchar(20)" defaultValue="individual">
+                <constraints nullable="false"/>
+            </column>
+            <column name="listings_published_month" type="varchar(7)"/>
+            <column name="listings_published_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pep_consent_at" type="timestamptz"/>
+        </addColumn>
+        <sql>
+            UPDATE users SET verification_level = 2
+            WHERE verification_status IN ('verified', 'VERIFIED');
+        </sql>
+        <sql>
+            UPDATE users SET verification_level = 1
+            WHERE verification_level IS NULL OR verification_level &lt; 1;
+        </sql>
+    </changeSet>
+
+    <changeSet id="047-user-consents" author="platform">
+        <createTable tableName="user_consents">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_version" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="accepted_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ip_address" type="varchar(64)"/>
+            <column name="user_agent" type="text"/>
+        </createTable>
+        <sql>ALTER TABLE user_consents ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <createIndex indexName="idx_user_consents_user_type" tableName="user_consents">
+            <column name="user_id"/>
+            <column name="document_type"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="047-listing-quota-events" author="platform">
+        <createTable tableName="listing_publish_events">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="listing_type" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="listing_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="published_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE listing_publish_events ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <createIndex indexName="idx_listing_publish_user_month" tableName="listing_publish_events">
+            <column name="user_id"/>
+            <column name="published_at"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="047-legal-entity-profiles" author="platform">
+        <createTable tableName="legal_entity_profiles">
+            <column name="user_id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="company_name" type="varchar(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="inn" type="varchar(12)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ogrn" type="varchar(15)"/>
+            <column name="legal_address" type="text"/>
+            <column name="signatory_title" type="varchar(200)"/>
+            <column name="signatory_name" type="varchar(200)"/>
+            <column name="documents_json" type="text"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="047-subscriptions" author="platform">
+        <createTable tableName="subscriptions">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(12,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="yookassa_payment_id" type="varchar(64)"/>
+            <column name="period_start" type="timestamptz"/>
+            <column name="period_end" type="timestamptz"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE subscriptions ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <createIndex indexName="idx_subscriptions_user_status" tableName="subscriptions">
+            <column name="user_id"/>
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="047-signed-acts" author="platform">
+        <createTable tableName="signed_acts">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="deal_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="act_type" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pdf_hash" type="varchar(128)"/>
+            <column name="signed_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="signature_method" type="varchar(32)" defaultValue="simple_eds">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ip_address" type="varchar(64)"/>
+        </createTable>
+        <sql>ALTER TABLE signed_acts ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+    </changeSet>
+
+</databaseChangeLog>

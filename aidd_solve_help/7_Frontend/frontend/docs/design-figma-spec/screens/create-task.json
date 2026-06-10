@@ -1,0 +1,21 @@
+{
+  "screen_id": "create_task",
+  "name": "Создание задания",
+  "route": "/app/listings/task/create",
+  "access": "authenticated",
+  "purpose": "Форма публикации задания: категория, вознаграждение, срок, детский режим, карта, медиа.",
+  "form_groups": [
+    "title_body_structured_fields",
+    "category_select",
+    "reward_amount",
+    "due_datetime",
+    "child_friendly_min_age_checkbox",
+    "assignment_mode_radio_if_applicable",
+    "map_2gis_pin",
+    "media_upload",
+    "local_draft_persistence_hint"
+  ],
+  "states": ["validation_errors", "submit_loading", "success"],
+  "navigation_targets": ["/app/tasks", "/app/tasks/:id"],
+  "design_notes": "Зелёные акценты согласовать с task-detail."
+}

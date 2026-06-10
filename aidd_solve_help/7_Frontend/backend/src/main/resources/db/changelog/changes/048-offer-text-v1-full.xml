@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="048-offer-text-v1-full" author="platform">
+        <update tableName="offer_texts">
+            <column name="text" value="ПУБЛИЧНАЯ ОФЕРТА на оказание услуг доступа к платформе Nadoo (версия 1.0). Оператор: ИП Губкин Михаил Александрович, ИНН 190402023103, ОГРНИП 321237500415088, г. Краснодар, ул. 2-я Российская, д. 162, кв. 395. Сайт: https://nadoo.ru, e-mail: nadoosupport@mail.ru. 1. Предмет: предоставление доступа к программному комплексу Nadoo — платформе P2P аренды и бытовых заданий. 2. Платформа — информационный посредник (149-ФЗ), не сторона договоров между пользователями. 3. Регистрация по телефону (уровень 1) — просмотр. Уровень 2 — идентификация, email, согласие на ПДн, оферта: публикация до 5 объявлений/мес, сделки, чат. Уровень 3 — кабинет юрлица, подписка 299 ₽/мес через ЮKassa. 4. Комиссия платформы 10% по сделкам. Платежи через ЮKassa (АО ЮMoney); оператор не хранит данные карт. 5. Акцепт — регистрация и/или кнопка «Подписать» в приложении. 6. Пользователь обязан соблюдать законодательство РФ и правила платформы. 7. Споры — претензионный порядок, e-mail nadoosupport@mail.ru. Полный текст: https://nadoo.ru/legal/04_Публичная_оферта.pdf"/>
+            <where>version = '1.0'</where>
+        </update>
+    </changeSet>
+</databaseChangeLog>

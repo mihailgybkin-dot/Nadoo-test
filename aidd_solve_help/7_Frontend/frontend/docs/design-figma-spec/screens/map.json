@@ -1,0 +1,14 @@
+{
+  "screen_id": "map",
+  "name": "Карта (полноэкранная)",
+  "route": "/app/map",
+  "access": "public",
+  "purpose": "Обзор всех объявлений аренды и заданий на карте с балунами и переходом в детальные карточки.",
+  "sections": [
+    { "id": "full_map", "providers": ["yandex", "2gis"] },
+    { "id": "markers", "kinds": ["rental", "task", "user_deals_context_if_any"] },
+    { "id": "balloon_or_sheet", "content": ["thumbnail_or_title", "price_or_reward", "open_link"] }
+  ],
+  "navigation_targets": ["/app/map/rental/:id", "/app/map/task/:id"],
+  "design_notes": "Отличие от главной: карта как основной контент, а не врезка."
+}

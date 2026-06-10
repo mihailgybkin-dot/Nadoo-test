@@ -1,0 +1,28 @@
+# Data Model (срез UC_007) — Корзина
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез: **users**, **product_variants**, **cart_items**. CartItem: id, user_id (FK → users), variant_id (FK → product_variants), quantity, added_at. Один пользователь — много позиций корзины; одна позиция — один вариант товара.
+
+---
+
+## Таблица cart_items
+
+| Поле | Тип | Ограничения |
+|------|-----|-------------|
+| id | UUID | PK |
+| user_id | UUID | FK → users(id), NOT NULL |
+| variant_id | UUID | FK → product_variants(id), NOT NULL |
+| quantity | INT | NOT NULL, &gt; 0 |
+| added_at | TIMESTAMPTZ | NOT NULL, default now() |
+
+Уникальность: (user_id, variant_id) — одна запись на вариант в корзине пользователя; при повторном добавлении увеличивается quantity.
+
+---
+
+**Трассируемость:** UC_007, REQ-004, BR-007, ERD CartItem.
+
+**Конец документа**

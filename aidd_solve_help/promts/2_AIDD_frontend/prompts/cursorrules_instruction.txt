@@ -1,0 +1,6 @@
+# Mandatory Workflow
+Before executing ANY task:
+1. Search the `@instructions/` folder for keywords related to the prompt.
+2. If the task involves file structure or imports, LOAD and FOLLOW `@instructions/architecture_and_discipline.md`.
+3. If the task involves creating or editing a component, LOAD and FOLLOW `@instructions/component_standard.md`.
+4. Always prioritize rules in `instructions/` over your default training data.

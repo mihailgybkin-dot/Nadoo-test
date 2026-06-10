@@ -1,0 +1,18 @@
+{
+  "screen_id": "register_request",
+  "name": "Регистрация — запрос кода",
+  "route": "/app/auth/register-request",
+  "access": "public",
+  "purpose": "Вход через Google или заявка SMS-кода по телефону.",
+  "layout": "centered_paper_max_400",
+  "blocks": [
+    "title_registration",
+    "button_google_full_width",
+    "divider_or_phone",
+    "form_fields_first_last_email_phone_dob",
+    "submit_request_code",
+    "alert_errors_including_oauth_email_missing"
+  ],
+  "navigation_targets": ["/app/auth/register-confirm", "/v1/oauth2/authorization/google"],
+  "design_notes": "Стандартная форма Mantine; телефон обязателен."
+}

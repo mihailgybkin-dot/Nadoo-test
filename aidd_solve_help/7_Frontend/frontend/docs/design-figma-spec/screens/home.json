@@ -1,0 +1,50 @@
+{
+  "screen_id": "home",
+  "name": "Главная",
+  "route": "/app",
+  "access": "public",
+  "purpose": "Точка входа: поиск, фильтры по типу и категории, карта, превью объявлений рядом; для детей — блок детских заданий; для гостя — CTA войти.",
+  "sections": [
+    {
+      "id": "search_bar",
+      "contains": ["category_popover_with_type_toggle", "text_search", "clear_button"],
+      "behavior": "Enter navigates to /app/tasks?q=..."
+    },
+    {
+      "id": "type_chips",
+      "contains": ["toggle_rental_markers", "toggle_task_markers", "active_category_chip_reset"]
+    },
+    {
+      "id": "map_embed",
+      "height_hint_px": 280,
+      "providers": ["yandex", "2gis"],
+      "controls": ["my_location_fab", "provider_segmented"],
+      "interactions": ["marker_click_opens_mini_card_overlay", "map_pan_updates_nearby_lists"]
+    },
+    {
+      "id": "nearby_tasks",
+      "title": "Задачи рядом",
+      "layout": "horizontal_scroll_cards"
+    },
+    {
+      "id": "nearby_rentals",
+      "title": "Аренда рядом",
+      "layout": "horizontal_scroll_cards",
+      "hidden_if": "user_age_under_18"
+    },
+    {
+      "id": "child_tasks_row",
+      "title": "Задания для детей",
+      "visible_if": "authenticated_and_age_under_18"
+    },
+    {
+      "id": "guest_cta_banner",
+      "position": "fixed_above_bottom_nav",
+      "text": "Войдите чтобы откликнуться или разместить объявление",
+      "link": "/app/auth/register-request",
+      "visible_if": "guest"
+    }
+  ],
+  "empty_states": ["no_tasks_nearby", "no_rentals_nearby", "no_child_tasks"],
+  "navigation_targets": ["/app/rentals/:id", "/app/tasks/:id", "/app/auth/register-request"]
+}

@@ -1,0 +1,37 @@
+# Диаграмма последовательности: UC_006 — Просматривать каталог и фильтровать
+**Дата:** 17 февраля 2026 | **UC:** UC_006
+
+---
+
+## Участники
+
+Пользователь, Frontend, Backend (Catalog API).
+
+---
+
+```plantuml
+@startuml UC_006
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Открыть каталог / применить фильтры
+FE -> BE : GET /api/products?categoryId=&brand=&minPrice=&maxPrice=&size=
+BE -> BE : SELECT products, variants (фильтры, пагинация)
+BE --> FE : 200 { items[], total }
+FE --> User : Отобразить список товаров
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/categories | Список категорий (дерево или плоский) |
+| GET | /api/products | Список товаров (фильтры: categoryId, brand, minPrice, maxPrice, size, q; пагинация: page, limit) |
+| GET | /api/products/{id} | Карточка товара с вариантами |
+
+---
+
+**Конец документа**

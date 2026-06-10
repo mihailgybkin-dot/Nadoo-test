@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nadoo - Детали аренды</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#0c0e17",
+                        "surface": "#0c0e17",
+                        "primary": "#cd96ff",
+                        "on-background": "#f0f0fd",
+                        "on-surface": "#f0f0fd",
+                        "on-surface-variant": "#aaaab7",
+                        "primary-container": "#c484ff",
+                        "surface-container-low": "#11131d",
+                        "surface-container-highest": "#222532",
+                        "outline-variant": "#464752",
+                        "secondary": "#00ecec",
+                        "tertiary": "#ff51fa"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "1rem",
+                        "lg": "2rem",
+                        "xl": "3rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "container-padding": "20px",
+                        "unit": "4px",
+                        "xl": "32px",
+                        "sm": "8px",
+                        "lg": "24px",
+                        "md": "16px",
+                        "xs": "4px",
+                        "gutter": "12px"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Manrope", "sans-serif"],
+                        "h1": ["Plus Jakarta Sans", "sans-serif"],
+                        "body-md": ["Manrope", "sans-serif"],
+                        "label-sm": ["Inter", "sans-serif"],
+                        "h2": ["Plus Jakarta Sans", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "body-lg": ["18px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                        "h1": ["32px", { "lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "letterSpacing": "0", "fontWeight": "400" }],
+                        "label-sm": ["12px", { "lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "h2": ["24px", { "lineHeight": "1.3", "letterSpacing": "-0.01em", "fontWeight": "700" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+        body {
+            background-color: #0c0e17;
+            font-family: 'Manrope', sans-serif;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+            min-height: max(884px, 100dvh);
+        }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-cyan {
+            box-shadow: 0 0 20px rgba(0, 236, 236, 0.15);
+        }
+        .text-glow {
+            text-shadow: 0 0 15px rgba(0, 236, 236, 0.4);
+        }
+        .bg-gradient-emerald {
+            background: linear-gradient(135deg, #00ecec 0%, #009393 100%);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md antialiased selection:bg-secondary/20 selection:text-secondary">
+<!-- TopAppBar Shared Component -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-label-sm tracking-tight">
+<button aria-label="Назад" class="text-secondary hover:opacity-80 transition-opacity active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full hover:bg-white/5">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">arrow_back</span>
+</button>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">Nadoo</div>
+<button aria-label="В избранное" class="text-on-surface-variant hover:text-secondary transition-colors active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full hover:bg-white/5">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">favorite</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="pt-16 pb-32">
+<!-- Image Carousel Section -->
+<section class="relative w-full h-[397px] bg-surface-container-low">
+<div class="w-full h-full overflow-hidden relative">
+<img alt="PlayStation 5" class="w-full h-full object-cover object-center" data-alt="Sleek white PlayStation 5 console standing vertically next to two DualSense controllers, dramatic moody lighting with neon cyan and purple accents, high-end tech photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnD5QozY-DXprETS1uOurxC5wvVMDKdoPR1zfMLt86BE2DbPpq-VSwkYTdy1ljl6tdsMzd3K1_OWchC5Q92uWFqVM50kWJZHH808ZGwW3UTLffgNP6CMoMn_7WNo6DFDmeAvtHqAqfNyK248Q8bpqrTGfJTcj6RjJWo80Ae27IUNIie5qMQJJGzLQ1r_4ac0QJ8iIv6jW2F6xotz42Xotl6esoQHo6HwN0me2keZo15rC9lVhhSwlhyNGDx5sfqM0VyEo_mbsIQm_z"/>
+<div class="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent"></div>
+</div>
+<!-- Carousel Indicators -->
+<div class="absolute bottom-md left-0 w-full flex justify-center gap-2 z-10">
+<div class="h-1.5 w-6 bg-secondary rounded-full shadow-[0_0_8px_rgba(0,236,236,0.6)]"></div>
+<div class="h-1.5 w-2 bg-on-surface-variant/40 rounded-full"></div>
+<div class="h-1.5 w-2 bg-on-surface-variant/40 rounded-full"></div>
+<div class="h-1.5 w-2 bg-on-surface-variant/40 rounded-full"></div>
+</div>
+<!-- Floating Category Badge -->
+<div class="absolute top-md left-container-padding glass-panel rounded-full px-3 py-1 flex items-center gap-1 z-10 glow-cyan">
+<span class="material-symbols-outlined text-secondary text-[14px]">sports_esports</span>
+<span class="font-label-sm text-label-sm text-on-surface tracking-wide uppercase">Гейминг</span>
+</div>
+</section>
+<div class="px-container-padding mt-[-20px] relative z-20 space-y-xl">
+<!-- Title & Core Info -->
+<section class="space-y-sm">
+<div class="flex justify-between items-start gap-4">
+<h1 class="font-h1 text-h1 text-on-surface leading-tight">PlayStation 5 + 2 DualSense</h1>
+</div>
+<div class="flex items-center gap-4 font-body-md text-body-md text-on-surface-variant">
+<div class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-bold text-on-surface">4.9</span>
+<span class="text-on-surface-variant text-sm">(12 отзывов)</span>
+</div>
+<div class="w-1 h-1 rounded-full bg-outline-variant"></div>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">location_on</span>
+<span>Москва, ЦАО</span>
+</div>
+</div>
+</section>
+<!-- Bento Grid: Specs -->
+<section class="grid grid-cols-2 gap-gutter">
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 glow-cyan">
+<span class="material-symbols-outlined text-secondary">verified</span>
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-1">Состояние</div>
+<div class="font-body-md text-body-md text-on-surface font-semibold">Идеальное</div>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 glow-cyan">
+<span class="material-symbols-outlined text-tertiary">calendar_clock</span>
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-1">Мин. срок</div>
+<div class="font-body-md text-body-md text-on-surface font-semibold">1 день</div>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 glow-cyan">
+<span class="material-symbols-outlined text-primary">shield_lock</span>
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-1">Залог</div>
+<div class="font-body-md text-body-md text-on-surface font-semibold">5 000 ₽</div>
+</div>
+</div>
+<div class="glass-panel rounded-xl p-md flex flex-col gap-2 glow-cyan">
+<span class="material-symbols-outlined text-secondary">local_shipping</span>
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-1">Доставка</div>
+<div class="font-body-md text-body-md text-on-surface font-semibold">Возможна</div>
+</div>
+</div>
+</section>
+<!-- Description -->
+<section>
+<h2 class="font-h2 text-h2 text-on-surface mb-md">Описание</h2>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+                    Сдаю в аренду PlayStation 5 с дисководом. В комплекте два геймпада DualSense и подписка PS Plus Deluxe с доступом к сотням игр. Консоль в идеальном состоянии, не шумит, не греется. Идеальный вариант для выходных с друзьями или чтобы пройти эксклюзивы.
+                </p>
+</section>
+<!-- Owner Profile Card -->
+<section class="glass-panel rounded-xl p-md flex items-center justify-between glow-cyan">
+<div class="flex items-center gap-md">
+<div class="w-12 h-12 rounded-full overflow-hidden border-2 border-secondary/30 relative">
+<img alt="Avatar" class="w-full h-full object-cover" data-alt="Close up portrait of a young man with a slight smile, warm studio lighting, dark background, professional photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdrRlSE2pD7DF5m7hkH9nrmvEG9MwHgBpooqD47cD4oWyQt3EPWWIZYsLc2fcI5ae57CSebimcmw6r4ypLlE_4g6KvLooZec3hXhDW57UYKDHSONJx_RquHsigt6NTbaGIA_muNfRB1MZrIYvC99rGUZYV9sFAhz2okE022d40X5CyKzdUMs73Wl6H1CWz_9liJLi4fDPdl0iXNBfdxPMvOYRRGGMvQktmQfDqPB8rlcEpihKg7LFl1QwZpm6_JlrXK03scjsc0b7O"/>
+<div class="absolute bottom-0 right-0 w-3 h-3 bg-secondary border-2 border-surface rounded-full"></div>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface font-semibold">Александр</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1 mt-1">
+<span class="material-symbols-outlined text-[14px]">task_alt</span>
+<span>15 успешных аренд</span>
+</div>
+</div>
+</div>
+<button aria-label="Написать владельцу" class="w-10 h-10 rounded-full bg-surface-container-highest/30 border border-outline-variant/30 hover:bg-surface-container-highest transition-colors flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[20px]">chat_bubble</span>
+</button>
+</section>
+<!-- Map Location -->
+<section class="space-y-md">
+<h2 class="font-h2 text-h2 text-on-surface">Местоположение</h2>
+<div class="w-full h-40 rounded-xl overflow-hidden relative border border-outline-variant/30 glow-cyan">
+<!-- Map Placeholder Image -->
+<img alt="Map" class="w-full h-full object-cover opacity-70 mix-blend-luminosity" data-alt="abstract stylized dark mode map view of city streets with emerald green glowing lines for traffic" data-location="Москва" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB29pPPWJUsltqqTYgdM-Cag6Weob3MT4kde6yhhOd1k3Ddl6YYlieCri1iJR42cdRjKiAjpyTNOs6wuguwJjCKTa0MXx_gY9kXRQIIRanCSl7Qi_AqWmWDGw0hVZVyz3XSoeKd05XtvIzSDykL5KgoKgvdpgoXQND3BjKCeTUDusfIOUkHxXLZu7Ugdkhk8I9LTZtF1xPYG8U2YmtnVzhPSdGBwfA0XCBsOzxaAD1DqpRDChemb9e26CDBrgw-zVvgRqq8C9Wes6Qf"/>
+<div class="absolute inset-0 bg-secondary/10"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low/90 to-transparent"></div>
+<!-- Location Pin Overlay -->
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<div class="w-12 h-12 bg-secondary/20 rounded-full flex items-center justify-center animate-pulse">
+<div class="w-8 h-8 bg-secondary rounded-full flex items-center justify-center border-2 border-surface shadow-[0_0_15px_rgba(0,236,236,0.8)]">
+<span class="material-symbols-outlined text-background text-[18px]" style="font-variation-settings: 'FILL' 1;">location_on</span>
+</div>
+</div>
+<div class="mt-2 px-3 py-1 bg-surface-container-highest/90 backdrop-blur rounded-full border border-outline-variant/50">
+<span class="font-label-sm text-label-sm text-on-surface">м. Китай-город</span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- Fixed Bottom Action Bar -->
+<div class="fixed bottom-0 w-full z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-1">Аренда</span>
+<div class="flex items-baseline gap-1">
+<span class="font-h1 text-h1 text-secondary text-glow tracking-tight leading-none">30 $</span>
+<span class="font-body-md text-body-md text-on-surface-variant">/ день</span>
+</div>
+</div>
+<button class="bg-gradient-emerald text-background font-label-sm text-label-sm uppercase tracking-widest px-lg py-3.5 rounded-full shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-95 transition-all duration-200 font-bold flex items-center gap-2">
+            Забронировать
+            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</body></html>

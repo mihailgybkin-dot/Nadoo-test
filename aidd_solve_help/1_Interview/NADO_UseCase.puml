@@ -1,0 +1,250 @@
+@startuml NADO_UseCase
+!theme plain
+skinparam usecase {
+  BackgroundColor<<mvp>> #E8F5E9
+  BorderColor<<mvp>> #2E7D32
+  BackgroundColor<<queue2>> #E3F2FD
+  BorderColor<<queue2>> #1565C0
+  BackgroundColor<<queue3>> #FFF3E0
+  BorderColor<<queue3>> #E65100
+  BackgroundColor<<admin>> #FCE4EC
+  BorderColor<<admin>> #C2185B
+}
+skinparam actor {
+  BackgroundColor #BBDEFB
+  BorderColor #1976D2
+}
+
+title NADO — Платформа аренды и handyman-заданий\nПолная схема Use Case
+
+left to right direction
+
+' ============ АКТОРЫ ============
+actor "Гость" as Guest
+actor "Пользователь\n(авторизованный)" as User
+actor "Верифицированный\nпользователь" as Verified
+actor "Родитель" as Parent
+actor "Ребёнок" as Child
+actor "CEO" as CEO
+
+' Наследование ролей
+User -up-|> Guest
+Verified -up-|> User
+Parent -up-|> User
+Child -up-|> User
+
+' ============ СИСТЕМА ============
+rectangle "NADO" {
+
+  ' ---------- АВТОРИЗАЦИЯ ----------
+  package "Авторизация и профиль" {
+    usecase "Регистрация по телефону" as UC_Reg <<mvp>>
+    usecase "Вход по СМС-коду" as UC_Login <<mvp>>
+    usecase "Подтверждение личности\n(верификация по документу)" as UC_Verify <<mvp>>
+    usecase "Подписание оферты" as UC_Offer <<mvp>>
+    usecase "Двухфакторная аутентификация" as UC_2FA <<queue2>>
+    
+    UC_Login ..> UC_Reg : <<include>>
+    UC_Verify ..> UC_Offer : <<include>>
+  }
+
+  ' ---------- ГЛАВНЫЙ ЭКРАН И ПОИСК ----------
+  package "Главный экран и поиск" {
+    usecase "Просмотр карты" as UC_Map <<mvp>>
+    usecase "Просмотр точек аренды" as UC_PointsRent <<mvp>>
+    usecase "Просмотр точек заданий" as UC_PointsTask <<mvp>>
+    usecase "Выбор раздела\n(аренда/задания)" as UC_Switch <<mvp>>
+    usecase "Просмотр деталей объявления" as UC_ViewAd <<mvp>>
+    
+    UC_Map ..> UC_PointsRent : <<include>>
+    UC_Map ..> UC_PointsTask : <<include>>
+    UC_Map ..> UC_Switch : <<include>>
+  }
+
+  ' ---------- ЛИЧНЫЙ КАБИНЕТ ----------
+  package "Личный кабинет" {
+    usecase "Открыть личный кабинет" as UC_Profile <<mvp>>
+    usecase "Настройки" as UC_Settings <<mvp>>
+    usecase "Тема (светлая/тёмная)" as UC_Theme
+    usecase "Системные уведомления" as UC_NotifSettings
+    usecase "Сохранение фото" as UC_PhotoSave
+    usecase "Способы оплаты" as UC_PaymentMethods <<queue2>>
+    usecase "Добавить карту" as UC_AddCard <<queue2>>
+    usecase "Оферта (текст)" as UC_OfferText
+    usecase "Поддержка" as UC_Support
+    usecase "Чат с поддержкой" as UC_SupportChat
+    usecase "Позвонить в поддержку" as UC_SupportCall
+    usecase "Акции" as UC_Promo
+    
+    UC_Profile ..> UC_Settings : <<include>>
+    UC_Profile ..> UC_Promo : <<include>>
+    UC_Settings ..> UC_Theme : <<include>>
+    UC_Settings ..> UC_NotifSettings : <<include>>
+    UC_Settings ..> UC_PhotoSave : <<include>>
+    UC_Settings ..> UC_2FA : <<include>>
+    UC_PaymentMethods ..> UC_AddCard : <<include>>
+    UC_Support ..> UC_SupportChat : <<include>>
+    UC_Support ..> UC_SupportCall : <<include>>
+  }
+
+  ' ---------- АРЕНДА ----------
+  package "Аренда" {
+    usecase "Сдать в аренду" as UC_RentOut <<mvp>>
+    usecase "Создать объявление аренды" as UC_CreateRentAd <<mvp>>
+    usecase "Арендовать" as UC_Rent <<mvp>>
+    usecase "Чат с арендодателем" as UC_ChatRent <<mvp>>
+    usecase "Фото повреждений\nпри получении" as UC_PhotoDamage <<mvp>>
+    usecase "Подписание договора аренды" as UC_SignContract <<mvp>>
+    usecase "Списание депозита" as UC_DepositHold <<queue2>>
+    usecase "Список моих аренд" as UC_MyRentals <<mvp>>
+    usecase "Активные аренды" as UC_ActiveRentals
+    usecase "Завершение аренды\n(возврат вещи)" as UC_FinishRent <<mvp>>
+    usecase "Завершённые аренды" as UC_DoneRentals
+    usecase "Претензии при возврате\n/ страховой случай" as UC_Claims <<mvp>>
+    usecase "Завершение офлайн\n(Bluetooth)" as UC_OfflineFinish <<mvp>>
+    
+    UC_Rent ..> UC_ViewAd : <<include>>
+    UC_Rent ..> UC_ChatRent : <<include>>
+    UC_Rent ..> UC_PhotoDamage : <<include>>
+    UC_Rent ..> UC_SignContract : <<include>>
+    UC_Rent ..> UC_DepositHold : <<include>>
+    UC_FinishRent <.. UC_Claims : <<extend>>
+    UC_FinishRent <.. UC_OfflineFinish : <<extend>>
+    
+    UC_RentOut ..> UC_CreateRentAd : <<include>>
+    UC_RentOut ..> UC_Verify : <<include>>
+    UC_MyRentals ..> UC_ActiveRentals : <<include>>
+    UC_MyRentals ..> UC_DoneRentals : <<include>>
+  }
+
+  ' ---------- ЗАДАНИЯ ----------
+  package "Задания" {
+    usecase "Создать задание" as UC_CreateTask <<mvp>>
+    usecase "Взять задание в работу" as UC_TakeTask <<mvp>>
+    usecase "Чат с исполнителем" as UC_ChatTask <<mvp>>
+    usecase "Мои задания" as UC_MyTasks <<mvp>>
+    usecase "Список моих заданий" as UC_MyTaskList
+    usecase "Выполняю" as UC_Execute <<mvp>>
+    usecase "Список взятых заданий" as UC_TakenTasks
+    usecase "Отметить выполнение" as UC_MarkDone <<mvp>>
+    usecase "Подтвердить выполнение" as UC_ConfirmDone <<mvp>>
+    
+    UC_TakeTask ..> UC_ViewAd : <<include>>
+    UC_TakeTask ..> UC_ChatTask : <<include>>
+    UC_TakeTask ..> UC_Verify : <<include>>
+    UC_Execute ..> UC_TakenTasks : <<include>>
+    UC_Execute ..> UC_MarkDone : <<include>>
+    UC_MyTasks ..> UC_MyTaskList : <<include>>
+    UC_MarkDone ..> UC_ConfirmDone : <<include>>
+  }
+
+  ' ---------- СЕМЕЙНЫЙ КАБИНЕТ ----------
+  package "Семейный кабинет" <<queue2>> {
+    usecase "Кабинет родителя" as UC_ParentCab <<queue2>>
+    usecase "Кабинет ребёнка" as UC_ChildCab <<queue2>>
+    usecase "Создать задание для ребёнка" as UC_CreateChildTask <<queue2>>
+    usecase "Уведомление о новом задании" as UC_ChildNotif <<queue2>>
+    usecase "Выполнить задание ребёнком" as UC_ChildExecute <<queue2>>
+    usecase "Отправить голос/видео ответ" as UC_ChildAnswer
+    usecase "Подтвердить выполнение\n(родителем)" as UC_ParentConfirm <<queue2>>
+    usecase "Чат с родителем" as UC_ChildChat
+    
+    UC_ParentCab ..> UC_CreateChildTask : <<include>>
+    UC_CreateChildTask ..> UC_ChildNotif : <<include>>
+    UC_ChildCab ..> UC_ChildExecute : <<include>>
+    UC_ChildExecute ..> UC_ChildAnswer : <<include>>
+    UC_ChildExecute ..> UC_ChildChat : <<include>>
+    UC_ChildExecute ..> UC_ParentConfirm : <<include>>
+  }
+
+  ' ---------- КОШЕЛЁК ----------
+  package "Кошелёк" <<queue2>> {
+    usecase "Кошелёк" as UC_Wallet <<queue2>>
+    usecase "Просмотр баланса" as UC_Balance
+    usecase "Пополнить баланс" as UC_TopUp
+    usecase "Вывести средства" as UC_Withdraw
+    usecase "История транзакций" as UC_History
+    usecase "Замороженные средства" as UC_Frozen
+    usecase "Списать за аренду\n(на кошелёк арендодателя)" as UC_PayLandlord <<queue3>>
+    usecase "Списать за задание\n(на кошелёк исполнителя)" as UC_PayExecutor <<queue3>>
+    usecase "Списать за задание ребёнку" as UC_PayChild <<queue3>>
+    
+    UC_Wallet ..> UC_Balance : <<include>>
+    UC_Wallet ..> UC_TopUp : <<include>>
+    UC_Wallet ..> UC_Withdraw : <<include>>
+    UC_Wallet ..> UC_History : <<include>>
+    UC_Wallet ..> UC_Frozen : <<include>>
+    UC_FinishRent ..> UC_PayLandlord : <<include>>
+    UC_ConfirmDone ..> UC_PayExecutor : <<include>>
+    UC_ParentConfirm ..> UC_PayChild : <<include>>
+  }
+
+  ' ---------- CEO ДАШБОРД ----------
+  package "Администрирование" <<admin>> {
+    usecase "Дашборд CEO" as UC_Dashboard <<admin>>
+    usecase "Количество пользователей" as UC_StatUsers
+    usecase "Количество объявлений" as UC_StatAds
+    usecase "Завершённые аренды/задания" as UC_StatDone
+    usecase "Суммы транзакций" as UC_StatMoney
+    usecase "Комиссия сервиса" as UC_StatCommission
+    usecase "тест" as test
+
+    UC_Dashboard ..> test : <<include>>
+    UC_Dashboard ..> UC_StatUsers : <<include>>
+    UC_Dashboard ..> UC_StatAds : <<include>>
+    UC_Dashboard ..> UC_StatDone : <<include>>
+    UC_Dashboard ..> UC_StatMoney : <<include>>
+    UC_Dashboard ..> UC_StatCommission : <<include>>
+  }
+}
+
+' ============ СВЯЗИ АКТОРОВ И USE CASE ============
+
+' Гость
+Guest --> UC_Reg
+Guest --> UC_Login
+Guest --> UC_Map
+
+' Пользователь (авторизованный)
+User --> UC_Profile
+User --> UC_OfferText
+User --> UC_Support
+User --> UC_Map
+
+' Верифицированный
+Verified --> UC_Rent
+Verified --> UC_RentOut
+Verified --> UC_TakeTask
+Verified --> UC_Execute
+Verified --> UC_ChatRent
+Verified --> UC_ChatTask
+Verified --> UC_CreateRentAd
+Verified --> UC_CreateTask
+
+' Родитель
+Parent --> UC_ParentCab
+Parent --> UC_CreateChildTask
+Parent --> UC_ParentConfirm
+
+' Ребёнок
+Child --> UC_ChildCab
+Child --> UC_ChildExecute
+Child --> UC_ChildNotif
+
+' CEO
+CEO --> UC_Dashboard
+
+' Кошелёк — верифицированный и родитель/ребёнок
+Verified --> UC_Wallet
+Parent --> UC_Wallet
+Child --> UC_Wallet
+
+legend right
+  |= Цвет |= Очередь |
+  | <#E8F5E9> MVP | Первый запуск |
+  | <#E3F2FD> 2-я очередь | Кошелёк, семейный кабинет |
+  | <#FFF3E0> 3-я очередь | Монетизация, выплаты |
+  | <#FCE4EC> Админ | CEO-дашборд |
+endlegend
+
+@enduml

@@ -1,0 +1,24 @@
+# Data Model (срез UC_010) — Управление товарами (admin)
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез: **categories**, **products**, **product_variants**. Операции: INSERT, UPDATE, DELETE для products и product_variants (роль admin). Поля по ERD_logic.
+
+---
+
+## Трассируемость
+
+| Логическая сущность | Физическая таблица | Операции UC_010 |
+|--------------------|--------------------|------------------|
+| Product | products | CRUD (admin) |
+| ProductVariant | product_variants | CRUD (admin) |
+| Category | categories | SELECT (выбор категории при создании товара) |
+
+REQ-008, BR-006.
+
+---
+
+**Конец документа**

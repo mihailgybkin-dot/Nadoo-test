@@ -1,0 +1,30 @@
+# OpenAPI фрагмент: UC_010 — Принудительное/офлайн завершение
+
+openapi: 3.0.3
+info:
+  title: UC_010 Принудительное завершение сделки
+  version: 1.0.0
+
+paths:
+  /deals/{id}/force-complete:
+    post:
+      summary: Принудительно завершить сделку аренды или задания
+      description: UC_010. F-011. Доступ: поддержка/админ. Расширяет UC_007, UC_008.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+                outcome: { type: string, enum: [complete_with_payout, cancel_with_refund] }
+      responses:
+        '200': { description: Сделка завершена или отменена }
+        '403': { description: Недостаточно прав }
+        '400': { description: Сделка не в статусе active или уже завершена }
+        '404': { description: Сделка не найдена }

@@ -1,0 +1,49 @@
+# OpenAPI срез UC_013 — Просматривать все заказы (admin)
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/admin/orders:
+    get:
+      summary: Список всех заказов
+      description: UC_013. Только роль admin.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer }
+        - name: limit
+          in: query
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING_PAYMENT, PAID, SHIPPED, DELIVERED, CANCELLED] }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+                  total: { type: integer }
+        '403': { description: Не admin }
+  /api/admin/orders/{id}:
+    get:
+      summary: Детали заказа (любого)
+      description: UC_013.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Заказ с позициями и данными пользователя }
+        '403': { description: Не admin }
+        '404': { description: Не найден }
+```
+
+---
+
+**Трассируемость:** UC_013, REQ-008, BR-002.
+
+**Конец документа**

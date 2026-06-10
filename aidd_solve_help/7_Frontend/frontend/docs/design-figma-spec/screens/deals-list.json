@@ -1,0 +1,23 @@
+{
+  "screen_id": "deals_list",
+  "name": "Мои сделки",
+  "route": "/app/deals",
+  "access": "authenticated",
+  "purpose": "Список сделок аренды и заданий с статусом.",
+  "header": { "title": "🤝 Мои сделки", "style": "white_bar_border_bottom" },
+  "list_card": [
+    "icon_rental_or_task",
+    "deal_type_label",
+    "status_badge_colors_draft_yellow_active_blue_return_orange_completed_green_cancelled_red",
+    "date_optional",
+    "amount_optional"
+  ],
+  "empty_state": {
+    "emoji": "🤝",
+    "title": "Сделок пока нет",
+    "subtitle": "Найдите нужную вещь или задание и создайте сделку",
+    "ctas": ["/app/tasks", "/app/rentals"]
+  },
+  "navigation_targets": ["/app/deals/:dealId"],
+  "design_notes": "Карточки на светло-сером фоне #f8f9fa, скругление 16."
+}

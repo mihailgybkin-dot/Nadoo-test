@@ -1,0 +1,31 @@
+{
+  "screen_id": "create_hub",
+  "name": "Создать объявление (хаб)",
+  "route": "/app/create",
+  "access": "authenticated",
+  "purpose": "Выбор типа объявления перед формой.",
+  "cards": [
+    {
+      "id": "rental",
+      "title": "Аренда",
+      "subtitle": "Сдать вещь в аренду и получать доход",
+      "link": "/app/listings/rental/create",
+      "visual": "light_blue_gradient"
+    },
+    {
+      "id": "rental_car",
+      "title": "Сдать автомобиль",
+      "subtitle": "Зарабатывайте на своём авто",
+      "link": "/app/listings/rental/create?category=car",
+      "visual": "indigo_gradient"
+    },
+    {
+      "id": "task",
+      "title": "Задание",
+      "subtitle": "Опубликовать задачу и найти исполнителя",
+      "link": "/app/listings/task/create",
+      "visual": "green_gradient"
+    }
+  ],
+  "design_notes": "Три крупные tappable карточки в столбик, иконки-эмодзи в макете приемлемы."
+}

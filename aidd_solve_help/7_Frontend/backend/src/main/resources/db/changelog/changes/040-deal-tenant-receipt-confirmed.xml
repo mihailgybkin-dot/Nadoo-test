@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="040-deal-tenant-receipt-confirmed" author="aidd">
+        <addColumn tableName="deals">
+            <column name="tenant_receipt_confirmed_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <sql>
+            UPDATE deals
+            SET tenant_receipt_confirmed_at = COALESCE(landlord_handover_confirmed_at, started_at, NOW())
+            WHERE deal_type = 'rental'
+              AND first_period_paid_to_landlord = true
+              AND tenant_receipt_confirmed_at IS NULL;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

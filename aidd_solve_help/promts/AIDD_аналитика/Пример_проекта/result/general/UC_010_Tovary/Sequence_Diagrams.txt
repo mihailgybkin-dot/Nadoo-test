@@ -1,0 +1,43 @@
+# Диаграмма последовательности: UC_010 — Управлять товарами
+**Дата:** 17 февраля 2026 | **UC:** UC_010
+
+---
+
+## Участники
+
+Администратор, Frontend, Backend. Роль admin.
+
+---
+
+```plantuml
+@startuml UC_010
+actor Admin
+participant FE as Frontend
+participant BE as Backend
+Admin -> FE : Создать товар (name, categoryId, brand, images)
+FE -> BE : POST /api/admin/products (Bearer admin)
+BE --> FE : 201 { product }
+Admin -> FE : Добавить варианты (size, color, price, stock)
+FE -> BE : POST /api/admin/products/{id}/variants
+BE --> FE : 201
+FE --> Admin : Товар создан
+@enduml
+```
+
+---
+
+## API (admin)
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/admin/products | Список товаров |
+| POST | /api/admin/products | Создать товар |
+| PATCH | /api/admin/products/{id} | Обновить товар |
+| DELETE | /api/admin/products/{id} | Удалить товар |
+| POST | /api/admin/products/{id}/variants | Добавить вариант |
+| PATCH | /api/admin/variants/{id} | Обновить вариант |
+| DELETE | /api/admin/variants/{id} | Удалить вариант |
+
+---
+
+**Конец документа**

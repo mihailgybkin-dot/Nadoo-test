@@ -1,0 +1,39 @@
+# OpenAPI фрагмент: UC_013 — Уведомления
+
+openapi: 3.0.3
+info:
+  title: UC_013 Уведомления
+  version: 1.0.0
+
+paths:
+  /users/me/notification-settings:
+    get:
+      summary: Получить настройки уведомлений
+      description: UC_013. Каналы: push, Telegram. Т17.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  push_enabled: { type: boolean }
+                  telegram_enabled: { type: boolean }
+                  telegram_chat_id: { type: string }
+        '401': { description: Не авторизован }
+    put:
+      summary: Обновить настройки уведомлений
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                push_enabled: { type: boolean }
+                telegram_enabled: { type: boolean }
+                telegram_chat_id: { type: string }
+      responses:
+        '200': { description: Настройки обновлены }
+        '401': { description: Не авторизован }
+
+# Отправка уведомлений инициируется системой по событиям (UC_009 и др.), не пользователем; внешний вызов Telegram API — внутренняя реализация.

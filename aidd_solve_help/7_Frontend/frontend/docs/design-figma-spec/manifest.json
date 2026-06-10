@@ -1,0 +1,33 @@
+{
+  "project": "Nadoo",
+  "platform": "web_responsive_mobile_first",
+  "base_path": "/app",
+  "spec_version": "1.0",
+  "screens": [
+    { "id": "app_shell", "file": "screens/app-shell.json", "route": "(layout)", "name": "Оболочка приложения" },
+    { "id": "home", "file": "screens/home.json", "route": "/app", "name": "Главная" },
+    { "id": "map", "file": "screens/map.json", "route": "/app/map", "name": "Карта" },
+    { "id": "rental_detail", "file": "screens/rental-detail.json", "route": "/app/rentals/:id", "name": "Карточка аренды" },
+    { "id": "task_detail", "file": "screens/task-detail.json", "route": "/app/tasks/:id", "name": "Карточка задания" },
+    { "id": "task_listings", "file": "screens/task-listings.json", "route": "/app/tasks", "name": "Список заданий" },
+    { "id": "rentals_my", "file": "screens/rentals-my.json", "route": "/app/rentals", "name": "Мои аренды" },
+    { "id": "create_hub", "file": "screens/create-hub.json", "route": "/app/create", "name": "Создать объявление" },
+    { "id": "create_rental", "file": "screens/create-rental.json", "route": "/app/listings/rental/create", "name": "Создание аренды" },
+    { "id": "create_task", "file": "screens/create-task.json", "route": "/app/listings/task/create", "name": "Создание задания" },
+    { "id": "task_responses", "file": "screens/task-responses.json", "route": "/app/tasks/:id/responses", "name": "Отклики" },
+    { "id": "task_executor_confirm", "file": "screens/task-executor-confirm.json", "route": "/app/tasks/:id/selected/:executorId", "name": "Подтверждение исполнителя" },
+    { "id": "register_request", "file": "screens/register-request.json", "route": "/app/auth/register-request", "name": "Регистрация" },
+    { "id": "register_confirm", "file": "screens/register-confirm.json", "route": "/app/auth/register-confirm", "name": "Код SMS" },
+    { "id": "oauth_callback", "file": "screens/oauth-callback.json", "route": "/app/auth/oauth-callback", "name": "OAuth callback" },
+    { "id": "profile", "file": "screens/profile.json", "route": "/app/profile", "name": "Профиль" },
+    { "id": "verification", "file": "screens/verification.json", "route": "/app/verification", "name": "Верификация" },
+    { "id": "offer_sign", "file": "screens/offer-sign.json", "route": "/app/offers/sign", "name": "Оферта" },
+    { "id": "chats_list", "file": "screens/chats-list.json", "route": "/app/chats", "name": "Список чатов" },
+    { "id": "chat_room", "file": "screens/chat-room.json", "route": "/app/chats/:chatId", "name": "Чат" },
+    { "id": "deals_list", "file": "screens/deals-list.json", "route": "/app/deals", "name": "Сделки" },
+    { "id": "deal_detail", "file": "screens/deal-detail.json", "route": "/app/deals/:dealId", "name": "Детали сделки" },
+    { "id": "wallet", "file": "screens/wallet.json", "route": "/app/wallet", "name": "Кошелёк" },
+    { "id": "nado_market", "file": "screens/nado-market.json", "route": "/app/nado-market", "name": "Надо маркет" },
+    { "id": "ceo_dashboard", "file": "screens/ceo-dashboard.json", "route": "/app/ceo/dashboard", "name": "CEO dashboard" }
+  ]
+}

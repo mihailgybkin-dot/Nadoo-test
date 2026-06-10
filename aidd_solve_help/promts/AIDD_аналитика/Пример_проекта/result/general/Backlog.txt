@@ -1,0 +1,997 @@
+# Беклог задач для реализации MVP (Д3–Д5)
+# Интернет-магазин брендовой одежды и косметики
+
+**Дата создания:** 17 февраля 2026  
+**Версия:** 1.0  
+**Статус:** Черновик
+
+---
+
+## 1. Общая информация
+
+**Цель:** Распределить приоритетные User Stories из roadmap_2 (только MVP) по дням Д3–Д5 и нарезать их на технические задачи с привязкой к созданным артефактам (Use Cases, вертикальным срезам, ERD, компонентам, OpenAPI, ISD).
+
+**Источники:**
+- План: `info/roadmap_2.txt` (дни, User Stories, сервисы, интеграции)
+- Артефакты: `result/` (Use_Case_Registry, вертикальные срезы UC_001–UC_014, ERD_logic, Business_Rules_Catalog, C4lvl3, SYSTEM_ARCHITECTURE, ISD, OpenAPI_final_consolidation)
+
+**Подход:**
+- **Беклог строится по плану roadmap_2:** структура дней и блоков из roadmap.
+- **Задачи нарезаются по артефактам:** каждая задача ссылается на UC, компонент C4, сущности ERD, бизнес-правила, endpoints OpenAPI, экраны ISD.
+
+---
+
+## 2. Структура дней (из roadmap_2)
+
+| День | Дата | Фокус | User Stories (MVP) |
+|------|------|-------|---------------------|
+| Д3 | 28 февраля | Фронтенд: SPA, UI/UX дизайн, все экраны интерфейса | Все экраны ISD: auth, каталог, корзина, checkout, профиль, заказы, админка |
+| Д4 | 3 марта | Бэкенд: Keycloak + User Service + Product Catalog Service | AUTH-001, AUTH-002, US-001, US-002, PCS-001–PCS-006 |
+| Д5 | 5 марта | Бэкенд: Order + Payment + Delivery + E2E интеграции | OS-001–OS-004, PS-001, PS-002, DS-001–DS-003 |
+
+---
+
+## 3. ДЕНЬ 3 (28 февраля): Фронтенд — SPA, UI/UX, дизайн, все экраны
+
+**Цель:** Разработать полноценный фронтенд-приложение с современным дизайном и всеми экранами интерфейса. Бэкенд будет интегрирован на Д4–Д5, поэтому на Д3 используются mock-данные и заглушки API.
+
+### Блок 1: Настройка проекта, дизайн-система, UI-kit (09:00–10:30)
+
+#### Задача Д3-001: Создание SPA-проекта и дизайн-системы
+
+**Описание:** Настроить React/Vue проект с TypeScript, выбрать UI-библиотеку, создать дизайн-систему (цвета, шрифты, компоненты), каркас Layout.
+
+**Артефакты / ссылки:**
+- **ISD** (все экраны): структура навигации, URL-схема (/app/*).
+- **USER_PERSONAS** (Мария, Дарья, Алексей): целевая аудитория для UX.
+- **Vision Document**: брендинг «интернет-магазин брендовой одежды и косметики».
+
+**Требования:**
+1. Создать проект: React + TypeScript + Vite (или Next.js).
+2. Выбрать UI-kit: Tailwind CSS + shadcn/ui (или MUI, Ant Design, Chakra UI).
+3. Дизайн-система:
+   - Цветовая палитра (primary, secondary, accent, neutral, error, success).
+   - Типографика (заголовки H1–H6, body, caption).
+   - Компоненты: Button, Input, Card, Modal, Toast/Notification.
+4. Layout-компонент:
+   - Header: лого, меню навигации (Каталог, Корзина, Профиль, Админка для admin), состояние авторизации (кнопка «Войти» или имя пользователя).
+   - Footer: ссылки, копирайт.
+   - Sidebar (опционально для каталога/фильтров).
+5. Mock Keycloak auth: заглушка для входа/выхода (localStorage для имитации токена).
+6. Роутинг: React Router (или Next.js pages), все маршруты из ISD.
+
+**Критерии приёмки:**
+- [ ] Проект запускается (npm run dev).
+- [ ] Header и Footer отображаются на всех страницах.
+- [ ] Дизайн-система задокументирована (Storybook или README).
+- [ ] Mock-авторизация работает (имитация входа/выхода).
+
+**Оценка:** 1–1.5 часа (setup + UI-kit + Layout).
+
+---
+
+#### Задача Д3-002: Экраны авторизации (Login, Register, Forgot Password)
+
+**Описание:** Реализовать страницы входа, регистрации, восстановления пароля с формами и mock-логикой.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [5.1], [5.2], [5.3]): /app/auth/login, /register, /forgot-password.
+- **UC_001, UC_002, UC_003** (вертикальные срезы): Use Cases входа, регистрации, восстановления пароля.
+- **USER_PERSONAS** (Мария): сценарий «Регистрация и первая покупка».
+
+**Требования:**
+1. Страницы:
+   - /app/auth/login: форма (email, password), кнопка «Войти», ссылка на регистрацию и восстановление пароля.
+   - /app/auth/register: форма (email, password, firstName, lastName), кнопка «Зарегистрироваться».
+   - /app/auth/forgot-password: форма (email), кнопка «Восстановить пароль».
+2. Mock-логика: при отправке формы — сохранить данные в localStorage, имитировать «успешный вход» → редирект на /app/catalog.
+3. Валидация форм: email формат, обязательные поля, минимальная длина пароля.
+4. UI: современный дизайн, responsive (мобильная версия).
+
+**Критерии приёмки:**
+- [ ] Все 3 страницы авторизации реализованы.
+- [ ] Формы валидируются; ошибки отображаются.
+- [ ] Mock-вход работает: после «входа» пользователь видит своё имя в Header.
+- [ ] Responsive дизайн (проверка на мобильном разрешении).
+
+**Оценка:** 1–1.5 часа (формы + валидация + mock).
+
+---
+
+### Блок 2: Каталог, карточка товара, корзина (10:45–12:30)
+
+#### Задача Д3-003: Экраны каталога и карточки товара
+
+**Описание:** Реализовать страницы каталога товаров с фильтрами и карточку товара с выбором варианта. Mock-данные для товаров.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [1.1], [1.2]): /app/catalog, /app/catalog/product/{id}.
+- **UC_006** (Каталог): Use Case, фильтры, пагинация.
+- **ERD_logic** (сущности Product, ProductVariant, Category): структура данных для mock.
+- **USER_PERSONAS** (Дарья): сценарий «Покупка с использованием фильтров».
+
+**Требования:**
+1. /app/catalog:
+   - Сетка карточек товаров (фото, название, бренд, цена, кнопка «В корзину»).
+   - Фильтры (боковая панель или модалка): категория (дропдаун), бренд (чекбоксы), диапазон цен (слайдер), размер (чекбоксы).
+   - Пагинация (или infinite scroll).
+   - Mock-данные: 10–15 товаров с фото (placeholder или unsplash), категории (Одежда, Косметика), бренды.
+2. /app/catalog/product/{id}:
+   - Галерея фото товара, название, описание, бренд, цена.
+   - Выбор варианта: размер (dropdown/radio), цвет (цветные кружки).
+   - Количество (input number), кнопка «Добавить в корзину» (mock: сохранить в localStorage или React Context).
+   - Индикатор наличия (stock_quantity > 0).
+3. Responsive дизайн (мобильная версия).
+
+**Критерии приёмки:**
+- [ ] Каталог отображает товары; фильтры работают (на клиенте по mock-данным).
+- [ ] Карточка товара: фото, описание, выбор варианта, кнопка «В корзину».
+- [ ] При добавлении в корзину — счётчик в Header обновляется.
+- [ ] Responsive (проверка на мобильном).
+
+**Оценка:** 1.5–2 часа (вёрстка, mock-данные, фильтры).
+
+---
+
+#### Задача Д3-004: Экран корзины
+
+**Описание:** Реализовать страницу корзины с позициями, изменением количества, удалением, итоговой суммой.
+
+**Артефакты / ссылки:**
+- **ISD** (экран [2.1]): /app/cart.
+- **UC_007** (Корзина): Use Case.
+- **ERD_logic** (сущность CartItem): структура данных.
+
+**Требования:**
+1. /app/cart:
+   - Список позиций (фото, название, вариант [размер, цвет], цена, количество, итого по позиции, кнопка «Удалить»).
+   - Изменение количества (input number или +/- кнопки).
+   - Итоговая сумма (сумма всех позиций).
+   - Кнопка «Оформить заказ» → переход на /app/checkout.
+   - Если корзина пуста — сообщение «Корзина пуста», кнопка «В каталог».
+2. Mock-логика: корзина в React Context или localStorage.
+3. Responsive дизайн.
+
+**Критерии приёмки:**
+- [ ] Корзина отображается с позициями из mock-данных.
+- [ ] Изменение количества и удаление работают.
+- [ ] Итоговая сумма пересчитывается.
+- [ ] Кнопка «Оформить заказ» ведёт на checkout.
+
+**Оценка:** 1–1.5 часа (вёрстка, логика корзины).
+
+---
+
+### Блок 3: Checkout, профиль, заказы, админка (13:30–15:00+)
+
+#### Задача Д3-005: Экран оформления заказа (Checkout)
+
+**Описание:** Реализовать страницу оформления заказа: выбор адреса, способа доставки, подтверждение.
+
+**Артефакты / ссылки:**
+- **ISD** (экран [2.2]): /app/checkout.
+- **UC_009** (Оформление заказа): Use Case, Sequence.
+
+**Требования:**
+1. /app/checkout:
+   - Шаги (Stepper или секции): 1) Адрес доставки, 2) Способ доставки, 3) Подтверждение.
+   - Шаг 1: выбор адреса из списка (mock: 2–3 адреса) или форма «Добавить новый адрес».
+   - Шаг 2: выбор способа доставки (ПВЗ СДЭК [mock: список ПВЗ] или курьер), расчёт стоимости (mock: фиксированная сумма).
+   - Шаг 3: итог (товары, адрес, доставка, итого), кнопка «Подтвердить заказ» → mock: редирект на /app/orders/{mockId}/payment.
+2. Responsive дизайн.
+
+**Критерии приёмки:**
+- [ ] Все шаги checkout реализованы.
+- [ ] Выбор адреса и способа доставки работает.
+- [ ] Кнопка «Подтвердить» ведёт на страницу оплаты (mock).
+
+**Оценка:** 1.5–2 часа (multi-step form, вёрстка).
+
+---
+
+#### Задача Д3-006: Экраны профиля и адресов
+
+**Описание:** Реализовать страницы личного кабинета: профиль пользователя и управление адресами.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [3.1], [3.2]): /app/profile, /app/profile/addresses.
+- **UC_004, UC_005** (вертикальные срезы): Use Cases профиля и адресов.
+
+**Требования:**
+1. /app/profile:
+   - Форма редактирования: firstName, lastName, email (readonly), phone.
+   - Кнопка «Сохранить» (mock: сохранить в localStorage).
+2. /app/profile/addresses:
+   - Список адресов (mock: 2–3 адреса), кнопки «Редактировать», «Удалить», метка «По умолчанию».
+   - Кнопка «+ Добавить адрес» → модалка или отдельная страница с формой (label, city, street, building, apartment, postalCode).
+3. Responsive дизайн.
+
+**Критерии приёмки:**
+- [ ] Профиль: форма, кнопка «Сохранить» (mock).
+- [ ] Адреса: список, добавление/редактирование/удаление (mock).
+
+**Оценка:** 1–1.5 часа (формы, списки).
+
+---
+
+#### Задача Д3-007: Экраны списка заказов и деталей заказа
+
+**Описание:** Реализовать страницы «Мои заказы» и детали заказа.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [3.3], [3.4]): /app/profile/orders, /app/profile/orders/{id}.
+- **UC_012** (Мои заказы): Use Case.
+
+**Требования:**
+1. /app/profile/orders:
+   - Список заказов (mock: 3–5 заказов) с номером, датой, статусом, суммой.
+   - Клик на заказ → переход на /app/profile/orders/{id}.
+2. /app/profile/orders/{id}:
+   - Детали заказа: номер, дата, статус (бейдж), позиции (название, вариант, цена, количество), адрес доставки, стоимость доставки, итого.
+   - Кнопка «Отменить заказ» (если статус PENDING_PAYMENT/PAID) (mock: изменить статус на CANCELLED).
+   - Трек-номер (если есть), кнопка «Отследить» (заглушка).
+3. Responsive дизайн.
+
+**Критерии приёмки:**
+- [ ] Список заказов отображается.
+- [ ] Детали заказа: позиции, статус, кнопка «Отменить» (mock).
+
+**Оценка:** 1–1.5 часа (списки, детали).
+
+---
+
+#### Задача Д3-008: Админка (категории, товары, заказы)
+
+**Описание:** Реализовать админ-интерфейс: управление категориями, товарами, список всех заказов.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [4.1], [4.2], [4.3], [4.4]): /app/admin/categories, /app/admin/products, /app/admin/orders.
+- **UC_008, UC_010, UC_013** (вертикальные срезы): Use Cases админки.
+- **USER_PERSONAS** (Алексей): администратор.
+
+**Требования:**
+1. Проверка роли: если пользователь не admin (mock: проверка роли в localStorage) → редирект или сообщение 403.
+2. /app/admin/categories:
+   - Таблица категорий (name, parent, sortOrder), кнопки «Добавить», «Редактировать», «Удалить».
+   - Модалка/форма создания/редактирования категории (mock: сохранить в localStorage).
+3. /app/admin/products:
+   - Таблица товаров (name, category, brand, basePrice), кнопки «Создать товар», «Редактировать», «Удалить».
+   - Форма создания/редактирования товара: name, slug, description, brand, categoryId, images (URL), basePrice.
+   - Форма добавления вариантов (size, color, sku, price, stockQuantity).
+4. /app/admin/orders:
+   - Таблица всех заказов (номер, дата, пользователь, статус, сумма).
+   - Клик на заказ → детали (как в UC_013).
+5. Responsive дизайн (для админки — приоритет десктоп).
+
+**Критерии приёмки:**
+- [ ] Админка доступна только для роли admin (mock).
+- [ ] CRUD категорий и товаров реализован (mock).
+- [ ] Список всех заказов отображается (mock).
+
+**Оценка:** 2–2.5 часа (таблицы, формы, роли).
+
+---
+
+#### Задача Д3-009: Страница оплаты и финализация дизайна
+
+**Описание:** Реализовать страницу оплаты (редирект на ЮКасса mock), проверка всех экранов, полировка дизайна.
+
+**Артефакты / ссылки:**
+- **ISD** (экран [2.3]): /app/orders/{id}/payment.
+- **UC_011** (Оплата): Use Case.
+
+**Требования:**
+1. /app/orders/{id}/payment:
+   - Сообщение «Переход к оплате...», кнопка «Оплатить через ЮКасса» (mock: setTimeout → редирект на mock-страницу оплаты или сразу на /app/profile/orders/{id}?success=true).
+   - После «оплаты» (mock) — сообщение «Оплата успешна», кнопка «Перейти к заказу».
+2. Финализация дизайна:
+   - Проверка всех экранов на соответствие дизайн-системе.
+   - Анимации (transitions), loading states, error states.
+   - Accessibility (a11y): клавиатурная навигация, aria-labels, контраст.
+3. Responsive проверка всех экранов.
+
+**Критерии приёмки:**
+- [ ] Страница оплаты реализована (mock редирект).
+- [ ] Все экраны соответствуют дизайн-системе.
+- [ ] Responsive дизайн проверен на всех экранах.
+- [ ] Базовая accessibility (a11y) реализована.
+
+**Оценка:** 1–1.5 часа (финализация, полировка).
+
+---
+
+### Итоги Д3
+
+**Реализовано:**
+- Полноценный фронтенд-приложение (SPA) с дизайн-системой.
+- Все экраны из ISD: авторизация, каталог, корзина, checkout, профиль, адреса, заказы, админка, оплата.
+- Mock-данные и логика для всех сценариев (без реального бэкенда).
+- Responsive дизайн для всех экранов.
+
+**Компоненты (UI):** Layout, Header, Footer, Forms, Buttons, Cards, Modals, Tables, Filters, Steppers.  
+**Экраны (ISD):** [1.1]–[1.2], [2.1]–[2.3], [3.1]–[3.4], [4.1]–[4.4], [5.1]–[5.3].  
+**Готовность к интеграции:** На Д4–Д5 будет замена mock-логики на реальные API-вызовы к бэкенду.
+
+---
+
+## 4. ДЕНЬ 4 (3 марта): Бэкенд — Keycloak + User Service + Product Catalog Service
+
+### Блок 1: Keycloak + User Service (19:00–20:30)
+
+#### Задача Д4-001: Развёртывание Keycloak
+
+**Описание:** Настроить Keycloak в Docker Compose; создать realm, client (SPA, backend), роли **buyer** и **admin**, тестовых пользователей.
+
+**Артефакты / ссылки:**
+- **Vision Document** (раздел 2.1.4a): ролевая модель (buyer, admin, описание прав)
+- **BR-001** (Business_Rules_Catalog): роли только buyer и admin
+- **C4lvl3** (компонент Auth Component): интеграция с Keycloak
+- **SYSTEM_ARCHITECTURE** (раздел 2.1.11): схема безопасности, JWT
+
+**Требования:**
+1. Docker Compose с сервисом Keycloak (образ `quay.io/keycloak/keycloak:23+`).
+2. Realm `shop-realm`; client `shop-spa` (публичный OIDC) и `shop-backend` (bearer-only).
+3. Роли realm: `buyer` (по умолчанию), `admin`.
+4. Тестовые пользователи: buyer@example.com (роль buyer), admin@example.com (роль admin), пароль для обоих.
+
+**Критерии приёмки:**
+- [ ] Keycloak запускается по `docker-compose up`.
+- [ ] Пользователи могут войти через Keycloak UI (port 8080 или другой).
+- [ ] Получение токена (POST .../token, grant_type=password) возвращает access_token с ролью buyer или admin в claim.
+
+**Оценка:** 30–45 минут (настройка и проверка).
+
+---
+
+#### Задача Д4-002: User Service — Backend API (профиль и адреса)
+
+**Описание:** Реализовать User Service (Spring Boot или Node.js): валидация JWT, синхронизация User с Keycloak, CRUD профиля и адресов.
+
+**Артефакты / ссылки:**
+- **UC_001** (3PROJECT_vertical/UC_001_Registraciya): Use Case регистрации, Sequence_Diagrams, DataModel (users), OpenAPI (POST /api/auth/register). Прокси или редирект на Keycloak.
+- **UC_002** (UC_002_Vhod): Use Case входа, DataModel (синхронизация User), OpenAPI (GET /api/me).
+- **UC_004** (UC_004_Profil): Use Case управления профилем, DataModel (users), OpenAPI (GET/PATCH /api/profile).
+- **UC_005** (UC_005_Adresa): Use Case адресов, DataModel (addresses), OpenAPI (GET/POST/PATCH/DELETE /api/addresses).
+- **ERD_logic** (таблицы users, addresses): структура БД.
+- **C4lvl3** (компоненты Auth, Profile & Addresses): границы ответственности.
+- **OpenAPI_final_consolidation** (endpoints: /api/auth/register, /api/me, /api/profile, /api/addresses).
+
+**Требования:**
+1. Проект Spring Boot (Java 17+) или Node.js с TypeScript.
+2. Миграции БД (Liquibase/Flyway): таблицы `users`, `addresses` (см. UC_001/DataModel, UC_005/DataModel).
+3. Валидация JWT (Spring Security OAuth2 Resource Server или passport-jwt): проверка подписи Keycloak, извлечение sub (keycloak_id) и роли.
+4. Синхронизация User при первом запросе (GET /api/me или /api/profile): INSERT/UPDATE users по keycloak_id.
+5. Endpoints по OpenAPI: POST /api/auth/register (прокси), GET /api/me, GET/PATCH /api/profile, GET/POST /api/addresses, PATCH/DELETE /api/addresses/{id}.
+6. Проверка владения адреса: address.user_id = user_id из JWT (403 на чужой адрес).
+
+**Критерии приёмки:**
+- [ ] Миграции применяются при запуске.
+- [ ] GET /api/me с Bearer JWT возвращает профиль; при отсутствии User — создаёт запись.
+- [ ] CRUD адресов работает; чужой адрес возвращает 403.
+- [ ] Роли buyer и admin корректно извлекаются из JWT.
+
+**Оценка:** 1.5–2 часа (код + миграции + тесты валидации JWT).
+
+---
+
+#### Задача Д4-003: Интеграция фронтенда с User Service (замена mock на реальный API)
+
+**Описание:** Подключить фронтенд (SPA с Д3) к Keycloak и User Service: реальная авторизация через Keycloak, вызовы API профиля и адресов.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [5.1]–[5.3], [3.1], [3.2]): авторизация, профиль, адреса.
+- **OpenAPI_final_consolidation** (endpoints User Service).
+
+**Требования:**
+1. Подключить Keycloak JS Adapter (react-oidc-context или @keycloak/keycloak-js): замена mock-авторизации на реальную (редирект на Keycloak login).
+2. Настроить HTTP-клиент (axios/fetch): автоматическое добавление заголовка `Authorization: Bearer <token>` из Keycloak в каждый запрос к API.
+3. Замена mock-вызовов на реальные:
+   - /app/auth/login → редирект на Keycloak.
+   - /app/profile → GET /api/profile (отображение данных), PATCH /api/profile (сохранение).
+   - /app/profile/addresses → GET /api/addresses (список), POST /api/addresses (добавление), PATCH/DELETE /api/addresses/{id} (редактирование/удаление).
+4. Обработка ошибок: 401 → редирект на логин, 403/400 → toast с сообщением.
+
+**Критерии приёмки:**
+- [ ] Авторизация через Keycloak работает (вход/выход).
+- [ ] Профиль и адреса: данные загружаются/сохраняются через API.
+- [ ] Ошибки (401, 403, 400) обрабатываются корректно.
+
+**Оценка:** 1–1.5 часа (интеграция Keycloak + замена mock на API).
+
+---
+
+### Блок 2: Product Catalog Service (20:45–22:30)
+
+#### Задача Д4-004: Product Catalog Service — Backend API (категории, товары, корзина)
+
+**Описание:** Реализовать Product Catalog Service: категории, товары, варианты (чтение и admin CRUD), корзина (CRUD для авторизованного пользователя).
+
+**Артефакты / ссылки:**
+- **UC_006** (UC_006_Katalog): Use Case каталога, Sequence, DataModel (categories, products, product_variants), OpenAPI (GET /api/categories, GET /api/products).
+- **UC_007** (UC_007_Korzina): Use Case корзины, Sequence, DataModel (cart_items), OpenAPI (GET/POST /api/cart/items, PATCH/DELETE /api/cart/items/{id}).
+- **UC_008** (UC_008_Kategorii): Use Case управления категориями (admin), OpenAPI (CRUD /api/admin/categories).
+- **UC_010** (UC_010_Tovary): Use Case управления товарами (admin), OpenAPI (CRUD /api/admin/products, POST /api/admin/products/{id}/variants).
+- **ERD_logic** (сущности Category, Product, ProductVariant, CartItem): структура таблиц с полями.
+- **Business_Rules_Catalog** (BR-006: управление каталогом только admin; BR-007: корзина для авторизованного пользователя).
+- **C4lvl3** (компонент Catalog Component, Cart Component): границы модулей.
+- **OpenAPI_final_consolidation** (все endpoints каталога, корзины и admin).
+
+**Требования:**
+1. Миграции БД: `categories` (id, name, slug, parent_id, image_url, sort_order), `products` (id, name, slug, description, brand, category_id, images[], base_price, created_at), `product_variants` (id, product_id, sku, size, color, price, stock_quantity, weight, length, width, height), `cart_items` (id, user_id, variant_id, quantity, added_at).
+2. Endpoints (см. OpenAPI_final_consolidation):
+   - GET /api/categories — список (публичный).
+   - GET /api/products?categoryId=&brand=&minPrice=&maxPrice=&page=&limit= — список с фильтрами и пагинацией (публичный).
+   - GET /api/products/{id} — карточка товара с вариантами (публичный).
+   - GET /api/cart — текущая корзина (Bearer, user_id из JWT).
+   - POST /api/cart/items { variantId, quantity } — добавить в корзину (Bearer).
+   - PATCH /api/cart/items/{id} { quantity } — изменить количество (Bearer, проверка владения).
+   - DELETE /api/cart/items/{id} — удалить позицию (Bearer, проверка владения).
+   - GET/POST/PATCH/DELETE /api/admin/categories — управление категориями (Bearer admin).
+   - GET/POST/PATCH/DELETE /api/admin/products — управление товарами (Bearer admin).
+   - POST /api/admin/products/{id}/variants — добавить вариант (Bearer admin).
+3. Проверка роли admin (BR-006): JWT claim роли; 403 для buyer на /api/admin/*.
+4. Корзина привязана к user_id (BR-007); позиции доступны только владельцу (403 на чужие).
+5. Seed-данные: 2–3 категории, 5–10 товаров с вариантами для демонстрации.
+
+**Критерии приёмки:**
+- [ ] GET /api/categories возвращает дерево категорий.
+- [ ] GET /api/products с фильтрами работает (пагинация, categoryId, brand, цена).
+- [ ] GET /api/products/{id} возвращает товар с вариантами (size, color, price, stock).
+- [ ] Корзина: добавление/изменение/удаление; проверка остатков (400 если quantity > stock_quantity).
+- [ ] Admin может создавать категории и товары (роль проверяется).
+- [ ] Buyer не может вызывать /api/admin/* (403).
+
+**Оценка:** 2–2.5 часа (миграции, логика, тесты).
+
+---
+
+#### Задача Д4-005: Интеграция фронтенда с Catalog Service (замена mock каталога и корзины)
+
+**Описание:** Подключить фронтенд к Product Catalog Service: каталог, карточка товара, корзина — реальные API-вызовы.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [1.1], [1.2], [2.1]): каталог, карточка, корзина.
+- **OpenAPI_final_consolidation** (endpoints Catalog Service).
+
+**Требования:**
+1. Замена mock-данных каталога на реальные API:
+   - /app/catalog → GET /api/products?categoryId=&brand=&minPrice=&maxPrice=&page=&limit= (фильтры, пагинация).
+   - GET /api/categories → отображение дерева категорий в фильтрах.
+   - /app/catalog/product/{id} → GET /api/products/{id} (детали товара, варианты).
+2. Корзина:
+   - GET /api/cart → отображение позиций корзины.
+   - POST /api/cart/items { variantId, quantity } → добавление в корзину.
+   - PATCH /api/cart/items/{id} { quantity } → изменение количества.
+   - DELETE /api/cart/items/{id} → удаление.
+   - Обновление счётчика корзины в Header при изменениях.
+3. Обработка ошибок: 401 (нет авторизации для корзины) → предложение войти, 400 (нет в наличии) → toast.
+
+**Критерии приёмки:**
+- [ ] Каталог загружается с API; фильтры и пагинация работают.
+- [ ] Карточка товара: данные из API, добавление в корзину.
+- [ ] Корзина: загрузка/изменение/удаление через API.
+
+**Оценка:** 1.5–2 часа (замена mock на API).
+
+---
+
+### Итоги Д4
+
+**Реализованные User Stories:** AUTH-001, AUTH-002 (вход, регистрация), US-001, US-002 (профиль, адреса), PCS-001–PCS-006 (каталог, корзина, управление каталогом admin).  
+**Компоненты (C4):** Auth Component, Profile & Addresses Component, Catalog Component, Cart Component.  
+**Use Cases:** UC_001, UC_002, UC_004, UC_005, UC_006, UC_007, UC_008, UC_010.  
+**Endpoints (OpenAPI):** /api/auth/register, /api/me, /api/profile, /api/addresses, /api/categories, /api/products, /api/cart, /api/admin/categories, /api/admin/products.  
+**Интеграция фронт-бэк:** Авторизация (Keycloak), профиль, адреса, каталог, корзина.
+
+---
+
+## 5. ДЕНЬ 5 (5 марта): Бэкенд — Order + Payment + Delivery + E2E
+
+### Блок 1: Order Service (19:00–20:30)
+
+#### Задача Д5-001: Order Service — Backend API (создание заказа, список, детали)
+
+**Описание:** Реализовать Order Service: создание заказа из корзины, список своих заказов (buyer) или всех (admin), детали заказа, отмена заказа.
+
+**Артефакты / ссылки:**
+- **UC_009** (UC_009_Oformlenie_zakaza): Use Case оформления заказа, Sequence, DataModel (orders, order_items), OpenAPI (POST /api/orders, POST /api/delivery/calculate).
+- **UC_012** (UC_012_Moi_zakazy): Use Case «Мои заказы», DataModel, OpenAPI (GET /api/orders, GET /api/orders/{id}).
+- **UC_013** (UC_013_Vse_zakazy): Use Case «Все заказы» (admin), OpenAPI (GET /api/admin/orders).
+- **UC_014** (UC_014_Otmena_zakaza): Use Case отмены заказа, DataModel, OpenAPI (POST /api/orders/{id}/cancel).
+- **ERD_logic** (таблицы orders, order_items, payment, delivery_order): структура.
+- **Business_Rules_Catalog**:
+  - **BR-002:** buyer видит только свои заказы.
+  - **BR-003:** отмена заказа только до отправки (status != SHIPPED/DELIVERED).
+  - **BR-004:** доставка через СДЭК (расчёт при оформлении — заглушка на Д4, реальная интеграция на Д5).
+- **C4lvl3** (компонент Order Component): ответственность (создание заказа, статусы, координация).
+- **OpenAPI_final_consolidation** (endpoints /api/orders, /api/orders/{id}, /api/orders/{id}/cancel, /api/admin/orders).
+
+**Требования:**
+1. Миграции: `orders` (id, user_id, number, status [enum: PENDING_PAYMENT, PAID, SHIPPED, DELIVERED, CANCELLED], delivery_method, delivery_address, delivery_point_code, delivery_cost, total_amount, payment_id, cdek_order_uuid, track_number, created_at, updated_at), `order_items` (id, order_id, variant_id, product_name, variant_label, price, quantity).
+2. Endpoints:
+   - POST /api/orders { addressId, deliveryMethod, deliveryPointCode } — создание заказа: проверка корзины (не пуста), проверка остатков (stock_quantity по каждому variant), создание Order (status=PENDING_PAYMENT), OrderItem из корзины, уменьшение stock_quantity, очистка корзины, возврат { id, number, totalAmount, status }. (Расчёт доставки на Д4 — заглушка или 0; на Д5 — вызов СДЭК.)
+   - GET /api/orders?page=&limit= — список заказов: для buyer — фильтр WHERE user_id = current_user (BR-002); для admin — все (UC_013).
+   - GET /api/orders/{id} — детали заказа: проверка владения (buyer) или роли admin; возврат заказа с позициями и статусом.
+   - POST /api/orders/{id}/cancel — отмена: проверка владения/роли; проверка статуса (BR-003: разрешена отмена только если status in [PENDING_PAYMENT, PAID]); UPDATE status=CANCELLED; восстановление остатков (опционально).
+   - GET /api/admin/orders — список всех заказов (только admin).
+3. Проверка роли и владения (BR-002): buyer — WHERE user_id = ?; admin — без фильтра.
+
+**Критерии приёмки:**
+- [ ] POST /api/orders создаёт заказ; корзина очищается; остатки уменьшаются.
+- [ ] GET /api/orders для buyer возвращает только свои заказы; для admin — все.
+- [ ] GET /api/orders/{id}: buyer видит только свой; чужой → 403/404.
+- [ ] POST /api/orders/{id}/cancel: отмена работает если status PENDING_PAYMENT или PAID; если SHIPPED/DELIVERED → 400 с ошибкой «Заказ уже отправлен» (BR-003).
+
+**Оценка:** 2–2.5 часа (бизнес-логика, проверки, статусы).
+
+---
+
+#### Задача Д5-002: Интеграция фронтенда с Order Service (checkout, заказы)
+
+**Описание:** Подключить фронтенд к Order Service: оформление заказа, список и детали заказов, отмена.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [2.2], [3.3], [3.4]): checkout, заказы.
+- **OpenAPI_final_consolidation** (Order Service endpoints).
+
+**Требования:**
+1. /app/checkout: замена mock на реальный API:
+   - Выбор адреса (список из GET /api/addresses).
+   - Выбор способа доставки (пока заглушка; расчёт СДЭК будет на Д5).
+   - Кнопка «Подтвердить заказ» → POST /api/orders { addressId, deliveryMethod, deliveryPointCode } → переход на /app/orders/{id}/payment (пока mock оплаты; реальная на Д5).
+2. /app/profile/orders: GET /api/orders → список заказов (только свои для buyer).
+3. /app/profile/orders/{id}: GET /api/orders/{id} → детали заказа, кнопка «Отменить» → POST /api/orders/{id}/cancel (проверка статуса).
+4. Обработка ошибок: 400 (нарушение BR-003: заказ уже отправлен) → toast с сообщением.
+
+**Критерии приёмки:**
+- [ ] Checkout создаёт заказ через API; корзина очищается.
+- [ ] Список заказов загружается с API (только свои).
+- [ ] Детали заказа: данные из API, отмена работает (если допустимо по статусу).
+
+**Оценка:** 1–1.5 часа (замена mock на API).
+
+---
+
+### Блок 2: Payment Service (ЮКасса) + Delivery Service (СДЭК) (20:45–22:30)
+
+#### Задача Д5-003: Payment Service — Backend API (интеграция ЮКасса)
+
+**Описание:** Реализовать Payment Service: создание платежа в ЮКасса (sandbox), webhook, обновление статуса заказа.
+
+**Артефакты / ссылки:**
+- **UC_011** (UC_011_Oplata): Use Case оплаты, Sequence, DataModel (payments), OpenAPI (POST /api/orders/{id}/payment).
+- **ERD_logic** (таблица payments: id, order_id, yukassa_payment_id, status [enum: PENDING, SUCCEEDED, CANCELLED], amount, currency, confirmation_url, paid_at, created_at).
+- **Business_Rules_Catalog** (BR-005): оплата только ЮКасса, без хранения данных карт.
+- **C4lvl3** (компонент Payment Component): интеграция с ЮКасса.
+- **roadmap_2** (раздел «ЮКасса»): endpoints POST /v3/payments, webhook, идемпотентность.
+- **OpenAPI_final_consolidation** (POST /api/orders/{id}/payment, webhook от ЮКасса).
+
+**Требования:**
+1. Миграция БД: `payments` (поля по ERD).
+2. Endpoint POST /api/orders/{id}/payment (Bearer):
+   - Проверка заказа: exists, user_id = current_user (или admin), status = PENDING_PAYMENT.
+   - Создание платежа в ЮКасса (POST https://api.yookassa.ru/v3/payments): body { amount: { value, currency: "RUB" }, confirmation: { type: "redirect", return_url }, metadata: { orderId }, description }; заголовок Idempotence-Key (UUID), Authorization Basic (shopId:secretKey base64).
+   - Сохранение Payment (yukassa_payment_id, status=PENDING, confirmation_url).
+   - Возврат { paymentUrl: confirmation_url, paymentId }.
+3. Webhook POST /api/payments/webhook (от ЮКасса): проверка подписи (опционально в MVP), извлечение event, object.id; запрос статуса платежа к ЮКасса (GET /v3/payments/{id}); если status=succeeded: UPDATE orders SET status=PAID WHERE id=...; UPDATE payments SET status=SUCCEEDED, paid_at=now().
+4. Возвращает 200 всегда (webhook должен быть идемпотентен).
+
+**Критерии приёмки:**
+- [ ] POST /api/orders/{id}/payment возвращает paymentUrl для редиректа.
+- [ ] Webhook от ЮКасса обрабатывается; статус заказа меняется на PAID; статус payment — SUCCEEDED.
+- [ ] Повторный webhook не ломает данные (идемпотентность).
+- [ ] Ошибка: если заказ уже оплачен (status != PENDING_PAYMENT) → 400.
+
+**Оценка:** 1.5–2 часа (интеграция, webhook, тесты с мокой).
+
+---
+
+#### Задача Д5-004: Delivery Service — Backend API (интеграция СДЭК)
+
+**Описание:** Реализовать Delivery Service: OAuth2-токен СДЭК, список ПВЗ, расчёт тарифа, создание заявки, получение трек-номера.
+
+**Артефакты / ссылки:**
+- **UC_009** (часть доставки): расчёт стоимости при оформлении заказа.
+- **ERD_logic** (таблица delivery_order: id, order_id, cdek_order_uuid, track_number, status, external_status, created_at, updated_at — или поля в orders).
+- **Business_Rules_Catalog** (BR-004): расчёт доставки через СДЭК.
+- **C4lvl3** (компонент Delivery Component): интеграция с СДЭК.
+- **roadmap_2** (раздел «СДЭК»): endpoints POST /v2/oauth/token, GET /v2/deliverypoints, POST /v2/calculator/tariff, POST /v2/orders, GET /v2/orders/{uuid}.
+- **OpenAPI_final_consolidation** (POST /api/delivery/calculate).
+
+**Требования:**
+1. OAuth2 Client Credentials: POST https://api.edu.cdek.ru/v2/oauth/token { grant_type: client_credentials, client_id, client_secret } → Bearer token; кэшировать токен до истечения TTL.
+2. Endpoint POST /api/delivery/calculate (внутренний вызов от Order Service или публичный для расчёта при оформлении): { cityCode, weight, length, width, height } → POST СДЭК /v2/calculator/tariff → deliveryCost. Возврат { deliveryCost, deliveryMethod }.
+3. Endpoint GET /api/delivery/points?city_code= → GET СДЭК /v2/deliverypoints?city_code= → список ПВЗ.
+4. При создании заказа (POST /api/orders): Order Service вызывает POST /api/delivery/orders (Delivery Service) → POST СДЭК /v2/orders (создание заявки на доставку) → cdek_order_uuid → сохранить в orders.cdek_order_uuid.
+5. Webhook СДЭК (опционально в MVP) или периодический опрос GET СДЭК /v2/orders/{uuid} для получения track_number и статуса доставки.
+
+**Критерии приёмки:**
+- [ ] GET /api/delivery/points возвращает список ПВЗ по городу.
+- [ ] POST /api/delivery/calculate возвращает стоимость доставки по параметрам.
+- [ ] Создание заказа на доставку в СДЭК работает (заявка создаётся, cdek_order_uuid сохраняется).
+- [ ] GET /api/orders/{id} возвращает трек-номер (если СДЭК уже вернул).
+
+**Оценка:** 1.5–2 часа (OAuth2, вызовы СДЭК, обработка ответов).
+
+---
+
+#### Задача Д5-005: Интеграция Payment и Delivery в Order flow
+
+**Описание:** Связать Order Service с Payment и Delivery: при оформлении заказа вызывать расчёт СДЭК, при переходе к оплате — создавать платёж ЮКасса; webhook-и обновляют статусы заказа.
+
+**Артефакты / ссылки:**
+- **UC_009** (Sequence Diagrams): последовательность вызовов Order → Delivery (расчёт) → Order создан → Payment (создание платежа).
+- **UC_011** (Sequence Diagrams): последовательность вызовов Payment → ЮКасса → webhook → Order status=PAID.
+- **C4lvl3** (компоненты Order, Payment, Delivery): взаимодействия.
+- **SYSTEM_ARCHITECTURE** (раздел 2.1.7 матрица взаимодействий): Order → Delivery, Payment → Order.
+- **OpenAPI_final_consolidation**: POST /api/orders (должен вызвать POST /api/delivery/calculate); POST /api/orders/{id}/payment (Payment Service).
+
+**Требования:**
+1. В Order Service при POST /api/orders:
+   - Вызвать POST /api/delivery/calculate { cityCode (из address), weight (сумма по вариантам), dimensions } → получить deliveryCost.
+   - Сохранить deliveryCost в orders.delivery_cost; totalAmount = сумма позиций + delivery_cost.
+   - После создания заказа и при переходе в статус PAID — вызвать POST /api/delivery/orders (создать заявку СДЭК) → сохранить cdek_order_uuid.
+2. В Order Service endpoint POST /api/orders/{id}/payment → вызов Payment Service (POST /api/payments).
+3. Webhook Payment Service (от ЮКасса): при статусе succeeded → вызов Order Service (внутренний) или прямое обновление orders.status = PAID (если Payment Service имеет доступ к БД orders).
+
+**Критерии приёмки:**
+- [ ] При оформлении заказа deliveryCost рассчитывается через СДЭК и сохраняется в заказе.
+- [ ] После оплаты (webhook ЮКасса) статус заказа становится PAID.
+- [ ] После статуса PAID создаётся заявка в СДЭК, трек-номер сохраняется (если доступен сразу или при следующем запросе).
+
+**Оценка:** 1–1.5 часа (вызовы между сервисами, проверка интеграций).
+
+---
+
+#### Задача Д5-006: Интеграция фронтенда: финализация checkout и оплата
+
+**Описание:** Доработать экраны checkout (выбор ПВЗ, расчёт доставки) и оплаты (редирект на ЮКасса, возврат, подтверждение).
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [2.2], [2.3]): /app/checkout, /app/orders/{id}/payment.
+- **UC_009** (Sequence): выбор адреса и способа доставки, расчёт.
+- **UC_011** (Sequence): переход к оплате, редирект, возврат.
+- **OpenAPI_final_consolidation**: POST /api/delivery/calculate, GET /api/delivery/points, POST /api/orders, POST /api/orders/{id}/payment.
+
+**Требования:**
+1. /app/checkout:
+   - Добавить компонент «Выбор способа доставки»: ПВЗ (список/карта GET /api/delivery/points?city_code=) или курьер.
+   - При выборе ПВЗ: показать список, пользователь выбирает deliveryPointCode.
+   - Вызвать POST /api/delivery/calculate → показать deliveryCost в итоге.
+   - Итого = товары + deliveryCost.
+   - Кнопка «Подтвердить заказ» → POST /api/orders → переход на /app/orders/{id}/payment.
+2. /app/orders/{id}/payment (ISD [2.3]):
+   - Автоматически (или по кнопке «Оплатить») вызов POST /api/orders/{id}/payment → получить paymentUrl.
+   - Редирект на paymentUrl (ЮКасса sandbox).
+   - return_url: /app/orders/{id}/payment?success=true (или параметр от ЮКасса).
+   - После возврата: проверить статус заказа (GET /api/orders/{id}); если status=PAID → показать «Оплата успешна», ссылку на [3.4] (детали заказа с трекингом).
+
+**Критерии приёмки:**
+- [ ] На checkout отображается список ПВЗ и расчёт доставки.
+- [ ] После подтверждения заказ создаётся с deliveryCost.
+- [ ] Редирект на ЮКасса работает; после оплаты возврат на сайт; статус заказа PAID.
+- [ ] Пользователь видит подтверждение и может перейти к деталям заказа.
+
+**Оценка:** 1.5–2 часа (UI компоненты, редиректы, обработка return_url).
+
+---
+
+#### Задача Д5-007: E2E тестирование и отладка
+
+**Описание:** Сквозная проверка полного цикла: регистрация → каталог → корзина → оформление заказа → оплата → трекинг; исправление найденных багов.
+
+**Артефакты / ссылки:**
+- **Use_Case_Registry** (все 14 UC): проверка покрытия сценариев.
+- **USER_PERSONAS** (Мария, Дарья, Алексей): ключевые сценарии персон.
+- **OpenAPI_final_consolidation**: проверка соответствия API контрактам.
+- **ISD** (все экраны): проверка навигации и переходов.
+
+**Требования:**
+1. Тест-кейс: пользователь проходит путь:
+   - Открыть /app → нажать «Регистрация» → зарегистрироваться → войти → перейти в каталог → применить фильтры → открыть товар → добавить в корзину → перейти в корзину → оформить заказ (выбрать адрес, ПВЗ, расчёт доставки) → подтвердить → перейти к оплате → редирект на ЮКасса → оплатить (тестовая карта) → вернуться на сайт → статус PAID → открыть «Мои заказы» → увидеть заказ со статусом PAID и трек-номером (если доступен).
+2. Проверка ролей: buyer не может зайти в /app/admin; admin видит все заказы в [4.4].
+3. Проверка BR: BR-002 (свои заказы), BR-003 (отмена до отправки), BR-006 (админка только для admin), BR-007 (корзина для авторизованного).
+4. Проверка ошибок: 401 при отсутствии токена, 403 при попытке buyer вызвать admin endpoint, 400/422 при нарушении бизнес-правил.
+
+**Критерии приёмки:**
+- [ ] Полный E2E-цикл проходит без ошибок.
+- [ ] Роли buyer и admin работают корректно.
+- [ ] Все бизнес-правила соблюдаются (BR-001–BR-007).
+- [ ] Трекинг заказа отображается (статус из Order Service, трек-номер из СДЭК при наличии).
+
+**Оценка:** 1–1.5 часа (прогон тест-кейсов, исправление багов).
+
+---
+
+#### Задача Д5-008: Admin UI — интеграция управления каталогом и заказами
+
+**Описание:** Подключить админ-интерфейс к бэкенду: CRUD категорий/товаров, список всех заказов.
+
+**Артефакты / ссылки:**
+- **ISD** (экраны [4.1], [4.2], [4.3], [4.4]): админка.
+- **OpenAPI_final_consolidation** (admin endpoints).
+
+**Требования:**
+1. /app/admin/categories: замена mock на API (GET/POST/PATCH/DELETE /api/admin/categories).
+2. /app/admin/products: замена mock на API (GET/POST/PATCH/DELETE /api/admin/products, POST /api/admin/products/{id}/variants).
+3. /app/admin/orders: замена mock на API (GET /api/admin/orders) — список всех заказов (только для admin).
+4. Проверка роли: buyer не может вызывать admin endpoints (обработка 403).
+
+**Критерии приёмки:**
+- [ ] Админ может управлять категориями и товарами через API.
+- [ ] Админ видит список всех заказов (GET /api/admin/orders).
+- [ ] Buyer не может зайти в админку (проверка роли на фронте и бэкенде).
+
+**Оценка:** 1 час (замена mock на API, проверка ролей).
+
+**Описание:** Дополнить Delivery Service: список ПВЗ для фронта, получение трек-номера и статуса доставки.
+
+**Артефакты / ссылки:**
+- **UC_009** (DS-002): выбор ПВЗ СДЭК из списка.
+- **UC_012** (DS-003): отслеживание статуса доставки по трек-номеру.
+- **roadmap_2** (СДЭК API): GET /v2/deliverypoints, GET /v2/orders/{uuid}.
+- **OpenAPI_final_consolidation** (endpoints для доставки).
+
+**Требования:**
+1. Endpoint GET /api/delivery/points?city_code={code} → GET СДЭК /v2/deliverypoints?city_code={code} → возврат списка ПВЗ (code, name, address, location { latitude, longitude }, work_time).
+2. Endpoint GET /api/delivery/orders/{cdek_uuid}/status (или GET /api/orders/{id} включает статус доставки) → GET СДЭК /v2/orders/{uuid} → возврат { status, track_number }.
+3. При создании заявки на доставку (POST СДЭК /v2/orders): сохранить cdek_order_uuid в orders; периодически (или по запросу) проверять статус и обновлять orders.status = SHIPPED / DELIVERED; сохранять track_number.
+
+**Критерии приёмки:**
+- [ ] GET /api/delivery/points возвращает ПВЗ по city_code.
+- [ ] После создания заказа в СДЭК cdek_order_uuid сохранён.
+- [ ] GET /api/orders/{id} возвращает track_number (при наличии).
+- [ ] Статус заказа обновляется при смене статуса в СДЭК (через webhook или опрос).
+
+---
+
+### Итоги Д5
+
+**Реализованные User Stories:** PS-001, PS-002 (оплата), DS-001, DS-002, DS-003 (доставка), OS-004 (отмена заказа), полная E2E интеграция.  
+**Компоненты (C4):** Order Component, Payment Component, Delivery Component; полная интеграция всех бэкенд-сервисов.  
+**Use Cases:** UC_009 (полностью: заказ + доставка), UC_011 (оплата), UC_014 (отмена заказа).  
+**Endpoints:** все endpoints из OpenAPI_final_consolidation реализованы и интегрированы.  
+**Экраны (ISD):** все экраны фронтенда подключены к реальному бэкенду (замена mock на API).
+
+---
+
+## 6. Сводка беклога
+
+### Статистика задач
+
+| День | Количество задач | Оценка (часы) | Фокус | Use Cases |
+|------|------------------|---------------|-------|-----------|
+| Д3 | 9 | ~11–14 | Фронтенд: SPA, UI/UX, дизайн, все экраны (mock-логика) | Все экраны ISD |
+| Д4 | 5 | ~7–9 | Бэкенд: Keycloak, User Service, Catalog Service + интеграция с фронтом | UC_001, UC_002, UC_004–UC_008, UC_010 |
+| Д5 | 8 | ~10–12 | Бэкенд: Order, Payment, Delivery + полная интеграция фронт-бэк + E2E | UC_009, UC_011–UC_014, все интеграции |
+
+**Итого:** 22 задачи, ~28–35 часов чистого времени (+ перерывы и демонстрации).
+
+**Ключевое изменение:** Д3 — весь фронтенд (с mock), Д4–Д5 — бэкенд и интеграция с фронтом.
+
+### Трассируемость к артефактам
+
+| Задача | Фокус | Use Cases | ERD Entities | BR | Компоненты (C4) | ISD Screens |
+|--------|-------|-----------|--------------|----|--------------------|-------------|
+| **ДЕНЬ 3: Фронтенд (mock-логика)** |
+| Д3-001 | SPA setup, дизайн-система, Layout | — | — | — | Layout, UI-kit | — (каркас) |
+| Д3-002 | Auth экраны | UC_001–UC_003 | — | — | Auth UI | [5.1]–[5.3] |
+| Д3-003 | Каталог, карточка | UC_006 | — | — | Catalog UI | [1.1], [1.2] |
+| Д3-004 | Корзина | UC_007 | — | BR-007 | Cart UI | [2.1] |
+| Д3-005 | Checkout | UC_009 | — | — | Cart UI (checkout) | [2.2] |
+| Д3-006 | Профиль, адреса | UC_004, UC_005 | — | — | Profile UI | [3.1], [3.2] |
+| Д3-007 | Мои заказы | UC_012 | — | BR-002 | Profile UI (orders) | [3.3], [3.4] |
+| Д3-008 | Админка | UC_008, UC_010, UC_013 | — | BR-006 | Admin UI | [4.1]–[4.4] |
+| Д3-009 | Оплата, финализация | UC_011 | — | — | Payment UI | [2.3] |
+| **ДЕНЬ 4: Бэкенд (Auth, User, Catalog) + интеграция с фронтом** |
+| Д4-001 | Keycloak setup | — | — | BR-001 | Auth (Keycloak) | — |
+| Д4-002 | User Service API | UC_001, UC_002, UC_004, UC_005 | User, Address | BR-001 | Auth, Profile & Addresses | — |
+| Д4-003 | Интеграция фронта (auth) | UC_001–UC_005 | — | — | Auth UI → API | [5.1]–[5.3], [3.1], [3.2] |
+| Д4-004 | Catalog Service API | UC_006–UC_008, UC_010 | Category, Product, ProductVariant, CartItem | BR-006, BR-007 | Catalog, Cart | — |
+| Д4-005 | Интеграция фронта (каталог) | UC_006, UC_007 | — | BR-007 | Catalog/Cart UI → API | [1.1], [1.2], [2.1] |
+| **ДЕНЬ 5: Бэкенд (Order, Payment, Delivery) + полная интеграция** |
+| Д5-001 | Order Service API | UC_009, UC_012–UC_014 | Order, OrderItem | BR-002, BR-003 | Order | — |
+| Д5-002 | Интеграция фронта (заказы) | UC_009, UC_012, UC_014 | — | BR-002, BR-003 | Order UI → API | [2.2], [3.3], [3.4] |
+| Д5-003 | Payment Service (ЮКасса) | UC_011 | Payment | BR-005 | Payment | — |
+| Д5-004 | Delivery Service (СДЭК) | Часть UC_009 | — | BR-004 | Delivery | — |
+| Д5-005 | Интеграция Order-Payment-Delivery | UC_009, UC_011 | Order, Payment | BR-004, BR-005 | Order, Payment, Delivery | — |
+| Д5-006 | Интеграция фронта (checkout, оплата) | UC_009, UC_011 | — | — | Checkout/Payment UI → API | [2.2], [2.3] |
+| Д5-007 | E2E тестирование | UC_001–UC_014 | Все | BR-001–BR-007 | Все компоненты | Все экраны |
+| Д5-008 | Интеграция фронта (админка) | UC_008, UC_010, UC_013 | — | BR-006 | Admin UI → API | [4.1]–[4.4] |
+
+---
+
+## 7. Чек-лист готовности к запуску MVP
+
+### По Use Cases
+
+- [ ] UC_001–UC_005 (аутентификация, профиль, адреса) — реализованы на Д3.
+- [ ] UC_006–UC_008, UC_010 (каталог, корзина, управление каталогом admin) — реализованы на Д4.
+- [ ] UC_009, UC_012, UC_013, UC_014 (оформление, заказы, отмена) — реализованы на Д4.
+- [ ] UC_011 (оплата) — реализован на Д5.
+- [ ] DS-001–DS-003 (доставка) — реализованы на Д5.
+
+### По компонентам (C4lvl3)
+
+**Фронтенд (UI):**
+- [ ] Layout, UI-kit, дизайн-система — Д3.
+- [ ] Auth UI (экраны авторизации) — Д3.
+- [ ] Catalog UI, Cart UI — Д3.
+- [ ] Profile UI (профиль, адреса, заказы) — Д3.
+- [ ] Admin UI (категории, товары, заказы) — Д3.
+- [ ] Payment UI (оплата) — Д3.
+
+**Бэкенд:**
+- [ ] Auth Component (Keycloak, валидация JWT) — Д4.
+- [ ] Profile & Addresses Component — Д4.
+- [ ] Catalog Component — Д4 (категории, товары, корзина, admin CRUD).
+- [ ] Cart Component — Д4.
+- [ ] Order Component — Д5 (создание, список, детали, отмена).
+- [ ] Payment Component — Д5 (ЮКасса).
+- [ ] Delivery Component — Д5 (СДЭК).
+
+**Интеграция:**
+- [ ] Фронт → User Service — Д4.
+- [ ] Фронт → Catalog Service — Д4.
+- [ ] Фронт → Order Service — Д5.
+- [ ] Фронт → Payment/Delivery — Д5.
+- [ ] Order → Payment → Delivery — Д5.
+
+### По бизнес-правилам
+
+- [ ] BR-001 (роли buyer/admin) — проверка на всех endpoints (Д3 и далее).
+- [ ] BR-002 (покупатель видит только свои заказы) — Д4 (Order Service).
+- [ ] BR-003 (отмена до отправки) — Д4, проверка на Д5 после интеграции доставки.
+- [ ] BR-004 (доставка СДЭК) — Д5 (расчёт и заявка).
+- [ ] BR-005 (оплата ЮКасса) — Д5.
+- [ ] BR-006 (управление каталогом только admin) — Д4.
+- [ ] BR-007 (корзина для авторизованного) — Д4.
+
+### По экранам (ISD)
+
+- [ ] [5.1]–[5.3] (auth) — Д3 (вёрстка mock), Д4 (интеграция с Keycloak).
+- [ ] [3.1]–[3.2] (профиль, адреса) — Д3 (вёрстка mock), Д4 (интеграция с User Service).
+- [ ] [1.1]–[1.2] (каталог) — Д3 (вёрстка mock), Д4 (интеграция с Catalog Service).
+- [ ] [2.1] (корзина) — Д3 (вёрстка mock), Д4 (интеграция с Catalog Service).
+- [ ] [2.2] (checkout) — Д3 (вёрстка mock), Д5 (интеграция с Order + Delivery).
+- [ ] [3.3]–[3.4] (мои заказы) — Д3 (вёрстка mock), Д5 (интеграция с Order Service).
+- [ ] [4.1]–[4.4] (админ) — Д3 (вёрстка mock), Д5 (интеграция с Catalog/Order Service).
+- [ ] [2.3] (оплата) — Д3 (вёрстка mock), Д5 (интеграция с Payment Service).
+
+---
+
+## 8. Дополнительные материалы для выполнения задач
+
+### 8.1. Переменные окружения (пример для Docker Compose)
+
+```yaml
+# User Service
+DATABASE_URL=jdbc:postgresql://db:5432/shop_users
+KEYCLOAK_URL=http://keycloak:8080
+KEYCLOAK_REALM=shop-realm
+KEYCLOAK_CLIENT_ID=shop-backend
+
+# Product Catalog Service
+DATABASE_URL=jdbc:postgresql://db:5432/shop_catalog
+
+# Order Service
+DATABASE_URL=jdbc:postgresql://db:5432/shop_orders
+USER_SERVICE_URL=http://user-service:8081
+CATALOG_SERVICE_URL=http://catalog-service:8082
+
+# Payment Service
+YUKASSA_SHOP_ID=123456
+YUKASSA_SECRET_KEY=test_xxx
+YUKASSA_API_URL=https://api.yookassa.ru
+
+# Delivery Service
+CDEK_CLIENT_ID=xxx
+CDEK_CLIENT_SECRET=xxx
+CDEK_API_URL=https://api.edu.cdek.ru
+
+# SPA
+VITE_KEYCLOAK_URL=http://localhost:8080
+VITE_KEYCLOAK_REALM=shop-realm
+VITE_KEYCLOAK_CLIENT_ID=shop-spa
+VITE_API_BASE_URL=http://localhost:8081/api
+```
+
+### 8.2. Seed-данные для тестирования
+
+**Категории (для Д4-001):** Одежда (Верхняя одежда, Платья, Брюки), Косметика (Уход за лицом, Парфюмерия).  
+**Товары (для Д4-001):** 5–10 товаров с вариантами (размеры S, M, L; цвета); фото (URL или placeholder).  
+**Тестовые пользователи Keycloak:** buyer@example.com / Test1234, admin@example.com / Test1234.
+
+### 8.3. Референсные промпты для AI-агентов (из roadmap_2)
+
+**Пример промпта для Д3-002 (User Service):**
+```
+Контекст: Микросервис управления профилями пользователей магазина. Авторизация через Keycloak (JWT).
+
+Требования:
+1. Spring Boot 3 + Kotlin (или Node.js + TypeScript).
+2. PostgreSQL: таблицы users (id uuid, keycloak_id varchar, email varchar, first_name varchar, last_name varchar, phone varchar, created_at timestamptz, updated_at timestamptz), addresses (id uuid, user_id uuid FK, label, city, city_code int, street, building, apartment, postal_code, is_default boolean).
+3. Endpoints:
+   - POST /api/auth/register — прокси регистрации в Keycloak.
+   - GET /api/me — профиль текущего пользователя; при отсутствии User с keycloak_id из JWT — создать запись.
+   - GET/PATCH /api/profile — профиль (firstName, lastName, phone).
+   - GET/POST /api/addresses — список/создание адресов.
+   - PATCH/DELETE /api/addresses/{id} — редактирование/удаление (только свой адрес: address.user_id = user из JWT).
+4. Валидация JWT: подпись Keycloak, извлечение sub (keycloak_id) и роли (buyer/admin).
+
+Критерии:
+- [ ] Миграции БД.
+- [ ] Все endpoints работают.
+- [ ] 401 при отсутствии токена; 403 при попытке изменить чужой адрес.
+
+См. артефакты:
+- result/3PROJECT_vertical/UC_001_Registraciya/ (DataModel.txt, OpenAPI.txt)
+- result/3PROJECT_vertical/UC_002_Vhod/
+- result/3PROJECT_vertical/UC_004_Profil/
+- result/3PROJECT_vertical/UC_005_Adresa/
+- result/ERD_logic.txt (сущности User, Address)
+- result/OpenAPI_final_consolidation.txt (полный контракт)
+```
+
+**Пример промпта для Д4-001 (Product Catalog Service):**
+```
+Контекст: Микросервис каталога товаров и корзины. Публичный доступ к каталогу; корзина — для авторизованных (JWT).
+
+Требования:
+1. Миграции: categories, products, product_variants, cart_items (см. result/ERD_logic.txt, result/3PROJECT_vertical/UC_006_Katalog/DataModel.txt, UC_007_Korzina/DataModel.txt).
+2. Endpoints:
+   - GET /api/categories — дерево категорий (публичный).
+   - GET /api/products?categoryId=&brand=&minPrice=&maxPrice=&page=&limit= — список с фильтрами (публичный).
+   - GET /api/products/{id} — карточка товара (публичный).
+   - GET /api/cart — текущая корзина (Bearer, user_id из JWT).
+   - POST /api/cart/items { variantId, quantity } — добавить (Bearer; проверка stock_quantity).
+   - PATCH/DELETE /api/cart/items/{id} — изменить/удалить (Bearer, проверка user_id).
+   - GET/POST/PATCH/DELETE /api/admin/categories — admin CRUD (BR-006: роль admin).
+   - GET/POST/PATCH/DELETE /api/admin/products, POST /api/admin/products/{id}/variants — admin CRUD товаров.
+3. Seed: 2–3 категории, 5–10 товаров с вариантами.
+
+Критерии:
+- [ ] Каталог и фильтры работают.
+- [ ] Корзина: добавление, изменение, удаление; user_id из JWT; 403 на чужую позицию.
+- [ ] Admin может управлять каталогом; buyer не может (403).
+
+См. артефакты:
+- result/3PROJECT_vertical/UC_006_Katalog/, UC_007_Korzina/, UC_008_Kategorii/, UC_010_Tovary/
+- result/Business_Rules_Catalog.txt (BR-006, BR-007)
+- result/OpenAPI_final_consolidation.txt
+```
+
+**Пример промпта для Д5-001 (Payment Service):**
+```
+Контекст: Интеграция с ЮКасса для оплаты заказов. Webhook от ЮКасса обновляет статус заказа.
+
+Требования:
+1. Миграция: payments (id, order_id, yukassa_payment_id, status [PENDING, SUCCEEDED, CANCELLED], amount, currency, confirmation_url, paid_at, created_at).
+2. Endpoints:
+   - POST /api/orders/{id}/payment — создать платёж в ЮКасса (POST https://api.yookassa.ru/v3/payments { amount, confirmation: { type: redirect, return_url }, metadata: { orderId } }); заголовок Idempotence-Key; Basic Auth (shopId:secretKey); возврат { paymentUrl, paymentId }.
+   - POST /api/payments/webhook — приём уведомления от ЮКасса; проверка подписи (опционально); если status=succeeded → UPDATE orders SET status=PAID, UPDATE payments SET status=SUCCEEDED, paid_at=now().
+3. Интеграция: roadmap_2 (раздел ЮКасса), BR-005 (без хранения карт), UC_011 (OpenAPI, Sequence).
+
+Критерии:
+- [ ] Создание платежа → paymentUrl для редиректа.
+- [ ] Webhook обрабатывается; заказ переходит в PAID.
+
+См. артефакты:
+- result/3PROJECT_vertical/UC_011_Oplata/ (Use_Case, Sequence_Diagrams, DataModel, OpenAPI)
+- result/Business_Rules_Catalog.txt (BR-005)
+- info/roadmap_2.txt (раздел ЮКасса, endpoints)
+```
+
+---
+
+## 9. Рекомендации по выполнению
+
+1. **Следовать артефактам:** каждая задача ссылается на конкретный Use Case (папка с 4 артефактами), ERD-сущности и бизнес-правила. Перед реализацией прочитать соответствующий Use_Case.txt, Sequence_Diagrams.txt, DataModel.txt, OpenAPI.txt.
+2. **Проверять трассируемость:** OpenAPI_final_consolidation содержит матрицу Endpoint → UC/ISD/ERD/BR; использовать её для валидации что ничего не упущено.
+3. **Начинать с миграций:** таблицы из DataModel.txt вертикальных срезов; при необходимости сверять с ERD_logic.txt.
+4. **Тестировать по критериям приёмки:** каждая задача имеет чек-лист; отметить выполненные пункты перед переходом к следующей.
+5. **Интеграционные тесты:** на Д5 E2E проверка; использовать Use_Case_Registry и USER_PERSONAS для сценариев.
+
+---
+
+**Конец документа**

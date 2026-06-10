@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="011-deal-chats-responder" author="platform">
+        <addColumn tableName="deal_chats">
+            <column name="responder_id" type="uuid"/>
+        </addColumn>
+        <sql>
+            DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM deal_chats WHERE task_listing_id IS NOT NULL);
+            DELETE FROM deal_chats WHERE task_listing_id IS NOT NULL;
+        </sql>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uq_deal_chats_task_responder ON deal_chats (task_listing_id, responder_id)
+            WHERE task_listing_id IS NOT NULL AND responder_id IS NOT NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="011-task-listings-status" author="platform">
+        <addColumn tableName="task_listings">
+            <column name="listing_status" type="varchar(32)" defaultValue="open">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="task_listings">
+            <column name="archived_reason" type="varchar(32)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="011-app-notifications" author="platform">
+        <createTable tableName="app_notifications">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="text"/>
+            <column name="body" type="text"/>
+            <column name="payload_json" type="text"/>
+            <column name="read_at" type="timestamp with time zone"/>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE app_notifications ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE app_notifications ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <addForeignKeyConstraint baseTableName="app_notifications" baseColumnNames="user_id"
+                                   referencedTableName="users" referencedColumnNames="id"
+                                   constraintName="fk_app_notifications_user"/>
+        <createIndex indexName="idx_app_notifications_user_created" tableName="app_notifications">
+            <column name="user_id"/>
+            <column name="created_at" descending="true"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

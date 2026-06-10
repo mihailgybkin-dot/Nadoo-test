@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="028-child-tasks-media-json" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="child_tasks" columnName="task_media_json"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="child_tasks">
+            <column name="task_media_json" type="text"/>
+        </addColumn>
+        <addColumn tableName="child_tasks">
+            <column name="response_media_json" type="text"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="028-deal-chats-family-pair" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="deal_chats" columnName="family_parent_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="deal_chats">
+            <column name="family_parent_id" type="uuid"/>
+        </addColumn>
+        <addColumn tableName="deal_chats">
+            <column name="family_child_id" type="uuid"/>
+        </addColumn>
+        <sql>
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_deal_chats_family_pair
+            ON deal_chats (family_parent_id, family_child_id)
+            WHERE family_parent_id IS NOT NULL AND family_child_id IS NOT NULL;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

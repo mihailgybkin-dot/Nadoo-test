@@ -1,0 +1,69 @@
+# OpenAPI срез UC_008 — Управлять категориями (admin)
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/admin/categories:
+    get:
+      summary: Список категорий (admin)
+      description: UC_008. Роль admin.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Список категорий }
+        '403': { description: Не admin }
+    post:
+      summary: Создать категорию
+      description: UC_008, BR-006.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                parentId: { type: string, format: uuid }
+                imageUrl: { type: string }
+                sortOrder: { type: integer }
+      responses:
+        '201': { description: Категория создана }
+        '403': { description: Не admin }
+  /api/admin/categories/{id}:
+    patch:
+      summary: Обновить категорию
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                slug: { type: string }
+                parentId: { type: string, format: uuid }
+                imageUrl: { type: string }
+                sortOrder: { type: integer }
+      responses:
+        '200': { description: Обновлено }
+        '403': { description: Не admin }
+        '404': { description: Не найдено }
+    delete:
+      summary: Удалить категорию
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Удалено }
+        '403': { description: Не admin }
+        '409': { description: В категории есть товары }
+```
+
+---
+
+**Трассируемость:** UC_008, REQ-008, BR-006, Category.
+
+**Конец документа**

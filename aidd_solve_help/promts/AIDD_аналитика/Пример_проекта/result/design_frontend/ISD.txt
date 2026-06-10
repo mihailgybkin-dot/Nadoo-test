@@ -1,0 +1,247 @@
+# Диаграмма структуры интерфейса (ISD)
+# Интернет-магазин брендовой одежды и косметики
+
+**Дата создания:** 17 февраля 2026  
+**Версия:** 1.0  
+**Статус:** Черновик  
+**Примечание:** DFD не создавался; структура построена по Use Case Registry и USER_PERSONAS. Риск: возможное неполное покрытие процессов при последующей разработке DFD.
+
+---
+
+## 1. Параметры ISD
+
+- **Базовый URL:** /app  
+- **Стиль URL:** kebab-case, английский  
+- **Архитектура:** SPA  
+- **Авторизация:** маршруты с `isAuthNeeded: true` требуют JWT (роль buyer или admin); маршруты /app/admin/* — только admin.
+
+---
+
+## 2. Дерево структуры интерфейса
+
+```
+[0] Главное меню
+    URL: /app
+    Тип: Main Menu
+    isAuthNeeded: false (часть маршрутов доступна без входа)
+    │
+    ├─[1] Каталог
+    │     URL: /app/catalog
+    │     Тип: Раздел
+    │     isAuthNeeded: false
+    │     UC: UC_006
+    │     Персоны: Мария, Дарья
+    │     │
+    │     ├─[1.1] Список товаров
+    │     │       URL: /app/catalog
+    │     │       Тип: Output Form (список + фильтры)
+    │     │       Query: ?category=&brand=&minPrice=&maxPrice=&page=&limit=
+    │     │       UC: UC_006
+    │     │
+    │     └─[1.2] Карточка товара
+    │             URL: /app/catalog/product/{id}
+    │             Параметры: {id} — UUID товара
+    │             Тип: Mixed Form (просмотр + добавление в корзину)
+    │             UC: UC_006, UC_007
+    │
+    ├─[2] Корзина и заказ
+    │     URL: /app/cart
+    │     isAuthNeeded: true
+    │     UC: UC_007, UC_009
+    │     Персоны: Мария, Дарья
+    │     │
+    │     ├─[2.1] Корзина
+    │     │       URL: /app/cart
+    │     │       Тип: Mixed Form
+    │     │       UC: UC_007
+    │     │
+    │     ├─[2.2] Оформление заказа
+    │     │       URL: /app/checkout
+    │     │       Тип: Input Form
+    │     │       UC: UC_009
+    │     │
+    │     └─[2.3] Оплата (редирект на ЮКасса, возврат)
+    │             URL: /app/orders/{id}/payment
+    │             Параметры: {id} — UUID заказа
+    │             Тип: Mixed (страница ожидания / возврат после оплаты)
+    │             UC: UC_011
+    │
+    ├─[3] Профиль и заказы
+    │     URL: /app/profile
+    │     isAuthNeeded: true
+    │     UC: UC_004, UC_005, UC_012, UC_014
+    │     Персоны: Мария, Дарья
+    │     │
+    │     ├─[3.1] Профиль
+    │     │       URL: /app/profile
+    │     │       Тип: Mixed Form
+    │     │       UC: UC_004
+    │     │
+    │     ├─[3.2] Адреса доставки
+    │     │       URL: /app/profile/addresses
+    │     │       Тип: Mixed Form (список + создание/редактирование)
+    │     │       UC: UC_005
+    │     │
+    │     ├─[3.3] Мои заказы
+    │     │       URL: /app/profile/orders
+    │     │       Тип: Output Form (список)
+    │     │       UC: UC_012
+    │     │
+    │     └─[3.4] Детали заказа
+    │             URL: /app/profile/orders/{id}
+    │             Параметры: {id} — UUID заказа
+    │             Тип: Mixed Form (просмотр, отмена)
+    │             UC: UC_012, UC_014
+    │
+    ├─[4] Админ
+    │     URL: /app/admin
+    │     isAuthNeeded: true (роль admin)
+    │     UC: UC_008, UC_010, UC_013
+    │     Персона: Алексей
+    │     │
+    │     ├─[4.1] Категории
+    │     │       URL: /app/admin/categories
+    │     │       Тип: Mixed Form
+    │     │       UC: UC_008
+    │     │
+    │     ├─[4.2] Товары
+    │     │       URL: /app/admin/products
+    │     │       Тип: Mixed Form (список + создание/редактирование)
+    │     │       UC: UC_010
+    │     │
+    │     ├─[4.3] Товар (создание/редактирование)
+    │     │       URL: /app/admin/products/create | /app/admin/products/{id}/edit
+    │     │       UC: UC_010
+    │     │
+    │     └─[4.4] Все заказы
+    │             URL: /app/admin/orders
+    │             Тип: Output Form
+    │             UC: UC_013
+    │
+    └─[5] Аутентификация
+          URL: /app/auth
+          isAuthNeeded: false
+          UC: UC_001, UC_002, UC_003
+          │
+          ├─[5.1] Вход
+          │       URL: /app/auth/login
+          │       Тип: Input Form
+          │       UC: UC_002
+          │
+          ├─[5.2] Регистрация
+          │       URL: /app/auth/register
+          │       Тип: Input Form
+          │       UC: UC_001
+          │
+          └─[5.3] Восстановление пароля
+                  URL: /app/auth/forgot-password, /app/auth/reset-password
+                  Тип: Input Form
+                  UC: UC_003
+```
+
+---
+
+## 3. Спецификация экранов (выборочно)
+
+### Экран [1.1]: Список товаров
+
+- **Тип:** Output Form (список с фильтрами)  
+- **URL:** /app/catalog  
+- **Query:** category, brand, minPrice, maxPrice, page, limit  
+- **Связанные UC:** UC_006  
+- **Персоны:** Мария, Дарья  
+- **Назначение:** Просмотр каталога и фильтрация товаров.  
+- **Навигация:** Вход с [0]; исходящие — к [1.2] (клик по товару), к [2.1] (добавить в корзину из [1.2]).  
+- **API:** GET /api/categories, GET /api/products  
+
+### Экран [2.2]: Оформление заказа
+
+- **Тип:** Input Form  
+- **URL:** /app/checkout  
+- **Связанные UC:** UC_009  
+- **Назначение:** Выбор адреса, способа доставки, подтверждение заказа; вызов расчёта СДЭК.  
+- **Навигация:** Вход с [2.1]; исходящие — к [2.3] (оплата) после создания заказа.  
+- **API:** POST /api/delivery/calculate, POST /api/orders  
+
+### Экран [4.4]: Все заказы
+
+- **Тип:** Output Form  
+- **URL:** /app/admin/orders  
+- **Связанные UC:** UC_013  
+- **Роль:** только admin  
+- **API:** GET /api/admin/orders  
+
+---
+
+## 4. Матрицы трассировки
+
+### 4.1. UC → ISD
+
+| UC ID | Название UC | Экран(ы) | URL | Действие |
+|-------|-------------|----------|-----|----------|
+| UC_001 | Зарегистрироваться | [5.2] | /app/auth/register | Форма регистрации |
+| UC_002 | Войти в систему | [5.1] | /app/auth/login | Форма входа |
+| UC_003 | Восстановить пароль | [5.3] | /app/auth/forgot-password, /app/auth/reset-password | Запрос сброса, ввод нового пароля |
+| UC_004 | Управлять профилем | [3.1] | /app/profile | Просмотр и редактирование профиля |
+| UC_005 | Управлять адресами | [3.2] | /app/profile/addresses | CRUD адресов |
+| UC_006 | Просматривать каталог | [1.1], [1.2] | /app/catalog, /app/catalog/product/{id} | Список и карточка товара |
+| UC_007 | Управлять корзиной | [2.1] | /app/cart | Корзина |
+| UC_008 | Управлять категориями | [4.1] | /app/admin/categories | CRUD категорий |
+| UC_009 | Оформить заказ | [2.2] | /app/checkout | Оформление заказа |
+| UC_010 | Управлять товарами | [4.2], [4.3] | /app/admin/products, /app/admin/products/{id}/edit | Список товаров, создание/редактирование |
+| UC_011 | Оплатить заказ | [2.3] | /app/orders/{id}/payment | Переход к оплате, возврат |
+| UC_012 | Просматривать свои заказы | [3.3], [3.4] | /app/profile/orders, /app/profile/orders/{id} | Список и детали заказа |
+| UC_013 | Просматривать все заказы | [4.4] | /app/admin/orders | Список всех заказов (admin) |
+| UC_014 | Отменить заказ | [3.4] | /app/profile/orders/{id} | Кнопка «Отменить заказ» |
+
+**Покрытие UC:** 14 из 14 (100%).
+
+### 4.2. Personas → ISD
+
+| Персона | Роль | Задача | Путь навигации | URL-путь | Клики (примерно) |
+|---------|------|--------|----------------|----------|------------------|
+| Мария | buyer | Покупка с фильтрами | [0] → [1.1] → [1.2] → [2.1] → [2.2] → [2.3] | /app → /app/catalog → /app/catalog/product/{id} → /app/cart → /app/checkout → /app/orders/{id}/payment | 5–6 |
+| Дарья | buyer | Повторный заказ, адреса | [0] → [3.2] или [3.3] | /app/profile/addresses, /app/profile/orders | 2–3 |
+| Алексей | admin | Управление каталогом | [0] → [4] → [4.1]/[4.2]/[4.4] | /app/admin/categories, /app/admin/products, /app/admin/orders | 2–3 |
+
+**Покрытие задач персон:** все ключевые задачи покрыты маршрутами.
+
+---
+
+## 5. Список URL-маршрутов
+
+| URL | Экран | Тип | Параметры | Query | Назначение |
+|-----|-------|-----|-----------|-------|------------|
+| /app | [0] | Main Menu | — | — | Главная / меню |
+| /app/catalog | [1.1] | Output | — | category, brand, minPrice, maxPrice, page, limit | Каталог (список) |
+| /app/catalog/product/{id} | [1.2] | Mixed | id: UUID | — | Карточка товара |
+| /app/cart | [2.1] | Mixed | — | — | Корзина |
+| /app/checkout | [2.2] | Input | — | — | Оформление заказа |
+| /app/orders/{id}/payment | [2.3] | Mixed | id: UUID | — | Оплата заказа |
+| /app/profile | [3.1] | Mixed | — | — | Профиль |
+| /app/profile/addresses | [3.2] | Mixed | — | — | Адреса доставки |
+| /app/profile/orders | [3.3] | Output | — | — | Мои заказы |
+| /app/profile/orders/{id} | [3.4] | Mixed | id: UUID | — | Детали заказа |
+| /app/admin | [4] | Раздел | — | — | Раздел админа |
+| /app/admin/categories | [4.1] | Mixed | — | — | Категории (admin) |
+| /app/admin/products | [4.2] | Mixed | — | — | Товары (admin) |
+| /app/admin/products/create | [4.3] | Input | — | — | Создание товара |
+| /app/admin/products/{id}/edit | [4.3] | Input | id: UUID | — | Редактирование товара |
+| /app/admin/orders | [4.4] | Output | — | — | Все заказы (admin) |
+| /app/auth/login | [5.1] | Input | — | — | Вход |
+| /app/auth/register | [5.2] | Input | — | — | Регистрация |
+| /app/auth/forgot-password | [5.3] | Input | — | — | Запрос сброса пароля |
+| /app/auth/reset-password | [5.3] | Input | — | — | Ввод нового пароля (по токену) |
+
+---
+
+## 6. Валидация
+
+- **Структура:** Главное меню [0] есть; номера уникальны; иерархия логична; экраны имеют входящие связи и путь возврата.
+- **URL:** kebab-case, английский; уникальность соблюдена; параметры документированы; конфликтов статических и динамических путей нет (create и {id}/edit разведены).
+- **Покрытие:** Все 14 UC покрыты экранами; задачи персон (Мария, Дарья, Алексей) поддержаны.
+- **DFD:** Не создавался — матрица DFD → ISD отсутствует; при появлении DFD рекомендуется сверить процессы с экранами и дополнить ISD.
+
+---
+
+**Конец документа**

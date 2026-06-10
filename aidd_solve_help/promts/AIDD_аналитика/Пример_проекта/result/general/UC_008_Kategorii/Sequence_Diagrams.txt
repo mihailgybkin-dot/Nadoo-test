@@ -1,0 +1,38 @@
+# Диаграмма последовательности: UC_008 — Управлять категориями
+**Дата:** 17 февраля 2026 | **UC:** UC_008
+
+---
+
+## Участники
+
+Администратор, Frontend, Backend. Проверка роли admin по JWT.
+
+---
+
+```plantuml
+@startuml UC_008
+actor Admin
+participant FE as Frontend
+participant BE as Backend
+Admin -> FE : Создать категорию (name, slug, parentId, sortOrder)
+FE -> BE : POST /api/admin/categories (Bearer admin)
+BE -> BE : Проверить роль admin; INSERT category
+BE --> FE : 201 { category }
+FE --> Admin : Категория создана
+@enduml
+```
+
+---
+
+## API (admin)
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | /api/admin/categories | Список категорий (дерево) |
+| POST | /api/admin/categories | Создать категорию |
+| PATCH | /api/admin/categories/{id} | Обновить категорию |
+| DELETE | /api/admin/categories/{id} | Удалить (если нет товаров) |
+
+---
+
+**Конец документа**

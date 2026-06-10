@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="ru"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Nadoo - Главная</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "secondary": "#00fbfb",
+                    "on-tertiary": "#400040",
+                    "on-surface": "#f0f0fd",
+                    "on-error-container": "#ffb2b9",
+                    "secondary-fixed": "#00fbfb",
+                    "on-primary-fixed-variant": "#440075",
+                    "tertiary-fixed": "#ff81f5",
+                    "surface-container-low": "#11131d",
+                    "surface-tint": "#cd96ff",
+                    "surface-container-high": "#1c1f2b",
+                    "surface-variant": "#222532",
+                    "error-dim": "#d73357",
+                    "on-secondary-container": "#d9fffe",
+                    "background": "#0c0e17",
+                    "secondary-container": "#006a6a",
+                    "on-surface-variant": "#aaaab7",
+                    "primary": "#cd96ff",
+                    "tertiary-fixed-dim": "#ff61f8",
+                    "outline-variant": "#464752",
+                    "secondary-fixed-dim": "#00ecec",
+                    "tertiary-container": "#fe00fe",
+                    "outline": "#737580",
+                    "on-secondary-fixed": "#004747",
+                    "inverse-primary": "#8c02e8",
+                    "on-background": "#f0f0fd",
+                    "on-error": "#490013",
+                    "surface-bright": "#282b3a",
+                    "on-tertiary-container": "#230023",
+                    "primary-fixed": "#c484ff",
+                    "on-secondary": "#005c5c",
+                    "on-primary-fixed": "#000000",
+                    "inverse-on-surface": "#53545f",
+                    "primary-dim": "#a335ff",
+                    "surface": "#0c0e17",
+                    "on-primary-container": "#370060",
+                    "tertiary": "#ff51fa",
+                    "error-container": "#a70138",
+                    "surface-container-highest": "#222532",
+                    "error": "#ff6e84",
+                    "on-tertiary-fixed": "#320032",
+                    "surface-dim": "#0c0e17",
+                    "primary-fixed-dim": "#ba70ff",
+                    "surface-container": "#171924",
+                    "inverse-surface": "#faf8ff",
+                    "secondary-dim": "#00ecec",
+                    "on-tertiary-fixed-variant": "#6a006a",
+                    "surface-container-lowest": "#000000",
+                    "on-secondary-fixed-variant": "#006666",
+                    "on-primary": "#47007a",
+                    "tertiary-dim": "#ff51fa",
+                    "primary-container": "#c484ff"
+            },
+            "borderRadius": {
+                    "DEFAULT": "1rem",
+                    "lg": "2rem",
+                    "xl": "3rem",
+                    "full": "9999px"
+            },
+            "spacing": {},
+            "fontFamily": {
+                    "headline": [
+                            "Plus Jakarta Sans",
+                            "sans-serif"
+                    ],
+                    "body": [
+                            "Manrope",
+                            "sans-serif"
+                    ],
+                    "label": [
+                            "Manrope",
+                            "sans-serif"
+                    ]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body { font-family: 'Manrope', sans-serif; }
+        h1, h2, h3, .font-headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface min-h-screen pb-32 overflow-x-hidden antialiased">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 h-[52px] bg-[#0c0e17]/80 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
+<div class="flex justify-between items-center px-6 w-full h-full">
+<button class="text-[#cd96ff] hover:opacity-80 transition-opacity active:scale-95">
+<span class="material-symbols-outlined font-variation-settings-'FILL'-1">search</span>
+</button>
+<h1 class="font-['Plus_Jakarta_Sans'] font-bold tracking-tight text-2xl font-black text-[#f0f0fd] tracking-tighter">Nadoo</h1>
+<button class="text-[#f0f0fd] hover:opacity-80 transition-opacity active:scale-95">
+<span class="material-symbols-outlined">notifications</span>
+</button><button class="text-[#f0f0fd] hover:opacity-80 transition-opacity active:scale-95 ml-4">
+<span class="material-symbols-outlined">person</span>
+</button>
+</div>
+<div class="absolute bottom-0 w-full bg-gradient-to-r from-[#cd96ff]/10 to-transparent h-[1px]"></div>
+</header>
+<!-- Search & Filter Bar (Below Header) -->
+<div class="mt-[68px] px-4 mb-6 z-40 relative">
+<div class="glass-panel rounded-full flex items-center p-1 border border-outline-variant/15 shadow-[0_8px_32px_rgba(205,150,255,0.08)]">
+<div class="flex-1 flex items-center bg-surface-container-high rounded-full px-4 py-2">
+<span class="material-symbols-outlined text-on-surface-variant text-sm mr-2">search</span>
+<input class="bg-transparent border-none text-body-sm text-on-surface placeholder:text-on-surface-variant w-full focus:ring-0 focus:outline-none p-0" placeholder="Искать в Москве..." type="text"/>
+</div>
+<button class="ml-2 bg-surface-container-high rounded-full px-4 py-2 flex items-center gap-1 text-sm font-label font-bold text-on-surface">
+<span>Всё 🔥</span>
+<span class="material-symbols-outlined text-[16px]">arrow_drop_down</span>
+</button>
+</div>
+</div>
+<!-- Map Section -->
+<section class="relative w-full h-[397px] mt-[-24px] bg-surface-container-low rounded-b-xl overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.6)]">
+<img alt="Map view" class="w-full h-full object-cover opacity-70" data-alt="Modern dark mode city map interface with glowing street lines and stylized landmarks in vibrant cyan and purple tones, highly detailed." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDTa5yaDXHJoPIvjkYTVbof3nInPMMYXxn3iPTNBrqnFeQz5ug2PbgbrelhAA_MHMdkTWM13nRPsZyqteLOwOHl6rJNMhC5m6wY-FsY_2Q1wiJQEofrUlDAm76t6DDS-pWYbamW-OJkYu9-pPd3tU23OtSGu3qo0Y6wFcJZies0ga5VpwxwuiR24_1FG8okEDdEoLcveLIVgnxKXtH9dDzJfHUmvTKW5tv4jJqZ8ZqW5Cb-ZA58jK0x2KSGxw3FYq3tm1UdT9Gm4is"/>
+<!-- Gradient Overlay for depth -->
+<div class="absolute inset-0 bg-gradient-to-b from-background/40 via-transparent to-background"></div>
+<!-- Map Markers -->
+<div class="absolute top-1/4 left-1/3 flex flex-col items-center">
+<div class="bg-primary px-3 py-1 rounded-full text-on-primary-fixed text-xs font-bold shadow-[0_0_20px_rgba(205,150,255,0.5)] mb-1">
+                Курьер 500₽
+            </div>
+<div class="w-2 h-2 bg-primary rounded-full animate-pulse"></div>
+</div>
+<div class="absolute top-1/2 right-1/4 flex flex-col items-center">
+<div class="bg-secondary px-3 py-1 rounded-full text-on-secondary-fixed text-xs font-bold shadow-[0_0_20px_rgba(0,251,251,0.5)] mb-1">
+                Самокат 150₽/ч
+            </div>
+<div class="w-2 h-2 bg-secondary rounded-full animate-pulse"></div>
+</div>
+<!-- Floating Map Actions -->
+<div class="absolute bottom-6 right-4 flex flex-col gap-3">
+<button class="w-12 h-12 glass-panel rounded-full flex items-center justify-center text-on-surface shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-outline-variant/15 active:scale-95 transition-transform">
+<span class="material-symbols-outlined">my_location</span>
+</button>
+</div>
+</section>
+<!-- Main Content -->
+<main class="relative z-10 -mt-10 flex flex-col gap-8 pb-8">
+<!-- Tasks Nearby -->
+<section class="pl-4">
+<div class="flex items-center justify-between pr-4 mb-4">
+<h2 class="font-headline text-2xl font-bold tracking-tight text-on-surface">Задания рядом <span class="text-primary">⚡</span></h2>
+<button class="text-primary font-label text-sm font-bold flex items-center">Все <span class="material-symbols-outlined text-[16px]">chevron_right</span></button>
+</div>
+<div class="flex gap-4 overflow-x-auto hide-scrollbar pb-4 pr-4">
+<!-- Task Card 1 -->
+<div class="w-[160px] shrink-0 bg-surface-container-high rounded-xl p-4 flex flex-col gap-3 relative overflow-hidden group">
+<div class="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+<div class="flex flex-col gap-1 items-start z-10">
+<span class="bg-surface-variant text-primary text-xs font-bold px-2 py-1 rounded-md">Разовое</span>
+<span class="font-headline font-extrabold text-base text-on-surface mt-1">1 200 ₽</span>
+</div>
+<h3 class="font-body font-semibold text-on-surface text-xs z-10 mt-1 line-clamp-2">Доставить документы на Арбат</h3>
+<div class="flex flex-col gap-1 text-on-surface-variant text-[10px] z-10 mt-auto pt-2">
+<div class="flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">distance</span> 1.2 км</div>
+<div class="flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">schedule</span> Сегодня, 15:00</div>
+</div>
+</div>
+<!-- Task Card 2 -->
+<div class="w-[160px] shrink-0 bg-surface-container-high rounded-xl p-4 flex flex-col gap-3 relative overflow-hidden group">
+<div class="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+<div class="flex flex-col gap-1 items-start z-10">
+<span class="bg-surface-variant text-primary text-xs font-bold px-2 py-1 rounded-md">Услуга</span>
+<span class="font-headline font-extrabold text-base text-on-surface mt-1">3 000 ₽</span>
+</div>
+<h3 class="font-body font-semibold text-on-surface text-xs z-10 mt-1 line-clamp-2">Помочь с переездом (2 грузчика)</h3>
+<div class="flex flex-col gap-1 text-on-surface-variant text-[10px] z-10 mt-auto pt-2">
+<div class="flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">distance</span> 2.5 км</div>
+<div class="flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">schedule</span> Завтра, 10:00</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Rentals Nearby -->
+<section class="pl-4">
+<div class="flex items-center justify-between pr-4 mb-4">
+<h2 class="font-headline text-2xl font-bold tracking-tight text-on-surface">Аренда рядом <span class="text-secondary">🌊</span></h2>
+<button class="text-secondary font-label text-sm font-bold flex items-center">Все <span class="material-symbols-outlined text-[16px]">chevron_right</span></button>
+</div>
+<div class="flex gap-4 overflow-x-auto hide-scrollbar pb-4 pr-4">
+<!-- Rental Card 1 -->
+<div class="w-[160px] shrink-0 bg-surface-container-high rounded-xl overflow-hidden relative group">
+<div class="absolute top-0 right-0 w-24 h-24 bg-secondary/20 rounded-full blur-xl -mr-8 -mt-8 z-0"></div>
+<img alt="Electric Scooter" class="w-full h-32 object-cover relative z-10" data-alt="Sleek black electric scooter parked on urban pavement, moody lighting, cyan highlights." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBidU-u3aJpjyQxd7YutWxHCRn_n6zG_FTvtCfuZKGfYKJbjRe0wBhWfCAJGlL5DikxltwwPwwthQNL5GR7w3-1IpJq4Vtf1l0sz3-XxAQs62g4JBK6fXwojcrZwW8j2UDaUlPI1SJsdOBb6AhT_QnHTGvX39thhaH0w1Ru8p_E_6AvVreC1FbtvaENYcDjWoEK4xRq0VJry6255F7qkDP2fCBC_HBkW-KnMuRuuHIsaDVK319ubDTf72WyyloB4WPcKT1D9m8Yp-s"/>
+<div class="p-3 relative z-10">
+<h3 class="font-body font-semibold text-on-surface text-xs line-clamp-1">Электросамокат Ninebot</h3>
+<div class="flex justify-between items-center mt-2">
+<span class="font-headline font-extrabold text-secondary text-sm">300 ₽/ч</span>
+<span class="text-on-surface-variant text-xs flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">star</span> 4.9</span>
+</div>
+</div>
+</div>
+<!-- Rental Card 2 -->
+<div class="w-[160px] shrink-0 bg-surface-container-high rounded-xl overflow-hidden relative group">
+<div class="absolute top-0 right-0 w-24 h-24 bg-secondary/20 rounded-full blur-xl -mr-8 -mt-8 z-0"></div>
+<img alt="Bicycle" class="w-full h-32 object-cover relative z-10" data-alt="Modern urban bicycle against a dark textured wall, moody street photography style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCGHWPY2tZ2H3A_69wwqlX0t7y7bx5kLDSPGs-yOuJ9TMwZ6WWbcGVbkvTM47C9bkj_NyYeK-1jSRfAaHLeslW9h57PK8M9jvc_r6ZvVP5CyA4qxccVXyowi7vOHS8kQRUYbxDcAsE9lNrtL3K0MB7Np1QcHAiFTd_ml2qViHWTuG7wtu-btAJ8cKHX4o3m8HihvcZUowQRXO8Enq7WU09xUZqmwWSncgP4T8d058-ZBGxo3AkFZ5c0o5mCMMQHfTTLIZhjjh-HBkI"/>
+<div class="p-3 relative z-10">
+<h3 class="font-body font-semibold text-on-surface text-xs line-clamp-1">Велосипед городской</h3>
+<div class="flex justify-between items-center mt-2">
+<span class="font-headline font-extrabold text-secondary text-sm">150 ₽/ч</span>
+<span class="text-on-surface-variant text-xs flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">star</span> 4.7</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Kids Section (Bento Style) -->
+</main>
+<!-- Guest Sticky Banner -->
+<div class="fixed bottom-[70px] left-0 w-full px-4 z-40">
+<div class="glass-panel bg-secondary/10 border border-secondary/20 rounded-2xl p-4 flex justify-between items-center shadow-[0_0_30px_rgba(0,251,251,0.15)]">
+<div>
+<h4 class="font-headline font-bold text-on-surface text-sm">Войдите в аккаунт</h4>
+<p class="text-on-surface-variant text-xs">Чтобы брать задания и аренду</p>
+</div>
+<button class="bg-secondary text-on-secondary-fixed font-bold px-4 py-2 rounded-full text-sm active:scale-95 transition-transform">
+                Войти
+            </button>
+</div>
+</div>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 h-[62px] bg-[#0c0e17]/80 backdrop-blur-xl rounded-t-none shadow-[0_-8px_32px_rgba(0,0,0,0.4)] flex justify-around items-center px-2">
+<div class="absolute top-0 w-full bg-gradient-to-r from-transparent via-[#00fbfb]/20 to-transparent h-[1px]"></div>
+<button class="flex flex-col items-center justify-center text-[#cd96ff] after:content-[''] after:w-1 after:h-4 after:bg-[#cd96ff] after:rounded-full after:mt-1 hover:text-[#f0f0fd] transition-colors active:scale-90 transition-transform duration-200">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-widest mt-1">Home</span>
+</button>
+<button class="flex flex-col items-center justify-center text-[#464752] hover:text-[#f0f0fd] transition-colors active:scale-90 transition-transform duration-200">
+<span class="material-symbols-outlined">assignment</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-widest mt-1">Tasks</span>
+</button>
+<button class="flex flex-col items-center justify-center text-[#464752] hover:text-[#f0f0fd] transition-colors active:scale-90 transition-transform duration-200 relative -top-3">
+<div class="bg-surface-container-highest p-3 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-outline-variant/15"><div class="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-[#8c02e8] flex items-center justify-center shadow-[0_0_15px_rgba(163,53,255,0.6)]">
+<span class="text-white font-black text-xl leading-none">N</span>
+</div></div>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-widest mt-1">Create</span>
+</button>
+<button class="flex flex-col items-center justify-center text-[#464752] hover:text-[#f0f0fd] transition-colors active:scale-90 transition-transform duration-200">
+<span class="material-symbols-outlined">shopping_bag</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-widest mt-1">Rentals</span>
+</button>
+<button class="flex flex-col items-center justify-center text-[#464752] hover:text-[#f0f0fd] transition-colors active:scale-90 transition-transform duration-200">
+<span class="material-symbols-outlined">account_balance_wallet</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-widest mt-1">Wallet</span>
+</button>
+</nav>
+</body></html>

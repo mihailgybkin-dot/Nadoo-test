@@ -1,0 +1,34 @@
+# Data Model (срез UC_009) — Оформление заказа
+**Дата:** 17 февраля 2026
+
+---
+
+## Обзор
+
+Срез: **users**, **addresses**, **orders**, **order_items**, **product_variants**, **cart_items**. При создании заказа: INSERT order, INSERT order_items (из корзины), UPDATE product_variants (уменьшение stock_quantity), DELETE или очистка cart_items пользователя.
+
+---
+
+## Таблицы (по ERD_logic)
+
+**orders:** id, user_id, number, status (enum: PENDING_PAYMENT, PAID, SHIPPED, DELIVERED, CANCELLED), delivery_method, delivery_address (JSON или ссылка на address_id), delivery_point_code, delivery_cost, total_amount, created_at, updated_at.
+
+**order_items:** id, order_id, variant_id, quantity, price (фикс на момент заказа), product_name (денормализация).
+
+---
+
+## Трассируемость
+
+| Логическая сущность | Физическая таблица | Операции UC_009 |
+|--------------------|--------------------|------------------|
+| Order | orders | INSERT |
+| OrderItem | order_items | INSERT |
+| Address | addresses | SELECT (или INSERT при новом адресе) |
+| ProductVariant | product_variants | UPDATE (stock_quantity) |
+| CartItem | cart_items | DELETE (очистка после заказа) |
+
+REQ-005, BR-004. UC_009 → UC_011.
+
+---
+
+**Конец документа**

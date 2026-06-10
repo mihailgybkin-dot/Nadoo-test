@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="116px" height="116px" viewBox="0 0 116 116" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>floors/elevator</title>
+    <g id="floors/elevator" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="poi/100/bounding-tr-night">
+            <circle id="Oval-Shadow-1" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="58"></circle>
+            <circle id="Oval-Shadow-2" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="56"></circle>
+            <circle id="Oval-Shadow-3" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="54"></circle>
+            <circle id="Oval-Shadow-4" fill-opacity="0.02" fill="#000000" cx="58" cy="58" r="52"></circle>
+            <circle id="Oval" fill="#858585" cx="58" cy="58" r="50"></circle>
+        </g>
+        <path d="M56,43 L56,87 L41,87 C39.3431458,87 38,85.6568542 38,84 L38,46 C38,44.3431458 39.3431458,43 41,43 L56,43 Z M75,43 C76.6568542,43 78,44.3431458 78,46 L78,46 L78,84 C78,85.6568542 76.6568542,87 75,87 L75,87 L60,87 L60,43 Z M58,28 L51,39 L44,28 L58,28 Z M65,28 L72,39 L58,39 L65,28 Z" id="Combined-Shape" fill="#202122"></path>
+    </g>
+</svg>

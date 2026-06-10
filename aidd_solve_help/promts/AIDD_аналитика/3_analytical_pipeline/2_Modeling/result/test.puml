@@ -1,0 +1,20 @@
+@startuml C4_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+LAYOUT_WITH_LEGEND()
+
+Person(user, "Конечный пользователь", "Арендатор, арендодатель, заказчик/исполнитель, родитель/ребёнок")
+Person(ceo, "CEO", "Просмотр дашборда, приёмка системы")
+
+System(platform, "Платформа аренды и handyman-заданий", "Объявления, карта, чат, верификация, оферта, сделки, платежи, комиссия 10%")
+
+System_Ext(yukassa, "ЮKassa", "Платежи, депозиты")
+System_Ext(maps, "Yandex/Google Maps", "Карта, геопоиск")
+System_Ext(telegram, "Telegram", "Уведомления")
+
+Rel(user, platform, "использует")
+Rel(ceo, platform, "просматривает дашборд")
+Rel(platform, yukassa, "платежи")
+Rel(platform, maps, "геоданные")
+Rel(platform, telegram, "уведомления")
+
+@enduml

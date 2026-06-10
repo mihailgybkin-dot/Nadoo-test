@@ -1,0 +1,16 @@
+{
+  "screen_id": "offer_sign",
+  "name": "Подписание оферты",
+  "route": "/app/offers/sign",
+  "access": "authenticated",
+  "purpose": "Ознакомление с текстом оферты и юридическое подписание.",
+  "blocks": [
+    "title",
+    "version_label",
+    "scroll_area_document_height_300",
+    "sign_button_loading",
+    "alert_result"
+  ],
+  "states": ["loading_offer_fetch", "ready", "signed_success"],
+  "design_notes": "Длинный pre-wrap текст; читаемая типографика."
+}

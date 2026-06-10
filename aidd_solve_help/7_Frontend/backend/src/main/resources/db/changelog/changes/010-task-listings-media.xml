@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="010-task-listings-media" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="task_listings" columnName="media_urls"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="task_listings">
+            <column name="primary_image_url" type="text"/>
+        </addColumn>
+        <addColumn tableName="task_listings">
+            <column name="media_urls" type="text"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

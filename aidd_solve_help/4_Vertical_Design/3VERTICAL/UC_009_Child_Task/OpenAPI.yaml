@@ -1,0 +1,61 @@
+# OpenAPI фрагмент: UC_009 — Задание для ребёнка
+
+openapi: 3.0.3
+info:
+  title: UC_009 Задание для ребёнка
+  version: 1.0.0
+
+paths:
+  /child-tasks:
+    post:
+      summary: Создать задание для ребёнка
+      description: UC_009. Оферта не требуется (BR-001 исключение). F-008.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description, reward_amount, child_id]
+              properties:
+                description: { type: string }
+                reward_amount: { type: number, minimum: 0 }
+                child_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Задание создано, ребёнок уведомлён }
+        '401': { description: Не авторизован }
+
+  /child-tasks/{id}/response:
+    post:
+      summary: Отправить ответ на задание (ребёнок)
+      description: Текст или голосовое сообщение (Опросник в.47).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body: { type: string }
+                voice_url: { type: string }
+      responses:
+        '200': { description: Ответ сохранён }
+        '403': { description: Нет доступа }
+        '404': { description: Задание не найдено }
+
+  /child-tasks/{id}/confirm:
+    post:
+      summary: Подтвердить выполнение (родитель)
+      description: Начисление вознаграждения ребёнку за вычетом комиссии 10% (BR-003).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Задание завершено, вознаграждение начислено }
+        '400': { description: Невозможно подтвердить }
+        '403': { description: Только родитель может подтвердить }

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="027-users-mascot-nadlik" author="platform">
+        <addColumn tableName="users">
+            <column name="gender" type="VARCHAR(10)"/>
+            <column name="child_mascot" type="VARCHAR(20)"/>
+            <column name="nadlik_balance" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="027-nado-market-items" author="platform">
+        <createTable tableName="nado_market_items">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="code" type="VARCHAR(64)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="name" type="VARCHAR(120)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="slot" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="gender" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="price_nadliks" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sort_order" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>
+            INSERT INTO nado_market_items (id, code, name, slot, gender, price_nadliks, sort_order) VALUES
+            ('a1111111-1111-1111-1111-111111111101', 'gf_bow', 'Бантик', 'head', 'female', 20, 1),
+            ('a1111111-1111-1111-1111-111111111102', 'gf_star', 'Звёздочка', 'head', 'female', 35, 2),
+            ('a1111111-1111-1111-1111-111111111103', 'gf_skirt', 'Юбка-пачка', 'body', 'female', 40, 3),
+            ('a1111111-1111-1111-1111-111111111104', 'gf_bag', 'Рюкзачок', 'accessory', 'female', 28, 4),
+            ('a2222222-2222-2222-2222-222222222201', 'bm_cap', 'Кепка', 'head', 'male', 18, 10),
+            ('a2222222-2222-2222-2222-222222222202', 'bm_glasses', 'Очки «крутые»', 'face', 'male', 25, 11),
+            ('a2222222-2222-2222-2222-222222222203', 'bm_cape', 'Плащ героя', 'body', 'male', 45, 12),
+            ('a3333333-3333-3333-3333-333333333301', 'any_socks', 'Носки с узором', 'feet', 'any', 12, 20);
+        </sql>
+    </changeSet>
+
+    <changeSet id="027-user-nado-purchases" author="platform">
+        <createTable tableName="user_nado_purchases">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="item_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="user_nado_purchases" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_user_nado_purchases_user"/>
+        <addForeignKeyConstraint baseTableName="user_nado_purchases" baseColumnNames="item_id"
+                                 referencedTableName="nado_market_items" referencedColumnNames="id"
+                                 constraintName="fk_user_nado_purchases_item"/>
+        <sql>
+            CREATE UNIQUE INDEX ux_user_nado_purchase_pair ON user_nado_purchases (user_id, item_id);
+        </sql>
+    </changeSet>
+
+    <changeSet id="027-user-mascot-equipment" author="platform">
+        <createTable tableName="user_mascot_equipment">
+            <column name="user_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="slot" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="item_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="user_mascot_equipment" columnNames="user_id, slot" constraintName="pk_user_mascot_equipment"/>
+        <addForeignKeyConstraint baseTableName="user_mascot_equipment" baseColumnNames="user_id"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 constraintName="fk_mascot_eq_user"/>
+        <addForeignKeyConstraint baseTableName="user_mascot_equipment" baseColumnNames="item_id"
+                                 referencedTableName="nado_market_items" referencedColumnNames="id"
+                                 constraintName="fk_mascot_eq_item"/>
+    </changeSet>
+</databaseChangeLog>

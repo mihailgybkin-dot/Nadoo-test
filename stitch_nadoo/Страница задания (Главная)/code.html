@@ -1,0 +1,249 @@
+<!DOCTYPE html><html class="dark" lang="ru"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Задания - Nadoo</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Manrope:wght@400;500;600;700&amp;family=Inter:wght@400;600;700;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "background": "#0c0e17",
+                        "surface": "#0c0e17",
+                        "primary": "#cd96ff",
+                        "on-background": "#f0f0fd",
+                        "on-surface": "#f0f0fd",
+                        "on-surface-variant": "#aaaab7",
+                        "primary-container": "#c484ff",
+                        "surface-container-low": "#11131d",
+                        "surface-container-highest": "#222532",
+                        "outline-variant": "#464752",
+                        "secondary": "#00ecec",
+                        "tertiary": "#ff51fa"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "1rem",
+                        "lg": "2rem",
+                        "xl": "3rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Plus Jakarta Sans"],
+                        "body": ["Manrope"],
+                        "inter": ["Inter"]
+                    },
+                    "spacing": {
+                        "sm": "8px",
+                        "md": "16px",
+                        "lg": "24px",
+                        "xs": "4px",
+                        "xl": "32px",
+                        "unit": "4px",
+                        "gutter": "12px",
+                        "container-padding": "20px"
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { 
+            font-family: 'Manrope', sans-serif; 
+            background-color: #0c0e17;
+            color: #f0f0fd;
+            -webkit-font-smoothing: antialiased;
+            min-height: max(884px, 100dvh);
+        }
+        h1, h2, h3, h4, h5, h6, .headline { font-family: 'Plus Jakarta Sans', sans-serif; }
+        
+        .glass-panel {
+            background: rgba(34, 37, 50, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .glow-purple { background: radial-gradient(circle at top right, rgba(205, 150, 255, 0.12) 0%, transparent 70%); }
+        
+        .bg-gradient-cta {
+            background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
+        }
+        .shadow-cta {
+            box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
+        }
+        .neon-border-active {
+            border-bottom: 2px solid #cd96ff;
+            text-shadow: 0 0 8px rgba(205, 150, 255, 0.6);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-surface pb-32 selection:bg-primary/30">
+<!-- Top Navigation Header -->
+<header class="fixed top-0 w-full z-50 flex justify-between items-center px-5 h-16 bg-surface/60 backdrop-blur-xl border-b border-white/5 shadow-xl shadow-black/20 font-inter tracking-tight">
+<div class="flex items-center">
+<img alt="User Profile" class="w-8 h-8 rounded-full border border-white/10 object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBr4CSKd76-4S6kJrRCbefIvWH2slicPC5tslILj1AMDHRXElHIMGf1WHXf9DOA8R-f7ccHSZx6UWtxpkeorTqCRiixvDHq1Gs-3D5M-lzzHGmN-lxh2Nt1Rz3xfgTCvnQ3PgJG0WsUhngryJEI7ZbPPOsrThhDbVRaqk4rCh9cO-sJ4SaGf_lOmGhF-CYgWHWZn0d1YS8YZTDPAuEr3laV1RDzIuk69XR4zKw_kDkzdcUz3Nmnl_l_GTa-ylOnhpeWOw4n2mV-WAJH" style="">
+</div>
+<div class="text-2xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent" style="">
+        Nadoo
+    </div>
+<button class="text-primary hover:opacity-80 transition-opacity" style="">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 0;">notifications</span>
+</button>
+</header>
+<main class="mt-20 px-container-padding">
+<!-- Search Block -->
+<div class="mb-lg">
+<div class="relative flex items-center glass-panel rounded-xl px-md h-14 group focus-within:border-primary transition-all">
+<span class="material-symbols-outlined text-on-surface-variant mr-sm" style="">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-on-surface-variant/50" placeholder="Поиск заданий или услуг..." type="text">
+<button class="p-xs text-primary" style="">
+<span class="material-symbols-outlined" style="">tune</span>
+</button>
+</div>
+</div>
+<!-- Tab Switcher -->
+<div class="flex no-scrollbar gap-lg mb-xl border-b border-white/5 overflow-x-auto">
+<button class="pb-md whitespace-nowrap text-xs font-bold uppercase tracking-widest text-on-surface neon-border-active" style="">Мои</button>
+<button class="pb-md whitespace-nowrap text-xs font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors" style="">Отклики</button>
+<button class="pb-md whitespace-nowrap text-xs font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors" style="">Активные</button>
+<button class="pb-md whitespace-nowrap text-xs font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors" style="">Завершенные</button>
+<button class="pb-md whitespace-nowrap text-xs font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors" style="">Избранное</button>
+</div>
+<!-- Task List Content -->
+<section class="space-y-gutter">
+<!-- Task Card 1: Apartment Cleaning -->
+<div class="glass-panel glow-purple rounded-xl p-md flex flex-col gap-md hover:bg-white/[0.05] transition-all">
+<div class="flex justify-between items-start">
+<div class="flex gap-md">
+<div class="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 border border-white/5">
+<img alt="Cleaning" class="w-full h-full object-cover" data-alt="Modern minimalist living room with sunlight streaming through large windows and a clean hardwood floor" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD42v_omI9KcXCvjlFNMZNkHfjBJG3P7Wm7fp5AsnmO8tePEjN3fBQ5MZjyPmivg55MvydjOvIL-M7812cwGj87xZcD9seJ9zU74t-g9SUeqpyf2BCj8fLOcH7nSZ8mPwsOMiGbMPCg68d_mgqQ9ggy1z3FbepTWNql6Bg2wwuHovln8aEAr0fXvNx6Lg6B6IWSNjUU1Y8_VIdGdXNKAFjHMOaflNp7zIFDQuiqTT4ZnRtmGveAUNwjAqC36RBnUPgFEou4GK5-xFoe" style="">
+</div>
+<div>
+<h3 class="headline font-bold text-base text-on-surface" style="">Уборка квартиры</h3>
+<p class="text-xs text-on-surface-variant flex items-center gap-1 mt-1" style="">
+<span class="material-symbols-outlined text-[14px]" style="">location_on</span>
+                                1.2 km away • Downtown
+                            </p>
+</div>
+</div>
+<span class="bg-secondary/10 text-secondary text-[10px] font-bold uppercase tracking-widest px-sm py-1 rounded-full border border-secondary/20" style="">открыто</span>
+</div>
+<div class="flex justify-between items-center pt-xs">
+<div class="flex flex-col">
+<span class="text-[10px] text-on-surface-variant uppercase tracking-wider" style="">Вознаграждение</span>
+<span class="headline text-xl font-extrabold text-primary" style="">$45.00</span>
+</div>
+<button class="bg-primary/20 text-primary font-bold text-xs px-lg py-sm rounded-lg active:scale-95 transition-all hover:bg-primary/30" style="">Подробнее</button>
+</div>
+</div>
+<!-- Task Card 2: IKEA Sofa Assembly -->
+<div class="glass-panel glow-purple rounded-xl p-md flex flex-col gap-md hover:bg-white/[0.05] transition-all">
+<div class="flex justify-between items-start">
+<div class="flex gap-md">
+<div class="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 border border-white/5">
+<img alt="Assembly" class="w-full h-full object-cover" data-alt="Macro shot of metal screws and an allen wrench resting on light colored wood furniture parts" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDfDHANuy1yGLYtctXcapv-2SLzmOs0M8WdPFxtPI6UnX8EDBmOfh7ou8IVoSLPvDTIhdKAOWs3PlySw3oq-2D23Ltb1QUeWM184svEf4Y2qJSWt_kC7mn44UHe0iQiyQab4KiQ0LjzFWmNX8Z-WYuz1jB-5P7dYk_7ZNNvlwziXco4O8B2VaAvFZAnrloK_QXpQnug0DEbUaYk69Z0Dj149RWASa5HFwgECeAvG-IigPJZxKbsMiYQ_x5MCOxrQ4drpRSMESjLj8H4" style="">
+</div>
+<div>
+<h3 class="headline font-bold text-base text-on-surface" style="">Сборка дивана IKEA</h3>
+<p class="text-xs text-on-surface-variant flex items-center gap-1 mt-1" style="">
+<span class="material-symbols-outlined text-[14px]" style="">location_on</span>
+                                2.5 km away • North Side
+                            </p>
+</div>
+</div>
+<span class="bg-tertiary/10 text-tertiary text-[10px] font-bold uppercase tracking-widest px-sm py-1 rounded-full border border-tertiary/20" style="">В работе</span>
+</div>
+<div class="flex justify-between items-center pt-xs">
+<div class="flex flex-col">
+<span class="text-[10px] text-on-surface-variant uppercase tracking-wider" style="">Вознаграждение</span>
+<span class="headline text-xl font-extrabold text-primary" style="">$30.00</span>
+</div>
+<button class="bg-surface-container-highest text-on-surface font-bold text-xs px-lg py-sm rounded-lg active:scale-95 transition-all" style="">Написать</button>
+</div>
+</div>
+<!-- Family Section Indicator -->
+<div class="pt-lg pb-sm">
+<h4 class="headline text-[11px] text-on-surface-variant uppercase font-bold tracking-[0.2em] mb-md flex items-center gap-2" style="">Общие семейные задания
+<div class="flex-grow h-[1px] bg-white/5"></div></h4>
+<div class="grid grid-cols-2 gap-gutter">
+<!-- Bento Card -->
+<div class="glass-panel glow-purple rounded-xl p-md flex flex-col justify-between h-40 hover:bg-white/[0.05] transition-all">
+<div class="flex justify-between items-start">
+<div class="w-8 h-8 rounded-full border border-primary overflow-hidden">
+<img alt="Family Member" class="w-full h-full object-cover" data-alt="portrait of a smiling young woman with dark hair in soft natural outdoor lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAw5_IixULOT19UHoY3rsHcTOLBKZI-1DKJjjRJ-2URjA4yjRND1ZrDyMV69ZmpekLpuULd_z-hcX1Fkcm__t6vSyvO0rdbzeo25friFRtZPVgQpmy0Nmx0_bi8KgU-JvvJCuZAd7YH0BXfewa3SLLzXltg70jb8gzx0bqgBTIJ8AseTFh50183vDDLcG06X9xQaGZu7hKHCIUSZ3UINy6vWoMN-0QaAHGDLxa1QJk63PfoHeqmT9Z98iBll8g19dtEWMJOs8-9pqSk" style="">
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]" style="">more_vert</span>
+</div>
+<div>
+<h5 class="headline text-sm font-bold text-on-surface" style="">Поход в магазин</h5>
+<p class="text-[10px] text-on-surface-variant mt-xs" style="">Назначено Саре</p>
+</div>
+</div>
+<!-- Add Card -->
+<div class="bg-primary/5 border border-primary/20 rounded-xl p-md flex flex-col justify-between h-40 hover:bg-primary/10 transition-all group">
+<div class="flex justify-between items-start">
+<div class="w-8 h-8 rounded-full border-2 border-primary/40 flex items-center justify-center bg-background group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-[16px]" style="">add</span>
+</div>
+</div>
+<div>
+<h5 class="headline text-sm font-bold text-primary" style="">Создать</h5>
+<p class="text-[10px] text-on-surface-variant mt-xs" style="">Для членов семьи</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Task Card 3: Dog Walking -->
+<div class="glass-panel glow-purple rounded-xl p-md flex flex-col gap-md hover:bg-white/[0.05] transition-all">
+<div class="flex justify-between items-start">
+<div class="flex gap-md">
+<div class="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 border border-white/5">
+<img alt="Dog Walking" class="w-full h-full object-cover" data-alt="happy golden retriever puppy sitting on a lush green lawn in a city park" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCC-6SXlHbI4Hk4ecaSYVrO7G2DRfBlpLC2NAJ1zjzIxV2lI2JtMbAlVEXTLbX2IJxz-J1vpFvqJUuVe0l-Q68uHWNH7bFLZkRMfbMt7CZkJWcTgKAobDmNmdMwpeXMymI7uhviJEcVWXklL0shYIVazOr7bVbvh4uxHpRfTk8SJMEdY3fvA2rrMFaUT1xOvHdZhXvUJgg7s-jw2EU-zMqsOeYl2TtGpteh9ubSYhhDlucAuu3CG_dZ66qI0WP0WcUE8Wsdg-0htIMz" style="">
+</div>
+<div>
+<h3 class="headline font-bold text-base text-on-surface" style="">Вечерняя прогулка с собакой</h3>
+<p class="text-xs text-on-surface-variant flex items-center gap-1 mt-1" style="">
+<span class="material-symbols-outlined text-[14px]" style="">location_on</span>
+                                0.5 km away • West End
+                            </p>
+</div>
+</div>
+<span class="bg-secondary/10 text-secondary text-[10px] font-bold uppercase tracking-widest px-sm py-1 rounded-full border border-secondary/20" style="">открыто</span>
+</div>
+<div class="flex justify-between items-center pt-xs">
+<div class="flex flex-col">
+<span class="text-[10px] text-on-surface-variant uppercase tracking-wider" style="">Вознаграждение</span>
+<span class="headline text-xl font-extrabold text-primary" style="">$18.00</span>
+</div>
+<button class="bg-primary/20 text-primary font-bold text-xs px-lg py-sm rounded-lg active:scale-95 transition-all hover:bg-primary/30" style="">Откликнуться</button>
+</div>
+</div>
+</section>
+</main>
+<!-- Bottom Navigation Bar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 pb-6 pt-3 h-20 bg-surface/90 backdrop-blur-2xl rounded-t-2xl border-t border-white/5 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 0;">home</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Главная</span>
+</button>
+<button class="text-primary flex flex-col items-center gap-1" style="">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 1;">assignment</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">задания</span>
+</button>
+<button class="w-14 h-14 rounded-2xl bg-gradient-cta shadow-cta flex items-center justify-center text-white hover:opacity-90 transition-all active:scale-95 shrink-0 -mt-10 border border-white/10" style="">
+<span class="headline text-[28px] font-black tracking-tighter flex items-center leading-none" style="">N<span class="text-[20px] font-bold ml-0.5 opacity-90" style="">+</span></span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 0;">layers</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Аренда</span>
+</button>
+<button class="text-on-surface-variant/60 flex flex-col items-center gap-1 hover:text-on-surface transition-colors" style="">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 0;">account_balance_wallet</span>
+<span class="text-[10px] font-bold font-inter uppercase tracking-widest" style="">Кошелек</span>
+</button>
+</nav>
+</body></html>

@@ -1,0 +1,63 @@
+# OpenAPI фрагмент: UC_012 — Фото повреждений и договор аренды
+
+openapi: 3.0.3
+info:
+  title: UC_012 Фото повреждений и договор аренды
+  version: 1.0.0
+
+paths:
+  /deals/{id}/contract-draft:
+    get:
+      summary: Получить бланк договора аренды
+      description: UC_012, UC_007. F-006.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Текст/шаблон бланка договора }
+        '404': { description: Сделка не найдена }
+
+  /deals/{id}/damage-photos:
+    post:
+      summary: Загрузить фото повреждений/состояния
+      description: UC_012. При приёме или возврате объекта по сделке аренды.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photos: { type: array, items: { type: string, format: binary } }
+      responses:
+        '201': { description: Фото сохранены и привязаны к сделке }
+        '400': { description: Некорректный формат }
+        '403': { description: Нет доступа к сделке }
+        '404': { description: Сделка не найдена }
+
+  /deals/{id}/contract:
+    put:
+      summary: Подписать договор аренды
+      description: UC_007, UC_012. Подписание бланка в приложении.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signature_tenant: { type: string }
+                signature_landlord: { type: string }
+      responses:
+        '200': { description: Договор подписан }
+        '404': { description: Сделка не найдена }

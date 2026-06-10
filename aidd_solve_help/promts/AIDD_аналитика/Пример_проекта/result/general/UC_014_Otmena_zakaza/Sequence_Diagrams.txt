@@ -1,0 +1,38 @@
+# Диаграмма последовательности: UC_014 — Отменить заказ
+**Дата:** 17 февраля 2026 | **UC:** UC_014
+
+---
+
+## Участники
+
+Пользователь (или Администратор), Frontend, Backend. BR-003 — отмена только до отправки.
+
+---
+
+```plantuml
+@startuml UC_014
+actor User
+participant FE as Frontend
+participant BE as Backend
+User -> FE : Отменить заказ
+FE -> BE : POST /api/orders/{id}/cancel (Bearer)
+BE -> BE : Проверить order.user_id или роль admin
+BE -> BE : Проверить order.status (не SHIPPED/DELIVERED)
+BE -> BE : UPDATE orders SET status=CANCELLED
+BE -> BE : Вернуть остатки в product_variants (опционально)
+BE --> FE : 200 { order }
+FE --> User : Заказ отменён
+@enduml
+```
+
+---
+
+## API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| POST | /api/orders/{id}/cancel | Отменить заказ (свой или admin). BR-003: только до отправки. |
+
+---
+
+**Конец документа**

@@ -1,0 +1,60 @@
+# OpenAPI фрагмент: UC_001 — Регистрация по телефону
+# Контекст: BR-005, F-005 (Т17)
+
+openapi: 3.0.3
+info:
+  title: UC_001 Регистрация по телефону
+  version: 1.0.0
+
+paths:
+  /auth/register-request:
+    post:
+      summary: Запросить код подтверждения
+      description: UC_001. BR-005 — регистрация по телефону.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: "+79001234567" }
+      responses:
+        '200':
+          description: Код отправлен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  expires_in: { type: integer }
+        '400': { description: Некорректный телефон }
+        '500': { description: Ошибка сервера }
+
+  /auth/register-confirm:
+    post:
+      summary: Подтвердить регистрацию по коду
+      description: Создание учётной записи (Пользователь). UC_001.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string }
+                code: { type: string }
+      responses:
+        '200':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id: { type: string, format: uuid }
+                  access_token: { type: string }
+        '400': { description: Неверный или истёкший код }
+        '500': { description: Ошибка сервера }

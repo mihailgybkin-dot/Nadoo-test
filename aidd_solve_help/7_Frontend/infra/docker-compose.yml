@@ -1,0 +1,111 @@
+# PostgreSQL поднимается по умолчанию — backend ждёт healthy Postgres (иначе 502 от nginx).
+# Своя БД: задайте SPRING_DATASOURCE_* в `.env` и не запускайте сервис postgres (override) или смените URL.
+# PgAdmin — только с профилем: docker compose --profile local-db up -d
+#
+# Скопируйте `.env.example` в `.env` при необходимости.
+#
+# UI: http://localhost:3000 и http://localhost:5173 — один nginx (:5173 для телефона по привычному порту).
+# Локальный Vite с HMR: :5174 — не в Docker. Запуск: npm run up (из корня 7_Frontend) — Docker + Vite + Simple Browser.
+# После правок фронта/nginx — docker compose build frontend && up. См. README.md в этом каталоге.
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-platform}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-platform}
+      POSTGRES_DB: ${POSTGRES_DB:-platform}
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-platform} -d ${POSTGRES_DB:-platform}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    profiles:
+      - local-db
+    image: dpage/pgadmin4:latest
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@admin.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  keycloak:
+    image: keycloak/keycloak:22.0
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+    command: start-dev
+    ports:
+      - "8180:8080"
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: -Dliquibase.secureParsing=false
+      HIKARI_INIT_FAIL_TIMEOUT_MS: "180000"
+      YUKASSA_SHOP_ID: ${YUKASSA_SHOP_ID:-}
+      YUKASSA_SECRET_KEY: ${YUKASSA_SECRET_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-disabled}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-disabled}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # БД: локальный postgres (--profile local-db) или внешний — задайте SPRING_DATASOURCE_* в `.env`
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/platform}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-platform}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-platform}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:3000,http://localhost,http://192.168.0.*:5173,http://192.168.0.*:5174,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:5174,http://192.168.1.*:3000}
+      JWT_SECRET: ${JWT_SECRET:-defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/master}
+      BASE_URL: ${BASE_URL:-http://localhost:8080}
+      TWO_GIS_API_KEY: ${TWO_GIS_API_KEY:-85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/v1/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+
+  # VITE_API_BASE_URL в .env: оставьте пустым — фронт ходит на /v1 того же origin (nginx → backend).
+  # Для нативного APK задайте в infra/.env тот же URL, что и для сборки (build-android.ps1 читает этот файл).
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        # Пусто: запросы /v1 идут через nginx (тот же :5173). Не подставлять LAN:8080 из .env — ломает CORS.
+        VITE_API_BASE_URL: ""
+        VITE_2GIS_MAPS_API_KEY: ${VITE_2GIS_MAPS_API_KEY:-85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+        VITE_2GIS_STYLE_ID: ${VITE_2GIS_STYLE_ID:-a3cb171e-51b8-40a6-94e2-1bfcaf918aed}
+    ports:
+      - "3000:80"
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data: {}
+  uploads_data: {}
+  pgadmin_data: {}

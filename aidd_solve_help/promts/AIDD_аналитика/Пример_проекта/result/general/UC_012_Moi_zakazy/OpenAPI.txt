@@ -1,0 +1,58 @@
+# OpenAPI срез UC_012 — Просматривать свои заказы
+**Дата:** 17 февраля 2026
+
+---
+
+```yaml
+paths:
+  /api/orders:
+    get:
+      summary: Список своих заказов
+      description: UC_012. BR-002 — только заказы текущего пользователя.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+                  total: { type: integer }
+        '401': { description: Не авторизован }
+  /api/orders/{id}:
+    get:
+      summary: Детали заказа
+      description: UC_012. Только свой заказ (или admin — любой, см. UC_013).
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  number: { type: string }
+                  status: { type: string }
+                  totalAmount: { type: number }
+                  deliveryAddress: { type: string }
+                  trackingNumber: { type: string }
+                  items: { type: array }
+        '403': { description: Чужой заказ }
+        '404': { description: Не найден }
+```
+
+---
+
+**Трассируемость:** UC_012, REQ-007, BR-002.
+
+**Конец документа**

@@ -1,0 +1,7 @@
+.env
+.env.local
+*.jks
+*.keystore
+node_modules
+/.idea/
+/7_Frontend/frontend/node_modules
