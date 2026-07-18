@@ -146,7 +146,7 @@ h1, h2, h3, h4, h5, h6, .headline {
 /* ─── Совместимость с Mantine-страницами на тёмной теме ──────── */
 [data-mantine-color-scheme='dark'] body { background-color: rgb(var(--c-bg)); }
 
-/* 2GIS MapGL: скрываем встроенные +/- и прочие кнопки — свои контролы в UI приложения */
+/* 2GIS MapGL: скрываем встроенные контролы — свои в UI приложения */
 .nadoo-map2gis button {
   display: none !important;
 }

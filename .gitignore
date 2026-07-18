@@ -4,6 +4,24 @@
 .env.*.local
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.cer
+*.crt
+SBBAPI_*.p12
+certs/
+secrets/
+**/keystore.properties
+**/.sign-secret
+**/deploy.env
+**/.env.vps
+**/secret_key.txt
+
+# YooKassa / local secret folders
+Юкасса/
+Yookassa/
+yookassa-secrets/
 
 # Dependencies
 node_modules/
@@ -37,3 +55,22 @@ android/local.properties
 *.glb
 *.zip
 *.tar.gz
+*.tgz
+*.rar
+*.vhdx
+*.iso
+
+# Local Docker Desktop WSL disks (very large)
+Docker/
+
+# Deploy staging (archives, не коммитить)
+.deploy-cache/
+
+# Local load-test / presentation dumps at repo root (optional artifacts)
+/NADOO_LOAD_TEST_*
+/NADOO_*_REPORT.md
+/NADOO_CAPACITY_SUMMARY.txt
+/NADOO_PRESENTATION.pdf
+/NADOO_PRESENTATION.pptx
+/linux-*_deb.tgz
+/*.cer

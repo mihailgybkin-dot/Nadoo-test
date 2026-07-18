@@ -1,13 +1,14 @@
 package com.solvehelp.platform.web.admin;
 
-import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.service.AdminDealsService;
+import com.solvehelp.platform.service.DepositPenaltyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import java.util.UUID;
 public class AdminDealsController {
 
     private final AdminDealsService adminDealsService;
+    private final DepositPenaltyService depositPenaltyService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
@@ -58,5 +60,49 @@ public class AdminDealsController {
                 .map(d -> ResponseEntity.ok(AdminDealMapper.toDetail(d)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "message", "Не удалось завершить сделку. Укажите reason и проверьте тип/статус.")));
+    }
+
+    /**
+     * Решение спора по сделке: refund_initiator (возврат плательщику) |
+     * payout_respondent (выплата получателю) | rejected (спор отклонён).
+     */
+    @PostMapping("/{id}/resolve-dispute")
+    public ResponseEntity<Map<String, Object>> resolveDispute(@AuthenticationPrincipal UUID adminId,
+                                                              @PathVariable UUID id,
+                                                              @RequestBody Map<String, String> body) {
+        if (adminId == null) return ResponseEntity.status(401).build();
+        String resolution = body != null ? body.get("resolution") : null;
+        String comment = body != null ? body.get("comment") : null;
+        return adminDealsService.resolveDispute(adminId, id, resolution, comment)
+                .map(d -> ResponseEntity.ok(AdminDealMapper.toDetail(d)))
+                .orElse(ResponseEntity.badRequest().body(Map.of(
+                        "message", "Не удалось решить спор. Проверьте статус сделки (dispute) и resolution: "
+                                + "refund_initiator | payout_respondent | rejected.")));
+    }
+
+    /**
+     * Решение претензии по залогу: approved_amount_rub + comment, или reject=true.
+     */
+    @PostMapping("/deposit-claims/{claimId}/resolve")
+    public ResponseEntity<?> resolveDepositClaim(@AuthenticationPrincipal UUID adminId,
+                                                 @PathVariable UUID claimId,
+                                                 @RequestBody Map<String, Object> body) {
+        if (adminId == null) return ResponseEntity.status(401).build();
+        BigDecimal amount = null;
+        if (body != null && body.get("approved_amount_rub") != null) {
+            amount = new BigDecimal(body.get("approved_amount_rub").toString().replace(',', '.'));
+        }
+        String comment = body != null && body.get("comment") != null ? body.get("comment").toString() : null;
+        boolean reject = body != null && Boolean.TRUE.equals(body.get("reject"));
+        if (reject) {
+            return depositPenaltyService.rejectClaim(claimId, adminId, true, comment)
+                    .<ResponseEntity<?>>map(r -> r.containsKey("error")
+                            ? ResponseEntity.badRequest().body(r) : ResponseEntity.ok(r))
+                    .orElse(ResponseEntity.badRequest().build());
+        }
+        return depositPenaltyService.resolveByAdmin(claimId, adminId, amount, comment)
+                .<ResponseEntity<?>>map(r -> r.containsKey("error")
+                        ? ResponseEntity.badRequest().body(r) : ResponseEntity.ok(r))
+                .orElse(ResponseEntity.badRequest().build());
     }
 }

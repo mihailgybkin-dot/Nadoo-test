@@ -54,6 +54,7 @@ export default function HeroSelect() {
   const [index, setIndex] = useState(0)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     api
@@ -76,15 +77,14 @@ export default function HeroSelect() {
 
   const choose = async () => {
     setBusy(true)
+    setError('')
     try {
       await api.patch('/v1/users/me', { child_mascot: hero.id })
       setSavedId(hero.id)
       if (onboarding) navigate('/app/child/onboarding', { replace: true, state: { refresh: true } })
       else navigate(-1)
-    } catch {
-      /* fallback: всё равно сохраняем выбор локально */
-      localStorage.setItem('nadoo-hero', hero.id)
-      setSavedId(hero.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить героя')
     } finally {
       setBusy(false)
     }
@@ -185,6 +185,11 @@ export default function HeroSelect() {
         {savedId === hero.id ? 'Текущий герой' : 'Выбрать героя'}
         <Icon name="arrow_forward" size={20} />
       </button>
+      {error && (
+        <p className="mt-3 text-sm text-red-300 text-center rounded-lg border border-red-500/30 bg-red-500/10 p-3">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

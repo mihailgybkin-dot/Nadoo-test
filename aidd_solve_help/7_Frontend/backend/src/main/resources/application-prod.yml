@@ -1,0 +1,33 @@
+# Production-профиль: без stub-режимов, строгий JWT, INFO-логи.
+# Запуск: SPRING_PROFILES_ACTIVE=prod
+# Обязательные env: JWT_SECRET (≥32 байт), SPRING_DATASOURCE_*, CORS_ORIGINS
+
+app:
+  payment:
+    stub-enabled: false
+  auth:
+    sms-enabled: ${AUTH_SMS_ENABLED:false}
+  sms:
+    enabled: ${SMS_ENABLED:false}
+    # Временно: SMS_STUB_MODE=true + SMS_STUB_CODE=1234 (без SMS.ru)
+
+logging:
+  level:
+    com.solvehelp: INFO
+    org.springframework.security: WARN
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false
+  metrics:
+    export:
+      prometheus:
+        enabled: true

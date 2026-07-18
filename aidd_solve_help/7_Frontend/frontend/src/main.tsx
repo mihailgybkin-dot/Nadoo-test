@@ -6,8 +6,50 @@ import { MantineProvider, localStorageColorSchemeManager } from '@mantine/core'
 import App from './App'
 import './index.css'
 import './theme/useThemeMode'
+import { initAnalytics } from './lib/analytics'
+import { initObservability } from './lib/observability'
+
+initObservability()
+initAnalytics()
 
 const colorSchemeManager = localStorageColorSchemeManager({ key: 'nadoo-color-scheme' })
+
+function installFetchDebugWrap() {
+  if (typeof window === 'undefined') return
+  if (typeof window.fetch !== 'function') return
+  const w = window as unknown as { __nadoo_fetch_wrapped__?: boolean }
+  if (w.__nadoo_fetch_wrapped__) return
+  w.__nadoo_fetch_wrapped__ = true
+
+  const originalFetch = window.fetch.bind(window)
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    let url = ''
+    try {
+      if (typeof input === 'string') url = input
+      else if (input instanceof URL) url = input.toString()
+      else url = (input as Request).url || ''
+    } catch {
+      /* ignore */
+    }
+
+    try {
+      return await originalFetch(input, init)
+    } catch (e) {
+      // VK ID SDK: телеметрия может блокироваться (AdBlock/Brave/прокси). Это не должно ломать приложение.
+      if (url.includes('https://id.vk.ru/stat_events_vkid_sdk')) {
+        return new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        })
+      }
+      const base = typeof window !== 'undefined' ? window.location.origin : ''
+      const msg = e instanceof Error ? e.message : String(e)
+      const err = new Error(`Failed to fetch: ${url || '<unknown url>'}\nOrigin: ${base}\n${msg}`)
+      ;(err as unknown as { cause?: unknown }).cause = e
+      throw err
+    }
+  }) as typeof window.fetch
+}
 
 function installFatalOverlay() {
   if (typeof window === 'undefined') return
@@ -54,17 +96,19 @@ function installFatalOverlay() {
     const message = r instanceof Error ? r.message : String(r)
     const stack = r instanceof Error ? r.stack ?? '' : ''
     const combined = `${message}\n${stack}`
-    // 2GIS MapGL: fetch стиля может падать в другом realm / без TypeError в instanceof — не блокируем всё приложение.
-    const looksLike2gisStyleFetch =
+    // 2GIS MapGL: fetch стиля иногда падает без URL в stack → не блокируем всё приложение.
+    const looksLikeMapStyleFetch =
       (combined.includes('mapgl.2gis.com') ||
         combined.includes('2gis.com/api') ||
         combined.includes('fetchStyleById') ||
-        combined.includes('@2gis/mapgl')) &&
+        combined.includes('@2gis/mapgl') ||
+        combined.toLowerCase().includes('mapgl') ||
+        combined.toLowerCase().includes('2gis')) &&
       (message.includes('Failed to fetch') ||
         message.includes('Load failed') ||
         combined.includes('NetworkError') ||
         message.includes('Network request failed'))
-    if (looksLike2gisStyleFetch) {
+    if (looksLikeMapStyleFetch) {
       ev.preventDefault()
       return
     }
@@ -73,6 +117,7 @@ function installFatalOverlay() {
   })
 }
 
+installFetchDebugWrap()
 installFatalOverlay()
 
 createRoot(document.getElementById('root')!).render(

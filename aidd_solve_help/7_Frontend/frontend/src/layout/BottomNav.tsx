@@ -1,9 +1,12 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
+import { staticAssetPath } from '../lib/staticAssets'
 
-const NAV: { path: string; label: string; icon: string; exact?: boolean }[] = [
+const NADLIK_ICON = staticAssetPath('/brand/nadlik.svg')
+
+const NAV: { path: string; label: string; icon: string; exact?: boolean; brandIcon?: boolean }[] = [
   { path: '/app',         label: 'Главная',  icon: 'home',                        exact: true  },
-  { path: '/app/tasks',   label: 'Задания',  icon: 'assignment'                                },
+  { path: '/app/tasks',   label: 'Задание',  icon: 'assignment', brandIcon: true               },
   { path: '/app/create',  label: 'N+',       icon: 'add'                                       },
   { path: '/app/rentals', label: 'Аренда',   icon: 'layers'                                    },
   { path: '/app/wallet',  label: 'Кошелёк',  icon: 'account_balance_wallet'                    },
@@ -50,7 +53,17 @@ export default function BottomNav() {
               active ? 'text-secondary' : 'text-on-surface-variant/60 hover:text-on-surface'
             }`}
           >
-            <Icon name={item.icon} size={22} filled={active} className={active ? 'icon-fill' : ''} />
+            {item.brandIcon ? (
+              <img
+                src={NADLIK_ICON}
+                alt=""
+                width={22}
+                height={22}
+                className={`w-[22px] h-[22px] object-contain ${active ? 'opacity-100' : 'opacity-70'}`}
+              />
+            ) : (
+              <Icon name={item.icon} size={22} filled={active} className={active ? 'icon-fill' : ''} />
+            )}
             <span className="text-[10px] font-bold font-inter uppercase tracking-widest">
               {item.label}
             </span>

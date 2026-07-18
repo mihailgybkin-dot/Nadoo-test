@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { api } from '../auth'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { api, useAuth } from '../auth'
 import { useMeProfile } from '../hooks/useMeProfile'
 import { usePoll } from '../hooks/usePoll'
+import { pollIntervals } from '../lib/pollIntervals'
+import { isChildOnboardingStepsDone, type MeProfile } from '../lib/childProfile'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
@@ -12,9 +14,12 @@ type FamilyInvite = { id: string; parent_display_name?: string }
 export default function ChildOnboarding() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { logout } = useAuth()
   const { profile, loading, reloadSilent } = useMeProfile()
   const [incoming, setIncoming] = useState<FamilyInvite[]>([])
   const [inviteBusy, setInviteBusy] = useState<string | null>(null)
+  const [cabinetBusy, setCabinetBusy] = useState(false)
+  const [cabinetErr, setCabinetErr] = useState('')
   const initialLoad = useRef(true)
 
   const loadInvites = useCallback(() => {
@@ -33,7 +38,7 @@ export default function ChildOnboarding() {
     if (!profile?.parent_id?.trim()) {
       void reloadSilent()
     }
-  }, 4000, true)
+  }, pollIntervals.childOnboardingMs, true)
 
   useEffect(() => {
     if (location.state && (location.state as { refresh?: boolean }).refresh) {
@@ -58,10 +63,33 @@ export default function ChildOnboarding() {
     }
   }
 
+  const exitToLogin = () => {
+    logout()
+    navigate('/app/auth/register-request?mode=login', { replace: true })
+  }
+
   const hasParent = !!profile?.parent_id?.trim()
   const hasHero = !!profile?.child_mascot?.trim()
   const hasCoin = !!profile?.preferred_coin?.trim()
   const step = !hasParent ? 0 : !hasHero ? 1 : !hasCoin ? 2 : 3
+
+  const goToCabinet = async () => {
+    setCabinetBusy(true)
+    setCabinetErr('')
+    try {
+      await reloadSilent()
+      const fresh = await api.get<MeProfile>('/v1/users/me')
+      if (!isChildOnboardingStepsDone(fresh)) {
+        setCabinetErr('Сначала заверши все шаги: родитель, герой и монетка')
+        return
+      }
+      navigate('/app/child', { replace: true })
+    } catch {
+      setCabinetErr('Не удалось открыть кабинет. Попробуй ещё раз.')
+    } finally {
+      setCabinetBusy(false)
+    }
+  }
 
   if (loading && !profile) {
     return (
@@ -73,6 +101,33 @@ export default function ChildOnboarding() {
 
   return (
     <div className="px-container-padding pt-6 pb-10 max-w-md mx-auto space-y-lg">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant border border-outline-variant/30"
+          aria-label="Назад"
+        >
+          <Icon name="arrow_back" size={22} />
+        </button>
+        <div className="flex gap-2">
+          <Link
+            to="/app/auth/register-request?mode=login"
+            onClick={() => logout()}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-outline-variant/40 text-on-surface-variant"
+          >
+            Вход
+          </Link>
+          <button
+            type="button"
+            onClick={exitToLogin}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/30 text-red-300"
+          >
+            Выйти
+          </button>
+        </div>
+      </div>
+
       <div className="text-center space-y-2">
         <h1 className="headline text-h1 font-extrabold text-on-surface">Добро пожаловать!</h1>
         <p className="text-sm text-on-surface-variant">Настроим твой детский кабинет за пару шагов</p>
@@ -96,7 +151,8 @@ export default function ChildOnboarding() {
             Шаг 1 — родитель
           </h2>
           <p className="text-sm text-on-surface-variant">
-            Попроси маму или папу открыть «Семейный кабинет» → «Добавить» и ввести твой детский ID:
+            Попроси маму или папу открыть «Семейный кабинет» → «Добавить», подтвердить юридические согласия за тебя и
+            ввести твой детский ID:
           </p>
           {profile?.child_public_id && (
             <div className="rounded-xl bg-primary/10 border border-primary/30 py-4 text-center">
@@ -121,8 +177,13 @@ export default function ChildOnboarding() {
               ))}
             </div>
           ) : (
-            <p className="text-xs text-center text-on-surface-variant animate-pulse">Ждём родителя… (обновляется автоматически)</p>
+            <p className="text-xs text-center text-on-surface-variant animate-pulse">
+              Ждём родителя… (обновляется автоматически)
+            </p>
           )}
+          <p className="text-xs text-center text-on-surface-variant">
+            Можно выйти и вернуться позже — прогресс сохранится.
+          </p>
         </section>
       )}
 
@@ -156,9 +217,10 @@ export default function ChildOnboarding() {
         <section className="glass-panel rounded-card p-md text-center space-y-4">
           <Icon name="celebration" size={48} className="text-secondary mx-auto" />
           <p className="text-on-surface font-bold">Всё готово!</p>
-          <GradientButton variant="cta" fullWidth onClick={() => navigate('/app/child', { replace: true })}>
-            В кабинет
+          <GradientButton variant="cta" fullWidth disabled={cabinetBusy} onClick={() => void goToCabinet()}>
+            {cabinetBusy ? 'Открываем…' : 'В кабинет'}
           </GradientButton>
+          {cabinetErr && <p className="text-sm text-red-300">{cabinetErr}</p>}
         </section>
       )}
     </div>

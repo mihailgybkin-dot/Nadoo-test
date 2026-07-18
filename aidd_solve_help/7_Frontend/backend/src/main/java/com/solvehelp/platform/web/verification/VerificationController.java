@@ -19,9 +19,21 @@ public class VerificationController {
 
     @PostMapping("/submit")
     public ResponseEntity<Map<String, Object>> submit(@AuthenticationPrincipal UUID userId,
+                                                      @RequestParam(value = "documents", required = false) MultipartFile[] documents,
                                                       @RequestParam(value = "document", required = false) MultipartFile file) {
         if (userId == null) return ResponseEntity.status(401).build();
-        VerificationService.SubmitDocumentResult r = verificationService.submitDocument(userId, file);
+        java.util.ArrayList<MultipartFile> files = new java.util.ArrayList<>();
+        if (documents != null) {
+            for (MultipartFile f : documents) {
+                if (f != null && !f.isEmpty()) {
+                    files.add(f);
+                }
+            }
+        }
+        if (files.isEmpty() && file != null && !file.isEmpty()) {
+            files.add(file);
+        }
+        VerificationService.SubmitDocumentResult r = verificationService.submitDocuments(userId, files);
         if (r.ok()) {
             return ResponseEntity.ok(Map.of("ok", true, "message", r.message()));
         }

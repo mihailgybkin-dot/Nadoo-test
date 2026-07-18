@@ -7,8 +7,12 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.jwt")
 public class JwtProperties {
 
-    private String secret = "defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits";
-    private long expirationMs = 86400000;
+    /** HMAC secret; в prod обязателен (см. JwtStartupValidator). */
+    private String secret = "";
+    /** TTL access-токена (мс). По умолчанию 15 минут. */
+    private long expirationMs = 900_000;
+    /** TTL refresh-токена (мс). По умолчанию 365 дней — «оставаться в кабинете». */
+    private long refreshExpirationMs = 31_536_000_000L;
 
     public String getSecret() {
         return secret;
@@ -24,5 +28,13 @@ public class JwtProperties {
 
     public void setExpirationMs(long expirationMs) {
         this.expirationMs = expirationMs;
+    }
+
+    public long getRefreshExpirationMs() {
+        return refreshExpirationMs;
+    }
+
+    public void setRefreshExpirationMs(long refreshExpirationMs) {
+        this.refreshExpirationMs = refreshExpirationMs;
     }
 }

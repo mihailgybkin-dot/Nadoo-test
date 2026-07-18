@@ -2,32 +2,24 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../auth'
 import { Coin3DIcon } from '../components/coin3d/Coin3DIcon'
-import { heroMarketPreviewPath, mergeEquippedForDisplay } from '../lib/hero3d'
+import { heroMarketPreviewPathForMascot, mergeEquippedForDisplay } from '../lib/hero3d'
+import { releaseAccessoryGlbs, cancelAllHeroGlbLoads } from '../lib/heroGlbLoader'
+import { warmupHeroAccessory, warmupHeroAssets, warmupHeroBase } from '../lib/heroAssetPreloader'
+import {
+  getNadoMarketSession,
+  setNadoMarketSession,
+  type NadoMarketItem,
+  type NadoMarketMe,
+} from '../lib/nadoMarketSession'
 import type { GameEquipped } from '../components/GameAvatar'
 import { NadoMarketHeroStage } from '../components/NadoMarketHeroStage'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 import { GradientButton } from '../ui/GradientButton'
 
-type Item = {
-  id: string
-  code: string
-  name: string
-  slot: string
-  mascot: string
-  price_nadliks: number
-  price_display?: number
-  coin_label?: string
-}
+type Item = NadoMarketItem
 
-type MeState = {
-  child_features_enabled: boolean
-  nadlik_balance: number
-  preferred_coin?: string
-  child_mascot?: string
-  owned_item_ids: string[]
-  equipped: Record<string, { item_id: string; name: string; slot: string; code?: string }>
-}
+type MeState = NadoMarketMe
 
 function coinMultiplier(coin?: string): { mult: number; label: string } {
   const c = (coin ?? 'nadlik').toLowerCase()
@@ -47,9 +39,10 @@ const SLOT_LABEL: Record<string, string> = {
 
 export default function NadoMarket() {
   const navigate = useNavigate()
-  const [items, setItems] = useState<Item[]>([])
-  const [me, setMe] = useState<MeState | null>(null)
-  const [loading, setLoading] = useState(true)
+  const cached = getNadoMarketSession()
+  const [items, setItems] = useState<Item[]>(() => cached?.items ?? [])
+  const [me, setMe] = useState<MeState | null>(() => cached?.me ?? null)
+  const [loading, setLoading] = useState(() => !cached)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [mood, setMood] = useState<'idle' | 'happy' | 'like' | 'showoff'>('idle')
@@ -71,6 +64,7 @@ export default function NadoMarket() {
       }))
       setItems(mapped)
       setMe(m ?? null)
+      if (m) setNadoMarketSession(mapped, m)
       if (m?.equipped && Object.keys(m.equipped).length > 0) setMood('like')
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Ошибка загрузки')
@@ -85,15 +79,45 @@ export default function NadoMarket() {
 
   const owned = (id: string) => me?.owned_item_ids?.includes(id)
   const equippedId = (slot: string) => me?.equipped?.[slot]?.item_id
+  const mascotKey = ((me?.child_mascot ?? 'fox') + '').trim().toLowerCase() || 'fox'
+
+  useEffect(() => {
+    if (!mascotKey) return
+    warmupHeroBase(mascotKey)
+    if (items.length) {
+      const codes = items
+        .filter((it) => {
+          const im = (it.mascot ?? '').trim().toLowerCase()
+          return !im || im === 'all' || im === mascotKey
+        })
+        .map((it) => it.code)
+      if (codes.length) warmupHeroAssets(mascotKey, codes, 'low')
+    }
+    return () => {
+      cancelAllHeroGlbLoads()
+      releaseAccessoryGlbs(mascotKey)
+    }
+  }, [mascotKey, items])
 
   const displayEquipped = useMemo(
     () => mergeEquippedForDisplay(me?.equipped, previewEquipped),
     [me?.equipped, previewEquipped],
   )
 
+  const leaveMarket = () => {
+    cancelAllHeroGlbLoads()
+    releaseAccessoryGlbs(mascotKey)
+    navigate('/app/child')
+  }
+
   const isPreviewing = (item: Item) => previewEquipped[item.slot]?.item_id === item.id
 
   const tryOn = (item: Item) => {
+    const im = (item?.mascot ?? '').trim().toLowerCase()
+    if (im && im !== 'all' && im !== mascotKey) {
+      setErr('Этот аксессуар предназначен для другого героя.')
+      return
+    }
     setPreviewEquipped((prev) => {
       const next = { ...prev }
       if (prev[item.slot]?.item_id === item.id) {
@@ -105,6 +129,7 @@ export default function NadoMarket() {
           slot: item.slot,
           code: item.code,
         }
+        warmupHeroAccessory(mascotKey, item.code)
       }
       return next
     })
@@ -151,7 +176,7 @@ export default function NadoMarket() {
 
   const hasPreview = Object.keys(previewEquipped).length > 0
 
-  if (loading) {
+  if (loading && !me) {
     return (
       <div className="py-16 flex justify-center">
         <Spinner />
@@ -168,13 +193,17 @@ export default function NadoMarket() {
   }
 
   const mascot = me.child_mascot ?? 'fox'
+  const visibleItems = (items ?? []).filter((it) => {
+    const im = (it?.mascot ?? '').trim().toLowerCase()
+    return !im || im === 'all' || im === mascotKey
+  })
 
   return (
-    <div className="px-container-padding pt-4 pb-24 max-w-md mx-auto space-y-md">
+    <div className="px-container-padding pt-4 pb-24 max-w-2xl mx-auto space-y-md">
       <div className="flex items-center justify-between">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={leaveMarket}
           className="text-primary font-bold text-sm flex items-center gap-1"
         >
           <Icon name="arrow_back" size={20} />
@@ -203,11 +232,11 @@ export default function NadoMarket() {
 
       {err && <p className="text-sm text-red-400 text-center">{err}</p>}
 
-      {items.length === 0 ? (
+      {visibleItems.length === 0 ? (
         <p className="text-center text-sm text-on-surface-variant">Скоро появятся новые скины.</p>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const isEquipped = equippedId(item.slot) === item.id
             const previewOn = isPreviewing(item)
             const slotLabel = SLOT_LABEL[item.slot] ?? item.slot
@@ -222,7 +251,7 @@ export default function NadoMarket() {
               >
                 <div className="h-28 rounded-xl bg-surface-container-highest overflow-hidden border border-white/10 relative">
                   <img
-                    src={heroMarketPreviewPath(item.code)}
+                    src={heroMarketPreviewPathForMascot(mascotKey, item.code)}
                     alt={item.name}
                     className="w-full h-full object-cover object-center"
                   />

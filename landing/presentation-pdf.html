@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Nadoo — презентация</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a12; --card: #15151f; --card-border: rgba(255,255,255,0.07);
+    --text: #eef0f6; --muted: #9aa0b4;
+    --cyan: #2de1c2; --cyan-soft: #5eead4; --blue: #228be6;
+    --green: #40c057; --purple: #7950f2;
+    --font-display: "Unbounded", system-ui, sans-serif;
+    --font-body: "Manrope", system-ui, sans-serif;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); }
+  .page {
+    width: 297mm; height: 210mm;
+    padding: 14mm 16mm 12mm;
+    page-break-after: always;
+    break-after: page;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(ellipse 60% 50% at 85% 15%, rgba(121,80,242,0.14), transparent),
+      radial-gradient(ellipse 50% 45% at 10% 85%, rgba(45,225,194,0.1), transparent),
+      var(--bg);
+    overflow: hidden;
+  }
+  .page:last-child { page-break-after: auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6mm; }
+  .brand { display: flex; align-items: center; gap: 3mm; font-family: var(--font-display); font-weight: 800; font-size: 11pt; }
+  .nplus { width: 9mm; height: 9mm; border-radius: 3mm; display: grid; place-items: center; font-size: 8pt; font-weight: 800; background: linear-gradient(135deg, var(--cyan), #18b89d); color: #04221c; }
+  .logo { background: linear-gradient(92deg, var(--cyan-soft), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .num { font-size: 8pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .eyebrow { font-size: 7pt; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); margin-bottom: 3mm; }
+  h1, h2 { font-family: var(--font-display); line-height: 1.15; font-weight: 700; }
+  h1 { font-size: 26pt; margin-bottom: 4mm; max-width: 230mm; }
+  h2 { font-size: 19pt; margin-bottom: 3mm; max-width: 230mm; }
+  .grad { background: linear-gradient(92deg, var(--cyan) 10%, var(--purple) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 11pt; line-height: 1.55; color: var(--muted); max-width: 200mm; margin-bottom: 5mm; }
+  .lead strong { color: var(--text); }
+  .chips { display: flex; gap: 2mm; margin-bottom: 5mm; }
+  .chip { padding: 1.5mm 4mm; border-radius: 999px; font-size: 7pt; font-weight: 700; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); }
+  .chip--blue { color: #4dabf7; } .chip--green { color: #69db7c; } .chip--purple { color: #b197fc; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; margin-top: 4mm; }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 3mm; margin-top: 4mm; }
+  .grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6mm; margin-top: 3mm; }
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 4mm; padding: 4mm; }
+  .card h3 { font-family: var(--font-display); font-size: 9.5pt; margin: 2mm 0; }
+  .card p { font-size: 8.5pt; line-height: 1.45; color: var(--muted); }
+  .card .ico { font-size: 14pt; margin-bottom: 1mm; }
+  .card--accent { border-color: rgba(45,225,194,0.25); background: linear-gradient(160deg, rgba(45,225,194,0.08), rgba(21,21,31,0.95)); }
+  .stat { text-align: center; padding: 4mm 2mm; background: var(--card); border: 1px solid var(--card-border); border-radius: 3mm; }
+  .stat b { display: block; font-family: var(--font-display); font-size: 13pt; margin-bottom: 1mm; background: linear-gradient(92deg, var(--cyan), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat span { font-size: 7.5pt; color: var(--muted); line-height: 1.35; }
+  .steps { display: grid; grid-template-columns: repeat(4,1fr); gap: 3mm; margin-top: 4mm; }
+  .step { padding: 3.5mm; background: var(--card); border: 1px solid var(--card-border); border-radius: 3mm; }
+  .step .n { width: 7mm; height: 7mm; border-radius: 2mm; display: grid; place-items: center; font-family: var(--font-display); font-size: 8pt; font-weight: 800; background: linear-gradient(135deg, var(--cyan), #18b89d); color: #04221c; margin-bottom: 2mm; }
+  .step h3 { font-family: var(--font-display); font-size: 8.5pt; margin-bottom: 1.5mm; }
+  .step p { font-size: 7.5pt; color: var(--muted); line-height: 1.4; }
+  .box { margin-top: 4mm; padding: 4mm 5mm; border-radius: 3mm; border: 1px solid rgba(45,225,194,0.22); background: rgba(45,225,194,0.06); font-size: 9.5pt; line-height: 1.5; max-width: 200mm; }
+  .box b { color: var(--cyan-soft); }
+  .pills { display: flex; gap: 3mm; margin-top: 5mm; }
+  .pill { padding: 2.5mm 5mm; border-radius: 999px; font-weight: 700; font-size: 9pt; background: linear-gradient(92deg, var(--cyan), #18b89d); color: #04221c; }
+  .pill--g { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14); color: var(--text); }
+  ul { list-style: none; margin-top: 3mm; }
+  ul li { position: relative; padding-left: 5mm; margin-bottom: 2mm; font-size: 9pt; color: var(--muted); line-height: 1.45; }
+  ul li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 2mm; height: 2mm; border-radius: 50%; background: var(--cyan); }
+  .foot { margin-top: auto; padding-top: 3mm; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; font-size: 7.5pt; color: var(--muted); }
+  .tag { font-size: 11pt; color: var(--muted); line-height: 1.55; max-width: 190mm; margin-bottom: 4mm; }
+</style>
+</head>
+<body>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">01 / 07</span></div>
+  <div class="chips"><span class="chip chip--blue">Аренда</span><span class="chip chip--green">Задания</span><span class="chip chip--purple">Семья</span></div>
+  <h1>Зарабатывайте на том,<br>что у вас <span class="grad">уже есть</span></h1>
+  <p class="tag">Мобильная платформа, которая объединяет аренду вещей, задания рядом с домом и семейные поручения в одном приложении с гарантией сделки.</p>
+  <div class="pills"><span class="pill">nadoo.ru</span><span class="pill pill--g">Запуск: г. Краснодар, 2026</span></div>
+  <div class="foot"><span>ИП Губкин М.А. · ИНН 190402023103</span><span>Найди мастера · Возьми напрокат · Заработай</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">02 / 07</span></div>
+  <span class="eyebrow">Проблема</span>
+  <h2>Сегодня заработок и помощь <span class="grad">разбросаны по чатам</span></h2>
+  <p class="lead">Люди ищут мастеров в домовых чатах, сдают вещи на Авито, ставят детям задачи «на словах». Нет единого места, где сделка защищена деньгами, а не обещаниями.</p>
+  <div class="grid3">
+    <div class="card"><div class="ico">📱</div><h3>Разрозненные каналы</h3><p>Авито, Telegram, звонки соседям — каждый раз заново: договориться, довериться, получить оплату.</p></div>
+    <div class="card"><div class="ico">⚠️</div><h3>Нет гарантии</h3><p>Вещь могут не вернуть, задание — не оплатить. Деньги передаются «на словах», споры решаются в переписке.</p></div>
+    <div class="card"><div class="ico">👵</div><h3>Сложно для обычных людей</h3><p>Пенсионеры и семьи не хотят разбираться в десятке сервисов. Нужно одно простое приложение.</p></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">03 / 07</span></div>
+  <span class="eyebrow">Решение</span>
+  <h2>Три способа заработка — <span class="grad">одна платформа</span></h2>
+  <p class="lead">Вещи, время, навыки и семейные поручения превращаются в доход. Всё на карте, в чате и в кошельке Nadoo.</p>
+  <div class="grid3">
+    <div class="card card--accent"><div class="ico">🔧</div><h3 style="color:#4dabf7">Аренда</h3><p>Сдайте дрель, велосипед, коляску соседям. Депозит и договор — в приложении.</p><p style="margin-top:2mm;color:var(--cyan-soft);font-size:8pt"><b>600 ₽/день × 10 дней = 6 000 ₽</b></p></div>
+    <div class="card card--accent"><div class="ico">✅</div><h3 style="color:#69db7c">Задания</h3><p>Починить розетку, вынести мусор, помочь с покупками. Оплата гарантирована эскроу.</p><p style="margin-top:2mm;color:var(--cyan-soft);font-size:8pt"><b>3 задания/нед. ≈ +9 600 ₽/мес</b></p></div>
+    <div class="card card--accent"><div class="ico">👨‍👩‍👧</div><h3 style="color:#b197fc">Семья</h3><p>Задания детям с наградой и надликами. Деньги в детский кошелёк после подтверждения.</p><p style="margin-top:2mm;color:var(--cyan-soft);font-size:8pt"><b>Первый опыт честного труда</b></p></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">04 / 07</span></div>
+  <span class="eyebrow">Как это работает</span>
+  <h2>Платформа — <span class="grad">гарант сделки</span></h2>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><h3>Регистрация</h3><p>По номеру телефона за 2 минуты.</p></div>
+    <div class="step"><div class="n">2</div><h3>Верификация</h3><p>Один документ — безопасность для обеих сторон.</p></div>
+    <div class="step"><div class="n">3</div><h3>Сделка</h3><p>Чат, договор, депозит. Деньги под защитой эскроу.</p></div>
+    <div class="step"><div class="n">4</div><h3>Кошелёк</h3><p>Доход в одном месте. Вывод на карту.</p></div>
+  </div>
+  <div class="grid4">
+    <div class="stat"><b>Эскроу</b><span>деньги заморожены до завершения сделки</span></div>
+    <div class="stat"><b>ЮKassa</b><span>приём платежей и вывод на карту</span></div>
+    <div class="stat"><b>ПЭП</b><span>электронная подпись договоров</span></div>
+    <div class="stat"><b>152-ФЗ</b><span>политика ПДн и согласия</span></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">05 / 07</span></div>
+  <span class="eyebrow">Бизнес-модель</span>
+  <h2>Монетизация <span class="grad">только с успешных сделок</span></h2>
+  <div class="grid2">
+    <div>
+      <p class="lead">Регистрация и объявления — <strong>бесплатно</strong>. Платформа зарабатывает, когда пользователи зарабатывают.</p>
+      <ul>
+        <li><strong style="color:var(--text)">Комиссия 10%</strong> с завершённой сделки</li>
+        <li>Нет сделок — нет платежей платформе</li>
+        <li>Доход пользователей: <strong style="color:var(--text)">500–5 000 ₽/день</strong></li>
+        <li>Активные пользователи: <strong style="color:var(--text)">8 000–35 000 ₽/мес</strong></li>
+      </ul>
+      <div class="box">Целевая аудитория — <b>не айтишники, а обычные люди</b>: пенсионеры, семьи, мастера, соседи.</div>
+    </div>
+    <div class="grid2" style="grid-template-columns:1fr 1fr;gap:3mm;margin-top:0">
+      <div class="stat"><b>10%</b><span>комиссия с сделки</span></div>
+      <div class="stat"><b>0 ₽</b><span>регистрация</span></div>
+      <div class="stat"><b>2 мин</b><span>вход по телефону</span></div>
+      <div class="stat"><b>24/7</b><span>безопасная сделка</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">06 / 07</span></div>
+  <span class="eyebrow">Запуск</span>
+  <h2>Краснодар — <span class="grad">первый город</span></h2>
+  <p class="lead">Продукт готов: приложение, бэкенд, кошелёк, эскроу, 22 юридических документа. Публикация в App Store и Google Play — после разрешения Роскомнадзора.</p>
+  <div class="grid3">
+    <div class="card"><div class="ico">📍</div><h3>Локальный старт</h3><p>Пилот в Краснодаре: прокаты, мастера, семьи. Фокус на одном городе.</p></div>
+    <div class="card"><div class="ico">📲</div><h3>Каналы роста</h3><p>App Store, Google Play, веб. Таргет VK/Яндекс, офлайн-партнёры.</p></div>
+    <div class="card"><div class="ico">🎯</div><h3>Цели года 1</h3><p>10 000 пользователей за 3 месяца. Первые сделки — доказательство модели.</p></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="nplus">N+</span><span class="logo">Nadoo</span></div><span class="num">07 / 07</span></div>
+  <span class="eyebrow">Запрос инвестиций</span>
+  <h2>Масштабирование и <span class="grad">устойчивая инфраструктура</span></h2>
+  <p class="lead">Для выхода за пределы пилота в Краснодаре и роста до 10 000+ пользователей — усиление платформы и маркетинга. <strong>Запрашиваем 1,5 млн ₽ (pre-seed).</strong></p>
+  <div class="grid2" style="grid-template-columns:1fr 1fr;gap:4mm;margin-top:3mm">
+    <div class="card card--accent">
+      <div class="ico">🔐</div>
+      <h3 style="color:var(--cyan-soft)">Keycloak (IAM) — 500 000 ₽</h3>
+      <p>Миграция аутентификации на Keycloak: OAuth2/OIDC, единый вход, роли, отказоустойчивый кластер. Стабильная работа при росте нагрузки.</p>
+    </div>
+    <div class="card card--accent">
+      <div class="ico">🖥️</div>
+      <h3 style="color:var(--cyan-soft)">Инфраструктура — 400 000 ₽</h3>
+      <p>Масштабирование серверов, балансировка, мониторинг, резервное копирование БД. Подготовка к 50 000+ сессий.</p>
+    </div>
+    <div class="card card--accent">
+      <div class="ico">📣</div>
+      <h3 style="color:var(--cyan-soft)">Маркетинг — 400 000 ₽</h3>
+      <p>Таргет VK/Яндекс, офлайн-партнёры, выход на города Краснодарского края. Привлечение первых 10 000 пользователей.</p>
+    </div>
+    <div class="card card--accent">
+      <div class="ico">⚙️</div>
+      <h3 style="color:var(--cyan-soft)">Runway 12 мес. — 200 000 ₽</h3>
+      <p>Операционные расходы: SMS, хостинг, поддержка, юридическое сопровождение (~32 000 ₽/мес).</p>
+    </div>
+  </div>
+  <div class="box"><b>Контакты:</b> nadoohelp@mail.ru · nadoo.ru<br>ИП Губкин Михаил Александрович · г. Краснодар · ОГРНИП 321237500415088</div>
+  <div class="foot"><span>© 2026 Nadoo</span><span>nadoo.ru</span></div>
+</section>
+
+</body>
+</html>

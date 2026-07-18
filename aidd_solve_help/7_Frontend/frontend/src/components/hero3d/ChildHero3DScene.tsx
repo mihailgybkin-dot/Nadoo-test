@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GameAvatar, type GameEquipped } from '../GameAvatar'
-import { getCachedHeroGlb, loadHeroGlb, resetHeroGlb } from '../../lib/heroGlbLoader'
+import {
+  clearHeroGlbCache,
+  getCachedHeroGlb,
+  loadHeroGlb,
+} from '../../lib/heroGlbLoader'
 import { getHeroEquippedLoadKey, getHeroLoadPaths, heroGlbPath, heroHas3D } from '../../lib/hero3d'
 import { HeroCanvas } from './HeroCanvas'
 import { Spinner } from '../../ui/Spinner'
@@ -16,7 +20,7 @@ type Props = {
   allow2DFallback?: boolean
 }
 
-const STAGE_HEIGHT = 'h-[min(76.5dvh,1008px)] min-h-[min(45dvh,504px)]'
+const STAGE_HEIGHT = 'h-[min(50dvh,520px)] min-h-[240px]'
 const COMPACT_HEIGHT = 'h-[198px]'
 
 function HeroLoadOverlay({
@@ -37,6 +41,9 @@ function HeroLoadOverlay({
       {error ? (
         <>
           <p className="text-sm text-red-300 text-center px-4">Не удалось загрузить героя</p>
+          <p className="text-[10px] text-on-surface-variant/80 text-center px-6">
+            Нажмите «Повторить» — сбросим кэш и загрузим заново
+          </p>
           <button
             type="button"
             onClick={onRetry}
@@ -51,7 +58,7 @@ function HeroLoadOverlay({
           <p className="text-xs font-semibold text-on-surface-variant">
             Загрузка {mascotLabel} {progress}%
           </p>
-          <p className="text-[10px] text-on-surface-variant/70">Первый раз может занять 1–2 мин</p>
+          <p className="text-[10px] text-on-surface-variant/70">Первый раз может занять до минуты — дальше мгновенно</p>
         </>
       )}
     </div>
@@ -66,15 +73,17 @@ export function ChildHero3DScene({
   className = '',
   allow2DFallback = true,
 }: Props) {
-  const [webglFailed, setWebglFailed] = useState(false)
-  const [glbReady, setGlbReady] = useState(() => !!getCachedHeroGlb(heroGlbPath((mascot ?? 'fox').trim().toLowerCase())))
-  const [glbError, setGlbError] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [retryKey, setRetryKey] = useState(0)
-
   const m = (mascot ?? 'fox').trim().toLowerCase()
   const compact = variant === 'compact'
   const boxHeight = compact ? COMPACT_HEIGHT : STAGE_HEIGHT
+  const basePath = heroGlbPath(m)
+  const [webglFailed, setWebglFailed] = useState(false)
+  const [glbReady, setGlbReady] = useState(() => !!getCachedHeroGlb(basePath))
+  const [glbError, setGlbError] = useState(false)
+  const [progress, setProgress] = useState(() => (getCachedHeroGlb(basePath) ? 100 : 0))
+  const [retryKey, setRetryKey] = useState(0)
+  const loadGenRef = useRef(0)
+
   const equippedKey = useMemo(
     () => getHeroEquippedLoadKey(m, equipped),
     [
@@ -84,16 +93,18 @@ export function ChildHero3DScene({
       equipped?.head?.code,
       equipped?.back?.item_id,
       equipped?.back?.code,
+      equipped?.body?.item_id,
+      equipped?.body?.code,
+      equipped?.feet?.item_id,
+      equipped?.feet?.code,
       equipped?.accessory?.item_id,
       equipped?.accessory?.code,
     ],
   )
-  const loadPaths = useMemo(() => getHeroLoadPaths(m, equipped), [m, equippedKey])
-  const basePath = heroGlbPath(m)
-  /** База грузится один раз на маскота; смена аксессуаров не блокирует UI. */
-  const baseSessionKey = `${m}:${retryKey}`
-  const lastSessionRef = useRef('')
-  const loadGenRef = useRef(0)
+  const accessoryPaths = useMemo(() => {
+    const paths = getHeroLoadPaths(m, equipped)
+    return paths.filter((p) => p !== basePath)
+  }, [m, equippedKey, basePath])
 
   useEffect(() => {
     try {
@@ -109,22 +120,8 @@ export function ChildHero3DScene({
   useEffect(() => {
     if (!heroHas3D(m)) return
 
-    // Для быстрого первого рендера достаточно базы. Аксессуары докачиваются в фоне без блокировки UI.
-    const baseCached = !!getCachedHeroGlb(basePath)
-
-    if (lastSessionRef.current === baseSessionKey && baseCached) {
-      setGlbError(false)
-      setProgress(100)
-      setGlbReady(true)
-      return
-    }
-
-    if (lastSessionRef.current === baseSessionKey) {
-      return
-    }
-
-    lastSessionRef.current = baseSessionKey
     const gen = ++loadGenRef.current
+    const baseCached = !!getCachedHeroGlb(basePath)
 
     if (!baseCached) {
       setGlbReady(false)
@@ -134,7 +131,6 @@ export function ChildHero3DScene({
 
     const run = async () => {
       try {
-        // 1) Ждём только базу (быстро показываем персонажа)
         if (!getCachedHeroGlb(basePath)) {
           await loadHeroGlb(basePath, (pct) => {
             if (loadGenRef.current !== gen) return
@@ -144,17 +140,6 @@ export function ChildHero3DScene({
         if (loadGenRef.current !== gen) return
         setProgress(100)
         setGlbReady(true)
-
-        // 2) Аксессуары докачиваем в фоне (не блокируем рендер)
-        for (const path of loadPaths) {
-          if (loadGenRef.current !== gen) return
-          if (getCachedHeroGlb(path)) continue
-          try {
-            await loadHeroGlb(path)
-          } catch {
-            /* ignore accessory errors */
-          }
-        }
       } catch {
         if (loadGenRef.current === gen) {
           setGlbError(true)
@@ -164,7 +149,16 @@ export function ChildHero3DScene({
     }
 
     void run()
-  }, [m, baseSessionKey, basePath, loadPaths])
+  }, [m, basePath, retryKey])
+
+  useEffect(() => {
+    if (!glbReady || accessoryPaths.length === 0) return
+    void Promise.all(
+      accessoryPaths
+        .filter((path) => !getCachedHeroGlb(path))
+        .map((path) => loadHeroGlb(path, undefined, 'high').catch(() => undefined)),
+    )
+  }, [glbReady, accessoryPaths])
 
   if (!heroHas3D(m)) {
     return (
@@ -192,10 +186,21 @@ export function ChildHero3DScene({
     )
   }
 
+  const handleRetry = () => {
+    loadGenRef.current += 1
+    const paths = [basePath, ...accessoryPaths]
+    void Promise.all(paths.map((path) => clearHeroGlbCache(path))).finally(() => {
+      setGlbError(false)
+      setGlbReady(false)
+      setProgress(0)
+      setRetryKey((k) => k + 1)
+    })
+  }
+
   return (
     <div
       className={`relative w-full ${boxHeight} overflow-visible ${className}`}
-      style={{ touchAction: 'none' }}
+      style={{ touchAction: 'pan-y' }}
     >
       <div className={`absolute inset-0 w-full ${boxHeight}`}>
         {!glbReady || glbError ? (
@@ -203,19 +208,11 @@ export function ChildHero3DScene({
             className={boxHeight}
             progress={progress}
             error={glbError}
-            onRetry={() => {
-              lastSessionRef.current = ''
-              loadGenRef.current += 1
-              loadPaths.forEach((path) => resetHeroGlb(path))
-              setGlbReady(false)
-              setProgress(0)
-              setRetryKey((k) => k + 1)
-            }}
+            onRetry={handleRetry}
             mascotLabel={m === 'fox' ? 'лисички' : m === 'bear' ? 'Миши' : m === 'eagle' ? 'Орла' : 'героя'}
           />
         ) : (
           <HeroCanvas
-            // Важно: не ремоунтим Canvas при смене аксессуара — иначе создаётся ощущение "перезагрузки персонажа".
             key={m}
             mascot={m}
             equipped={equipped}
@@ -227,7 +224,7 @@ export function ChildHero3DScene({
       </div>
       {!compact && glbReady && !glbError && (
         <p className="absolute bottom-2 left-0 right-0 z-10 text-center text-[10px] text-on-surface-variant/80 pointer-events-none">
-          Крутите · нажмите на героя для анимации
+          Свайп вверх/вниз — листать · влево/вправо — крутить героя
         </p>
       )}
     </div>

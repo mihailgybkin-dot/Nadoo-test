@@ -5,7 +5,7 @@ import { landingScreenshots, type LandingScreenshotKey } from '../lib/landingScr
 
 const storeLinks = {
   appStore: '#',
-  googlePlay: '#',
+  ruStore: '#',
 }
 
 const scenarios = [
@@ -36,7 +36,7 @@ const steps = [
 const showcaseScreens: { title: string; tag: string; shot: LandingScreenshotKey }[] = [
   { title: 'Карта', tag: 'рядом', shot: 'map' },
   { title: 'Аренда', tag: 'дрель · 500 ₽', shot: 'rental' },
-  { title: 'Задания', tag: '+2 000 ₽', shot: 'tasks' },
+  { title: 'Задание', tag: '+2 000 ₽', shot: 'tasks' },
   { title: 'Семья', tag: '+500 надликов', shot: 'family' },
   { title: 'Маркет', tag: 'герои и монетки', shot: 'market' },
 ]
@@ -45,22 +45,22 @@ function StoreBadge({
   type,
   href,
 }: {
-  type: 'apple' | 'google'
+  type: 'apple' | 'rustore'
   href: string
 }) {
   return (
     <a
       href={href}
-      aria-label={type === 'apple' ? 'Скачать в App Store' : 'Скачать в Google Play'}
+      aria-label={type === 'apple' ? 'Скачать в App Store' : 'Скачать в RuStore'}
       className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/10 bg-black px-4 py-3 shadow-cta transition hover:-translate-y-0.5 hover:border-white/25"
     >
-      <Icon name={type === 'apple' ? 'phone_iphone' : 'play_arrow'} size={28} filled className="text-white" />
+      <Icon name={type === 'apple' ? 'phone_iphone' : 'store'} size={28} filled className="text-white" />
       <span className="leading-tight">
         <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">
           {type === 'apple' ? 'Download on the' : 'Get it on'}
         </span>
         <span className="headline block text-lg font-extrabold text-white">
-          {type === 'apple' ? 'App Store' : 'Google Play'}
+          {type === 'apple' ? 'App Store' : 'RuStore'}
         </span>
       </span>
     </a>
@@ -335,16 +335,16 @@ export default function Landing() {
             <p className="text-xs font-black uppercase tracking-[0.24em] text-secondary">Скоро в магазинах</p>
             <h2 className="headline mt-4 text-3xl font-black tracking-tight md:text-5xl">Скачайте Nadoo, когда приложение появится в сторах</h2>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-on-surface-variant">
-              Пока QR-коды и ссылки стоят как заглушки. Позже сюда легко подставить реальные ссылки App Store и Google Play.
+              Пока QR-коды и ссылки стоят как заглушки. Позже сюда легко подставить реальные ссылки App Store и RuStore.
             </p>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <StoreBadge type="apple" href={storeLinks.appStore} />
-              <StoreBadge type="google" href={storeLinks.googlePlay} />
+              <StoreBadge type="rustore" href={storeLinks.ruStore} />
             </div>
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-4 md:mt-0">
             <QrPlaceholder label="QR — App Store" />
-            <QrPlaceholder label="QR — Google Play" />
+            <QrPlaceholder label="QR — RuStore" />
           </div>
         </div>
       </section>
@@ -373,7 +373,7 @@ export default function Landing() {
           </div>
           <div className="flex flex-wrap gap-4 text-sm font-bold text-on-surface-variant">
             <a href="/legal" className="hover:text-on-surface">Политика и оферта</a>
-            <a href="mailto:support@nadoo.ru" className="hover:text-on-surface">support@nadoo.ru</a>
+            <a href="mailto:nadoohelp@mail.ru" className="hover:text-on-surface">nadoohelp@mail.ru</a>
             <a href="#download" className="hover:text-on-surface">Скачать</a>
           </div>
         </div>

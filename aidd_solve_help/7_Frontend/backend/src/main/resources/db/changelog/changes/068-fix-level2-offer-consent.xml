@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Починить уровень 2: оферта могла быть только в user_consents -->
+    <changeSet id="068-fix-level2-offer-consent" author="platform">
+        <sql>
+            INSERT INTO offers (id, user_id, signed_at, document_version)
+            SELECT gen_random_uuid(), u.id, NOW(), '1.1'
+            FROM users u
+            WHERE EXISTS (
+                SELECT 1 FROM user_consents c
+                WHERE c.user_id = u.id AND c.document_type = 'public_offer'
+            )
+            AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.user_id = u.id);
+        </sql>
+        <sql>
+            UPDATE users u
+            SET verification_level = 2
+            WHERE COALESCE(u.verification_level, 1) &lt; 2
+              AND LOWER(COALESCE(u.verification_status, '')) = 'verified'
+              AND u.email_verified = true
+              AND EXISTS (
+                  SELECT 1 FROM user_consents c
+                  WHERE c.user_id = u.id AND c.document_type = 'pd_consent'
+              )
+              AND (
+                  EXISTS (SELECT 1 FROM offers o WHERE o.user_id = u.id)
+                  OR EXISTS (
+                      SELECT 1 FROM user_consents c
+                      WHERE c.user_id = u.id AND c.document_type = 'public_offer'
+                  )
+              );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

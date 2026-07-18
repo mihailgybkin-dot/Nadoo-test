@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from 'react'
 
-type Props = { children: ReactNode }
+type Props = { children: ReactNode; onError?: () => void }
 type State = { failed: boolean }
 
 export class GlbErrorBoundary extends Component<Props, State> {
@@ -12,6 +12,7 @@ export class GlbErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(err: unknown) {
     console.warn('[hero3d] render failed', err)
+    this.props.onError?.()
   }
 
   render() {

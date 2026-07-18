@@ -428,17 +428,34 @@ h3 { font-size: 1.1rem; font-weight: 600; }
 }
 .download__inner { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; position: relative; }
 .download__text p { color: var(--muted); margin-top: 14px; max-width: 460px; }
-.store-badges { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; }
+.store-badges {
+  display: flex;
+  gap: 10px;
+  margin-top: 30px;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+}
 .store-badge {
-  display: inline-flex; align-items: center; gap: 12px;
-  background: #fff; color: #0a0a12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  box-sizing: border-box;
+  background: #fff;
+  color: #0a0a12;
   border-radius: 14px;
-  padding: 11px 22px;
+  padding: 11px 14px;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 .store-badge:hover { transform: translateY(-3px); box-shadow: 0 14px 40px rgba(255, 255, 255, 0.18); }
+.store-badge svg { width: 28px; height: 28px; flex-shrink: 0; display: block; }
+.store-badge span { white-space: nowrap; line-height: 1.2; }
 .store-badge small { display: block; font-size: 0.68rem; opacity: 0.65; line-height: 1.2; }
-.store-badge b { font-size: 1.02rem; line-height: 1.2; }
+.store-badge b { display: block; font-size: 1.02rem; line-height: 1.2; }
 .download__visual { display: flex; justify-content: center; position: relative; min-height: 580px; align-items: center; }
 .phone--left { transform: rotate(-9deg) translateX(34px) translateY(14px); z-index: 1; }
 .phone--right { transform: rotate(7deg) translateX(-26px); z-index: 2; }
@@ -493,6 +510,11 @@ h3 { font-size: 1.1rem; font-weight: 600; }
   .float-card--2 { right: 0; }
   .phone { --phone-w: 250px; --radius-outer: 44px; --radius-inner: 40px; }
   .download__visual { min-height: 460px; }
+  .store-badges { gap: 8px; }
+  .store-badge { padding: 10px 10px; gap: 8px; min-height: 52px; }
+  .store-badge svg { width: 24px; height: 24px; }
+  .store-badge small { font-size: 0.6rem; }
+  .store-badge b { font-size: 0.86rem; }
   .section { padding: 64px 0; }
 }
 @media (max-width: 560px) {

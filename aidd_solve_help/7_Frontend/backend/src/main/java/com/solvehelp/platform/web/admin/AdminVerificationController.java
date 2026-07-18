@@ -35,8 +35,10 @@ public class AdminVerificationController {
     }
 
     @GetMapping("/{id}/file")
-    public ResponseEntity<org.springframework.core.io.Resource> file(@PathVariable UUID id) {
-        return adminVerificationService.fileResource(id)
+    public ResponseEntity<org.springframework.core.io.Resource> file(
+            @PathVariable UUID id,
+            @RequestParam(value = "index", defaultValue = "0") int index) {
+        return adminVerificationService.fileResource(id, index)
                 .map(fr -> ResponseEntity.ok()
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
                         .contentType(fr.mediaType())
@@ -45,11 +47,11 @@ public class AdminVerificationController {
     }
 
     @PostMapping("/{id}/approve")
-    public ResponseEntity<Void> approve(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
+    public ResponseEntity<?> approve(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
         if (adminId == null) return ResponseEntity.status(401).build();
         return adminVerificationService.approve(adminId, id)
-                ? ResponseEntity.ok().build()
-                : ResponseEntity.badRequest().build();
+                .<ResponseEntity<?>>map(msg -> ResponseEntity.badRequest().body(Map.of("message", msg)))
+                .orElse(ResponseEntity.ok(Map.of("ok", true)));
     }
 
     @PostMapping("/{id}/reject")

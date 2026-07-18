@@ -1,0 +1,37 @@
+<!doctype html><html><head>
+<link rel="stylesheet" href="file:///D:/МИША/1ПРОЕКТ NADOO/aidd_solve_help/7_Frontend/frontend/node_modules/mmr-gl/dist/mmr-gl.css" />
+</head><body>
+<div id="map" style="width:800px;height:600px"></div>
+<script src="file:///D:/МИША/1ПРОЕКТ NADOO/aidd_solve_help/7_Frontend/frontend/node_modules/mmr-gl/dist/mmr-gl.js"></script>
+<script>
+const key = "RS59157f1ff5305213672c8abc6afae7bd12f6b9b19ec2e49dc0c3559a3fad4c";
+const styles = ["rustore://styles/dark","vkmaps://styles/dark","mmr://styles/dark","rustore://style/dark","vkmaps://style/dark","rustore://styles/navDark","rustore://styles/main"];
+window.__results = [];
+async function tryStyle(style) {
+  return new Promise((resolve) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'width:400px;height:300px;position:absolute;left:-9999px';
+    document.body.appendChild(el);
+    try {
+      mmrgl.accessToken = key;
+      mmrgl.baseApiUrl = 'https://maps.vk.com/api';
+      const map = new mmrgl.Map({
+        container: el,
+        style,
+        center: [37.62, 55.75],
+        zoom: 12,
+        attributionControl: false,
+      });
+      const timer = setTimeout(() => { map.remove(); el.remove(); resolve({ style, ok: false, err: 'timeout' }); }, 12000);
+      map.on('load', () => { clearTimeout(timer); map.remove(); el.remove(); resolve({ style, ok: true }); });
+      map.on('error', (e) => { clearTimeout(timer); const msg = e?.error?.message || String(e); map.remove(); el.remove(); resolve({ style, ok: false, err: msg }); });
+    } catch (e) {
+      el.remove();
+      resolve({ style, ok: false, err: String(e) });
+    }
+  });
+}
+(async () => {
+  for (const s of styles) window.__results.push(await tryStyle(s));
+})();
+</script></body></html>

@@ -1,7 +1,8 @@
 package com.solvehelp.platform.service;
 
+import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.*;
-import com.solvehelp.platform.payment.YooKassaClient;
+import com.solvehelp.platform.payment.PaymentProvider;
 import com.solvehelp.platform.repository.*;
 import com.solvehelp.platform.util.RentalDescriptionMeta;
 import lombok.RequiredArgsConstructor;
@@ -40,10 +41,17 @@ public class DealsService {
     private final UserRepository userRepository;
     private final OfferRepository offerRepository;
     private final DealChatRepository dealChatRepository;
-    private final YooKassaClient yooKassaClient;
+    private final PaymentProvider paymentProvider;
     private final NotificationService notificationService;
-    private final DemoWalletService demoWalletService;
+    private final WalletService walletService;
     private final VerificationLevelService verificationLevelService;
+    private final PlatformFinanceProperties financeProperties;
+    private final EscrowPaymentService escrowPaymentService;
+    private final ConsentService consentService;
+
+    public static final String CONSENT_TASK_IDENTITY_CUSTOMER = "task_identity_confirm_customer";
+    public static final String CONSENT_TASK_IDENTITY_EXECUTOR = "task_identity_confirm_executor";
+    public static final String CONSENT_DOCS_VERSION = "1.1";
 
     /** Окно осмотра вещи арендатором после «Подтвердить передачу» (минуты). */
     private static final int HANDOVER_INSPECTION_MINUTES = 10;
@@ -60,6 +68,12 @@ public class DealsService {
      */
     private static final int TASK_ANOMALY_NO_TRAVEL_AFTER_MINUTES =
             TASK_EXECUTOR_GRACE_MINUTES + TASK_TRAVEL_MINUTES + 30;
+
+    /**
+     * Льготное время после конца бесплатной брони: если передача вещи так и не началась,
+     * бронь автоотменяется с полным возвратом заморозки арендатору (минуты).
+     */
+    private static final int BOOKING_EXPIRY_GRACE_MINUTES = 60;
 
     /** Для бронирования аренды, откликов на задания и чата — уровень 2+. */
     public boolean canCreateDeal(UUID userId) {
@@ -98,17 +112,27 @@ public class DealsService {
                     "Для отклика на задание пройдите верификацию уровня 2 (документ, email, оферта и согласие на ПЭП)");
         }
         if ("task".equals(dealType)) {
+            if (!ChildProfilePolicy.isPublicTaskExecutorEligible(userRepository.findById(userId).orElse(null))) {
+                return DealCreateResult.fail("executor_ineligible",
+                        "Исполнителем публичного задания может быть только совершеннолетний верифицированный пользователь");
+            }
             return taskListingRepository.findById(listingId)
                     .map(t -> {
+                        BigDecimal reward = nz(t.getRewardAmount()).setScale(2, RoundingMode.HALF_UP);
                         Deal d = Deal.builder()
                                 .dealType("task")
                                 .status("active")
                                 .taskListingId(listingId)
                                 .customerId(t.getCustomerId())
                                 .executorId(userId)
+                                .totalAmountRub(reward.compareTo(BigDecimal.ZERO) > 0 ? reward : null)
                                 .startedAt(Instant.now())
                                 .build();
                         Deal saved = dealRepository.save(d);
+                        if (reward.compareTo(BigDecimal.ZERO) > 0) {
+                            escrowPaymentService.attachWalletHeldEscrowToTaskDeal(
+                                    saved.getId(), t.getCustomerId(), userId, listingId, reward);
+                        }
                         activateTaskListingIfOpen(t);
                         Deal out = dealRepository.findById(saved.getId()).orElse(saved);
                         return DealCreateResult.ok(out);
@@ -207,16 +231,20 @@ public class DealsService {
 
         String title = "Бронь: " + (r.getTitle().length() > 80 ? r.getTitle().substring(0, 77) + "..." : r.getTitle());
         if (total.compareTo(BigDecimal.ZERO) > 0) {
-            if (!demoWalletService.freezeRentalBookingSplit(userId, deposit, firstPeriod, deliveryFee, d.getId(), listingId, title)) {
+            if (!escrowPaymentService.holdFromWalletForRentalBooking(
+                    d, userId, r.getOwnerId(), deposit, firstPeriod, deliveryFee, listingId, title)) {
                 dealRepository.delete(d);
                 return DealCreateResult.fail("insufficient_balance",
-                        "Недостаточно средств на доступном балансе для заморозки "
-                                + total.toPlainString() + " ₽ (залог + первый период + доставка). Пополните кошелёк.");
+                        "Недостаточно средств на кошельке для бронирования. Пополните баланс в разделе «Кошелёк».");
             }
+            d.setStatus("active");
+            d.setBookingFreeUntilAt(Instant.now().plus(60, ChronoUnit.MINUTES));
+            d = dealRepository.save(d);
+        } else {
+            d.setStatus("active");
+            d.setBookingFreeUntilAt(Instant.now().plus(60, ChronoUnit.MINUTES));
+            d = dealRepository.save(d);
         }
-        d.setStatus("active");
-        d.setBookingFreeUntilAt(Instant.now().plus(60, ChronoUnit.MINUTES));
-        d = dealRepository.save(d);
         notificationService.notifyRentalBooked(userId, r.getOwnerId(), d.getId(), listingId, r.getTitle());
         return DealCreateResult.ok(d);
     }
@@ -227,23 +255,33 @@ public class DealsService {
     @Transactional
     public Optional<Deal> createTaskDealWithExecutor(UUID customerId, UUID listingId, UUID executorId) {
         if (!canCreateDeal(customerId)) return Optional.empty();
-        if (executorId == null || userRepository.findById(executorId).isEmpty()) return Optional.empty();
+        if (executorId == null) return Optional.empty();
+        User executor = userRepository.findById(executorId).orElse(null);
+        if (executor == null || !ChildProfilePolicy.isPublicTaskExecutorEligible(executor)) {
+            return Optional.empty();
+        }
         return taskListingRepository.findById(listingId)
                 .filter(t -> customerId.equals(t.getCustomerId()))
                 .flatMap(t -> {
-                    // Only one active draft/active deal per task selection flow.
                     boolean hasOpenDeal = dealRepository.findByTaskListingId(listingId).stream()
-                            .anyMatch(d -> "draft".equals(d.getStatus()) || "active".equals(d.getStatus()));
+                            .anyMatch(d -> "draft".equals(d.getStatus()) || "active".equals(d.getStatus())
+                                    || "pending_escrow".equals(d.getStatus()));
                     if (hasOpenDeal) return Optional.empty();
+                    BigDecimal reward = nz(t.getRewardAmount()).setScale(2, RoundingMode.HALF_UP);
                     Deal d = Deal.builder()
                             .dealType("task")
                             .status("active")
                             .taskListingId(listingId)
                             .customerId(customerId)
                             .executorId(executorId)
+                            .totalAmountRub(reward.compareTo(BigDecimal.ZERO) > 0 ? reward : null)
                             .startedAt(Instant.now())
                             .build();
                     Deal saved = dealRepository.save(d);
+                    if (reward.compareTo(BigDecimal.ZERO) > 0) {
+                        escrowPaymentService.attachWalletHeldEscrowToTaskDeal(
+                                saved.getId(), customerId, executorId, listingId, reward);
+                    }
                     activateTaskListingIfOpen(t);
                     notificationService.notifyTaskExecutorSelected(
                             executorId, customerId, listingId, saved.getId());
@@ -321,21 +359,75 @@ public class DealsService {
         return dealRepository.findById(dealId);
     }
 
+    /** Сделка только для участника (IDOR-защита). */
+    public Optional<Deal> getDealForParticipant(UUID dealId, UUID userId) {
+        return dealRepository.findById(dealId)
+                .filter(d -> isParticipant(d, userId));
+    }
+
     public List<Deal> getDealsForUser(UUID userId) {
         return dealRepository.findByTenantIdOrLandlordIdOrCustomerIdOrExecutorId(userId, userId, userId, userId);
     }
 
     /**
-     * По истечении брони без автосписания аренды арендодателю: и при самовывозе, и при доставке
-     * первый период и доставка перечисляются только после фактической передачи вещи арендатору
-     * (подтверждение получения / таймаут осмотра).
+     * Регламентные операции по сделкам. Автосписания аренды по таймеру брони НЕТ:
+     * первый период и доставка перечисляются только после фактической передачи вещи арендатору.
+     * Если бесплатная бронь истекла (плюс льготное время) и передача так и не началась —
+     * бронь автоотменяется с полным возвратом заморозки арендатору.
      */
     @Transactional
     public void processExpiredRentalBookings(Instant now) {
         processHandoverInspectionTimeouts(now);
+        processRentalBookingGraceExpirations(now);
         processExecutorSelectionTimeouts(now);
         repairTaskDealsMissingTravelWindow();
         processExpiredTaskDeals(now);
+    }
+
+    /**
+     * Автоотмена просроченных броней: бесплатное окно + {@link #BOOKING_EXPIRY_GRACE_MINUTES} мин
+     * прошло, ни одна из сторон не начала передачу (нет «Я на месте», подтверждений получения/передачи,
+     * нет ожидающего запроса продления) — полный возврат заморозки арендатору, объявление снова доступно.
+     */
+    @Transactional
+    public void processRentalBookingGraceExpirations(Instant now) {
+        Instant cutoff = now.minus(BOOKING_EXPIRY_GRACE_MINUTES, ChronoUnit.MINUTES);
+        List<Deal> due;
+        try {
+            due = dealRepository.findRentalBookingsExpiredWithoutHandover(cutoff);
+        } catch (Exception e) {
+            log.warn("processRentalBookingGraceExpirations query failed: {}", e.getMessage());
+            return;
+        }
+        for (Deal d : due) {
+            try {
+                if (d.getTenantId() == null || d.getRentalListingId() == null) {
+                    continue;
+                }
+                BigDecimal total = nz(d.getTotalAmountRub());
+                if (total.compareTo(BigDecimal.ZERO) > 0) {
+                    escrowPaymentService.refundHeldEscrow(d.getId(), total, "Автоотмена брони");
+                    if (!walletService.releaseRentalEscrowFullRefundToTenant(
+                            d.getTenantId(), total, d.getId(), d.getRentalListingId(),
+                            "Автоотмена брони: вещь не передана в срок")) {
+                        log.warn("booking expiry: refund failed for deal {}", d.getId());
+                        continue;
+                    }
+                }
+                d.setStatus("cancelled");
+                d.setCompletedAt(now);
+                d.setBookingFreeUntilAt(null);
+                d.setRentalNextChargeAt(null);
+                d.setHandoverInspectionEndsAt(null);
+                dealRepository.save(d);
+                rentalListingRepository.findById(d.getRentalListingId()).ifPresent(listing ->
+                        notificationService.notifyRentalBookingExpired(
+                                d.getTenantId(), d.getLandlordId(), d.getId(),
+                                d.getRentalListingId(), listing.getTitle()));
+            } catch (Exception e) {
+                log.warn("booking expiry failed for deal {}: {}", d.getId(), e.getMessage());
+            }
+        }
     }
 
     /**
@@ -366,7 +458,8 @@ public class DealsService {
         boolean hasOpenDeal = dealRepository.findByTaskListingId(listingId).stream()
                 .anyMatch(d -> "task".equals(d.getDealType())
                         && ("draft".equals(d.getStatus()) || "active".equals(d.getStatus())
-                        || "pending_confirmation".equals(d.getStatus()) || "pending_payment".equals(d.getStatus())));
+                        || "pending_confirmation".equals(d.getStatus()) || "pending_payment".equals(d.getStatus())
+                        || "pending_escrow".equals(d.getStatus())));
         if (hasOpenDeal) {
             t.setExecutorSelectionDeadlineAt(null);
             taskListingRepository.save(t);
@@ -436,9 +529,9 @@ public class DealsService {
         if (t == null) return;
 
         BigDecimal reward = nz(t.getRewardAmount()).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal penalty = reward.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal penalty = financeProperties.cancellationPenaltyOf(reward);
 
-        BigDecimal taken = demoWalletService.transferTaskCancelPenaltyToCustomer(
+        BigDecimal taken = walletService.transferTaskCancelPenaltyToCustomer(
                 d.getExecutorId(), d.getCustomerId(), penalty, d.getId(), d.getTaskListingId(),
                 "Штраф исполнителя: не приступил/просрочил (" + reason + ")");
         d.setTaskCancelPenaltyRub(taken);
@@ -469,7 +562,7 @@ public class DealsService {
 
         Deal active = dealRepository.findByTaskListingId(listingId).stream()
                 .filter(d -> "task".equals(d.getDealType()))
-                .filter(d -> List.of("draft", "active", "pending_confirmation", "pending_payment").contains(d.getStatus()))
+                .filter(d -> List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow").contains(d.getStatus()))
                 .findFirst()
                 .orElse(null);
 
@@ -480,9 +573,9 @@ public class DealsService {
         if (active != null && executorId != null) {
             boolean executorInProgress = active.getTaskTravelStartedAt() != null;
             if (executorInProgress) {
-                penalty = reward.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+                penalty = financeProperties.cancellationPenaltyOf(reward);
                 // Платим штраф из заморозки/баланса заказчика исполнителю (без комиссии).
-                if (!demoWalletService.payExecutorPenaltyFromTaskEscrowNoFee(
+                if (!walletService.payExecutorPenaltyFromTaskEscrowNoFee(
                         customerId, executorId, penalty, active.getId(), listingId,
                         "Штраф заказчика: снятие задания с публикации во время поездки")) {
                     return false;
@@ -498,7 +591,7 @@ public class DealsService {
 
         // Возвращаем остаток эскроу (вознаграждение уже было заморожено на user.frozenBalance).
         BigDecimal refund = reward.subtract(penalty).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
-        demoWalletService.unfreezeTaskEscrow(customerId, refund, listingId, "Снятие задания с публикации");
+        walletService.unfreezeTaskEscrow(customerId, refund, listingId, "Снятие задания с публикации");
 
         t.setListingStatus("archived");
         t.setArchivedReason("cancelled");
@@ -544,16 +637,66 @@ public class DealsService {
         return true;
     }
 
+    /** Результат подтверждения оплаты по сделке. */
+    public enum PaymentConfirmResult {
+        CONFIRMED,
+        NOT_PAID,
+        PAYMENTS_UNAVAILABLE,
+        NOT_FOUND
+    }
+
+    /**
+     * Активация сделки строго по подтверждённому платежу: статус платежа проверяется
+     * у провайдера (PaymentProvider.checkPaymentStatus). Без succeeded-платежа сделка
+     * в active не переводится.
+     */
     @Transactional
-    public boolean deposit(UUID dealId, UUID userId, BigDecimal amount) {
-        return dealRepository.findById(dealId)
-                .filter(d -> isParticipant(d, userId))
-                .map(d -> {
+    public PaymentConfirmResult confirmDealPayment(UUID dealId, UUID userId) {
+        Deal d = dealRepository.findById(dealId)
+                .filter(x -> isParticipant(x, userId))
+                .orElse(null);
+        if (d == null) {
+            return PaymentConfirmResult.NOT_FOUND;
+        }
+        if ("active".equals(d.getStatus()) || "completed".equals(d.getStatus())) {
+            return PaymentConfirmResult.CONFIRMED;
+        }
+        var escrowOpt = escrowPaymentService.findByDealId(dealId);
+        if (escrowOpt.isPresent()) {
+            DealEscrow escrow = escrowOpt.get();
+            if ("held".equals(escrow.getStatus()) || "settled".equals(escrow.getStatus())) {
+                if ("pending_escrow".equals(d.getStatus()) || "draft".equals(d.getStatus())) {
                     d.setStatus("active");
                     dealRepository.save(d);
-                    return true;
-                })
-                .orElse(false);
+                }
+                return PaymentConfirmResult.CONFIRMED;
+            }
+            String paymentId = escrow.getExternalPaymentId();
+            if (paymentId != null && !paymentId.isBlank()) {
+                if (!paymentProvider.isConfigured() && !paymentProvider.isStubMode()) {
+                    return PaymentConfirmResult.PAYMENTS_UNAVAILABLE;
+                }
+                String status = paymentProvider.checkPaymentStatus(paymentId).orElse(null);
+                if ("succeeded".equals(status) && escrowPaymentService.onHoldSucceeded(dealId, paymentId)) {
+                    return PaymentConfirmResult.CONFIRMED;
+                }
+            }
+            return PaymentConfirmResult.NOT_PAID;
+        }
+        String paymentId = d.getYookassaPaymentId();
+        if (paymentId == null || paymentId.isBlank()) {
+            return PaymentConfirmResult.NOT_PAID;
+        }
+        if (!paymentProvider.isConfigured() && !paymentProvider.isStubMode()) {
+            return PaymentConfirmResult.PAYMENTS_UNAVAILABLE;
+        }
+        String status = paymentProvider.checkPaymentStatus(paymentId).orElse(null);
+        if (!"succeeded".equals(status)) {
+            return PaymentConfirmResult.NOT_PAID;
+        }
+        d.setStatus("active");
+        dealRepository.save(d);
+        return PaymentConfirmResult.CONFIRMED;
     }
 
     /**
@@ -602,8 +745,13 @@ public class DealsService {
      * старт работы для «выполнено» — только после {@link #customerConfirmExecutorArrival}.
      */
     @Transactional
-    public boolean executorBeginTaskExecution(UUID dealId, UUID executorId, Map<String, Object> body) {
+    public boolean executorBeginTaskExecution(UUID dealId, UUID executorId, Map<String, Object> body,
+                                            String ip, String userAgent) {
         boolean earlyArrival = body != null && Boolean.TRUE.equals(body.get("early_arrival"));
+        boolean identityConfirmed = body != null && Boolean.TRUE.equals(body.get("identity_confirmed"));
+        if (!identityConfirmed) {
+            return false;
+        }
         Optional<Deal> opt = dealRepository.findById(dealId)
                 .filter(d -> "task".equals(d.getDealType()))
                 .filter(d -> executorId.equals(d.getExecutorId()))
@@ -626,6 +774,8 @@ public class DealsService {
         if (now.isBefore(freeUntil) && !earlyArrival) {
             return false;
         }
+        consentService.accept(executorId, CONSENT_TASK_IDENTITY_EXECUTOR, CONSENT_DOCS_VERSION, ip, userAgent);
+        d.setExecutorIdentityConfirmedAt(now);
         d.setTaskExecutorReportedArrivalAt(now);
         dealRepository.save(d);
         if (d.getCustomerId() != null && d.getTaskListingId() != null) {
@@ -639,7 +789,12 @@ public class DealsService {
      * Заказчик подтверждает прибытие исполнителя — после этого открывается «Задание выполнено» у исполнителя.
      */
     @Transactional
-    public boolean customerConfirmExecutorArrival(UUID dealId, UUID customerId) {
+    public boolean customerConfirmExecutorArrival(UUID dealId, UUID customerId, Map<String, Object> body,
+                                                  String ip, String userAgent) {
+        boolean identityConfirmed = body != null && Boolean.TRUE.equals(body.get("identity_confirmed"));
+        if (!identityConfirmed) {
+            return false;
+        }
         Optional<Deal> opt = dealRepository.findById(dealId)
                 .filter(d -> "task".equals(d.getDealType()))
                 .filter(d -> customerId.equals(d.getCustomerId()))
@@ -654,7 +809,10 @@ public class DealsService {
         if (d.getTaskExecutionStartedAt() != null) {
             return true;
         }
-        d.setTaskExecutionStartedAt(Instant.now());
+        Instant now = Instant.now();
+        consentService.accept(customerId, CONSENT_TASK_IDENTITY_CUSTOMER, CONSENT_DOCS_VERSION, ip, userAgent);
+        d.setCustomerIdentityConfirmedAt(now);
+        d.setTaskExecutionStartedAt(now);
         dealRepository.save(d);
         if (d.getExecutorId() != null && d.getTaskListingId() != null) {
             notificationService.notifyTaskCustomerConfirmedArrival(
@@ -721,23 +879,44 @@ public class DealsService {
         return true;
     }
 
+    /** Результат отмены задания исполнителем. */
+    public record ExecutorCancelOutcome(Deal deal, String error, String message) {
+        public boolean ok() {
+            return deal != null;
+        }
+        static ExecutorCancelOutcome ok(Deal d) {
+            return new ExecutorCancelOutcome(d, null, null);
+        }
+        static ExecutorCancelOutcome fail(String error, String message) {
+            return new ExecutorCancelOutcome(null, error, message);
+        }
+    }
+
     /**
      * Исполнитель отменяет задание.
      * Первые {@link #TASK_EXECUTOR_GRACE_MINUTES} минут после назначения — без штрафа (дорога ещё не открыта).
-     * После старта «дороги» или выполнения у заказчика — штраф 50% вознаграждения (не 100%).
+     * После старта «дороги» или выполнения у заказчика — штраф (доля по конфигу) от вознаграждения.
+     * Штраф удерживается строго полностью (с баланса, при нехватке — с заморозки);
+     * если средств не хватает — отмена блокируется до пополнения кошелька.
      * Вознаграждение (эскроу) возвращается заказчику полностью.
      */
     @Transactional
-    public Optional<Deal> cancelTaskDealByExecutor(UUID dealId, UUID executorId) {
+    public ExecutorCancelOutcome cancelTaskDealByExecutor(UUID dealId, UUID executorId) {
         Deal d = dealRepository.findById(dealId).orElse(null);
-        if (d == null) return Optional.empty();
-        if (!"task".equals(d.getDealType())) return Optional.empty();
-        if (d.getExecutorId() == null || !d.getExecutorId().equals(executorId)) return Optional.empty();
-        if (!("active".equals(d.getStatus()) || "draft".equals(d.getStatus()))) return Optional.empty();
-        if (d.getTaskListingId() == null || d.getCustomerId() == null) return Optional.empty();
+        if (d == null) return ExecutorCancelOutcome.fail("not_found", "Сделка не найдена");
+        if (!"task".equals(d.getDealType())) return ExecutorCancelOutcome.fail("invalid_state", "Не сделка задания");
+        if (d.getExecutorId() == null || !d.getExecutorId().equals(executorId)) {
+            return ExecutorCancelOutcome.fail("forbidden", "Вы не исполнитель по этой сделке");
+        }
+        if (!("active".equals(d.getStatus()) || "draft".equals(d.getStatus()))) {
+            return ExecutorCancelOutcome.fail("invalid_state", "Сделку в текущем статусе отменить нельзя");
+        }
+        if (d.getTaskListingId() == null || d.getCustomerId() == null) {
+            return ExecutorCancelOutcome.fail("invalid_state", "Некорректные данные сделки");
+        }
 
         TaskListing t = taskListingRepository.findById(d.getTaskListingId()).orElse(null);
-        if (t == null) return Optional.empty();
+        if (t == null) return ExecutorCancelOutcome.fail("not_found", "Задание не найдено");
 
         BigDecimal reward = nz(t.getRewardAmount()).setScale(2, RoundingMode.HALF_UP);
         BigDecimal penalty = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -752,25 +931,29 @@ public class DealsService {
             penalty = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         } else if (d.getTaskTravelStartedAt() != null || d.getTaskExecutionStartedAt() != null
                 || d.getTaskExecutorReportedArrivalAt() != null) {
-            penalty = reward.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+            penalty = financeProperties.cancellationPenaltyOf(reward);
         } else {
             // Льгота истекла, окно на дорогу ещё не записано (лаг обработки) — всё равно считаем отказом исполнителя.
-            penalty = reward.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+            penalty = financeProperties.cancellationPenaltyOf(reward);
         }
 
-        // Возврат эскроу заказчику (полностью).
-        demoWalletService.unfreezeTaskEscrow(d.getCustomerId(), reward, d.getTaskListingId(),
-                "Возврат заморозки: отмена исполнителем");
-
-        // Штраф исполнителя → заказчику (если есть средства).
+        // Штраф исполнителя → заказчику: строго полностью, иначе отмена блокируется.
         if (penalty.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal taken = demoWalletService.transferTaskCancelPenaltyToCustomer(
+            if (!walletService.transferTaskCancelPenaltyToCustomerStrict(
                     d.getExecutorId(), d.getCustomerId(), penalty, d.getId(), d.getTaskListingId(),
-                    "Штраф исполнителя: отмена задания");
-            d.setTaskCancelPenaltyRub(taken);
+                    "Штраф исполнителя: отмена задания")) {
+                return ExecutorCancelOutcome.fail("insufficient_penalty_funds",
+                        "Для отмены требуется оплатить штраф " + penalty.toPlainString()
+                                + " ₽. Недостаточно средств на балансе — пополните кошелёк.");
+            }
+            d.setTaskCancelPenaltyRub(penalty);
         } else {
             d.setTaskCancelPenaltyRub(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         }
+
+        // Возврат эскроу заказчику (полностью).
+        walletService.unfreezeTaskEscrow(d.getCustomerId(), reward, d.getTaskListingId(),
+                "Возврат заморозки: отмена исполнителем");
 
         d.setStatus("cancelled");
         d.setCompletedAt(Instant.now());
@@ -783,7 +966,7 @@ public class DealsService {
             t.setExecutorSelectionDeadlineAt(null);
             taskListingRepository.save(t);
             String ledgerTitle = taskListingFirstLineTitle(t.getDescription());
-            if (!demoWalletService.freezeTaskEscrow(d.getCustomerId(), reward, t.getId(),
+            if (!walletService.freezeTaskEscrow(d.getCustomerId(), reward, t.getId(),
                     "Заморозка: задание снова в ленте — " + ledgerTitle)) {
                 log.warn("cancelTaskDealByExecutor: re-freeze failed for listing {} customer {}", t.getId(), d.getCustomerId());
             }
@@ -792,7 +975,7 @@ public class DealsService {
             notificationService.notifyTaskExecutorCancelled(
                     d.getCustomerId(), d.getTaskListingId(), saved.getId(), d.getExecutorId());
         }
-        return Optional.of(saved);
+        return ExecutorCancelOutcome.ok(saved);
     }
 
     /**
@@ -821,7 +1004,7 @@ public class DealsService {
 
         BigDecimal reward = nz(t.getRewardAmount()).setScale(2, RoundingMode.HALF_UP);
 
-        demoWalletService.unfreezeTaskEscrow(d.getCustomerId(), reward, d.getTaskListingId(),
+        walletService.unfreezeTaskEscrow(d.getCustomerId(), reward, d.getTaskListingId(),
                 "Возврат заморозки: задание не соответствует описанию");
 
         d.setTaskCancelPenaltyRub(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
@@ -840,7 +1023,7 @@ public class DealsService {
             t.setExecutorSelectionDeadlineAt(null);
             taskListingRepository.save(t);
             String ledgerTitle = taskListingFirstLineTitle(t.getDescription());
-            if (!demoWalletService.freezeTaskEscrow(d.getCustomerId(), reward, t.getId(),
+            if (!walletService.freezeTaskEscrow(d.getCustomerId(), reward, t.getId(),
                     "Заморозка: задание снова в ленте — " + ledgerTitle)) {
                 log.warn("cancelTaskDueToDescriptionMismatch: re-freeze failed for listing {} customer {}",
                         t.getId(), d.getCustomerId());
@@ -914,8 +1097,7 @@ public class DealsService {
                 java.math.BigDecimal gross = t.getRewardAmount() != null
                         ? t.getRewardAmount().setScale(2, java.math.RoundingMode.HALF_UP)
                         : java.math.BigDecimal.ZERO;
-                java.math.BigDecimal fee = gross.multiply(new java.math.BigDecimal("0.10"))
-                        .setScale(2, java.math.RoundingMode.HALF_UP);
+                java.math.BigDecimal fee = financeProperties.commissionOf(gross);
                 java.math.BigDecimal netToExecutor = gross.subtract(fee);
                 notificationService.notifyTaskPayoutReleased(
                         d.getExecutorId(), d.getId(), d.getTaskListingId(), netToExecutor);
@@ -941,11 +1123,16 @@ public class DealsService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return 1;
         }
+        if (escrowPaymentService.isEscrowHeld(d.getId())) {
+            if (!escrowPaymentService.settleHeldEscrow(d.getId(), d.getExecutorId(), amount)) {
+                return -1;
+            }
+        }
         String line = task.getDescription() != null ? task.getDescription().split("\\R", 2)[0].trim() : "Задание";
         if (line.length() > 120) {
             line = line.substring(0, 117) + "...";
         }
-        if (!demoWalletService.payExecutorFromTaskEscrow(
+        if (!walletService.payExecutorFromTaskEscrow(
                 d.getCustomerId(), d.getExecutorId(), amount,
                 d.getId(), d.getTaskListingId(),
                 "Оплата исполнителю: " + line,
@@ -980,7 +1167,12 @@ public class DealsService {
         boolean delDue = !d.isDeliveryFeePaidToLandlord() && del.compareTo(BigDecimal.ZERO) > 0;
 
         if (rentDue && delDue) {
-            boolean ok = demoWalletService.payLandlordFromRentalFrozenSplit(
+            BigDecimal gross = first.add(del);
+            if (escrowPaymentService.isEscrowHeld(d.getId())
+                    && !escrowPaymentService.settleHeldEscrow(d.getId(), d.getLandlordId(), gross)) {
+                return;
+            }
+            boolean ok = walletService.payLandlordFromRentalFrozenSplit(
                     d.getTenantId(), d.getLandlordId(), first, del, d.getId(), d.getRentalListingId(), shortTitle);
             if (!ok) {
                 return;
@@ -997,7 +1189,11 @@ public class DealsService {
         }
         if (rentDue) {
             if (first.compareTo(BigDecimal.ZERO) > 0) {
-                boolean ok = demoWalletService.payLandlordFromRentalFrozenSplit(
+                if (escrowPaymentService.isEscrowHeld(d.getId())
+                        && !escrowPaymentService.settleHeldEscrow(d.getId(), d.getLandlordId(), first)) {
+                    return;
+                }
+                boolean ok = walletService.payLandlordFromRentalFrozenSplit(
                         d.getTenantId(), d.getLandlordId(), first, BigDecimal.ZERO,
                         d.getId(), d.getRentalListingId(), shortTitle);
                 if (!ok) {
@@ -1017,7 +1213,11 @@ public class DealsService {
             return;
         }
         if (delDue) {
-            boolean ok = demoWalletService.payLandlordFromRentalFrozenSplit(
+            if (escrowPaymentService.isEscrowHeld(d.getId())
+                    && !escrowPaymentService.settleHeldEscrow(d.getId(), d.getLandlordId(), del)) {
+                return;
+            }
+            boolean ok = walletService.payLandlordFromRentalFrozenSplit(
                     d.getTenantId(), d.getLandlordId(), BigDecimal.ZERO, del,
                     d.getId(), d.getRentalListingId(), shortTitle);
             if (!ok) {
@@ -1033,7 +1233,9 @@ public class DealsService {
     }
 
     /**
-     * Арендатор подтверждает получение и подписывает акт. Списание и старт аренды — после акта арендодателя.
+     * Арендатор подтверждает получение и подписывает акт.
+     * Самовывоз: списание и старт аренды — после акта арендодателя.
+     * Доставка: арендодатель уже подтвердил отправку первым, поэтому списание и старт — здесь.
      */
     @Transactional
     public Optional<Deal> tenantConfirmHandover(UUID dealId, UUID tenantId) {
@@ -1045,6 +1247,11 @@ public class DealsService {
                 .map(d -> {
                     d.setTenantReceiptConfirmedAt(Instant.now());
                     d.setHandoverInspectionEndsAt(null);
+                    if (d.getLandlordHandoverConfirmedAt() != null) {
+                        // Доставка: оба подтверждения получены — перечисляем первый период/доставку.
+                        applyHandoverPayoutsIfNeeded(d);
+                        d.setBookingExtensionRequestedAt(null);
+                    }
                     Deal saved = dealRepository.save(d);
                     if (saved.getLandlordId() != null && saved.getRentalListingId() != null) {
                         rentalListingRepository.findById(saved.getRentalListingId()).ifPresent(listing ->
@@ -1128,7 +1335,12 @@ public class DealsService {
                 });
     }
 
-    /** Арендодатель подтверждает передачу и подписывает акт — после получения арендатором; затем списание и старт аренды. */
+    /**
+     * Арендодатель подтверждает передачу и подписывает акт.
+     * Самовывоз: строго после подтверждения получения арендатором — затем списание и старт аренды.
+     * Доставка: арендодатель подтверждает отправку ПЕРВЫМ (до получения арендатором);
+     * списание произойдёт после подтверждения получения арендатором (однонаправленный порядок, без взаимной блокировки).
+     */
     @Transactional
     public Optional<Deal> landlordConfirmHandoverTransfer(UUID dealId, UUID landlordId) {
         return dealRepository.findById(dealId)
@@ -1136,13 +1348,15 @@ public class DealsService {
                 .filter(d -> landlordId.equals(d.getLandlordId()))
                 .filter(d -> "active".equals(d.getStatus()))
                 .filter(d -> d.getLandlordHandoverConfirmedAt() == null)
-                .filter(d -> d.getTenantReceiptConfirmedAt() != null)
+                .filter(d -> !isRentalPickupDeal(d) || d.getTenantReceiptConfirmedAt() != null)
                 .map(d -> {
                     Instant t = Instant.now();
                     d.setLandlordHandoverConfirmedAt(t);
-                    applyHandoverPayoutsIfNeeded(d);
-                    d.setHandoverInspectionEndsAt(null);
-                    d.setBookingExtensionRequestedAt(null);
+                    if (d.getTenantReceiptConfirmedAt() != null) {
+                        applyHandoverPayoutsIfNeeded(d);
+                        d.setHandoverInspectionEndsAt(null);
+                        d.setBookingExtensionRequestedAt(null);
+                    }
                     Deal saved = dealRepository.save(d);
                     if (saved.getTenantId() != null && saved.getRentalListingId() != null) {
                         rentalListingRepository.findById(saved.getRentalListingId()).ifPresent(listing ->
@@ -1247,7 +1461,7 @@ public class DealsService {
                     }
                     BigDecimal dep = nz(d.getEscrowDepositRub());
                     if (dep.compareTo(BigDecimal.ZERO) > 0 && d.getTenantId() != null && d.getRentalListingId() != null) {
-                        demoWalletService.releaseRentalDepositToTenant(
+                        walletService.releaseRentalDepositToTenant(
                                 d.getTenantId(), dep, d.getId(), d.getRentalListingId(),
                                 "Возврат залога после приёмки");
                     }
@@ -1300,7 +1514,7 @@ public class DealsService {
             }
         }
         String shortTitle = listing.getTitle();
-        if (!demoWalletService.rentalBuyout(
+        if (!walletService.rentalBuyout(
                 tenantId, d.getLandlordId(), buyout, frozenRemaining,
                 d.getId(), d.getRentalListingId(), shortTitle)) {
             return Optional.empty();
@@ -1369,15 +1583,15 @@ public class DealsService {
             }
             BigDecimal penalty = BigDecimal.ZERO;
             if (isTenant && minutes > 10) {
-                penalty = nz(d.getEscrowFirstPeriodRub()).multiply(new BigDecimal("0.5"))
-                        .setScale(2, RoundingMode.HALF_UP);
+                penalty = financeProperties.cancellationPenaltyOf(nz(d.getEscrowFirstPeriodRub()));
             }
-            if (!demoWalletService.releaseRentalEscrowFullRefundToTenant(
+            escrowPaymentService.refundHeldEscrow(d.getId(), total.subtract(penalty), "Отмена аренды (самовывоз)");
+            if (!walletService.releaseRentalEscrowFullRefundToTenant(
                     d.getTenantId(), total, d.getId(), d.getRentalListingId(), "Отмена сделки (самовывоз)")) {
                 return Optional.empty();
             }
             if (penalty.compareTo(BigDecimal.ZERO) > 0 && d.getLandlordId() != null) {
-                penaltyCharged = demoWalletService.chargeLandlordCancelPenalty(
+                penaltyCharged = walletService.chargeLandlordCancelPenalty(
                         d.getLandlordId(), penalty, d.getId(), d.getRentalListingId(),
                         "Удержание при отмене самовывоза (50% стоимости периода)");
             }
@@ -1385,7 +1599,8 @@ public class DealsService {
             if (!userId.equals(d.getLandlordId())) {
                 return Optional.empty();
             }
-            if (!demoWalletService.releaseRentalEscrowFullRefundToTenant(
+            escrowPaymentService.refundHeldEscrow(d.getId(), total, "Отмена аренды (доставка)");
+            if (!walletService.releaseRentalEscrowFullRefundToTenant(
                     d.getTenantId(), total, d.getId(), d.getRentalListingId(), "Отмена сделки (доставка)")) {
                 return Optional.empty();
             }
@@ -1517,22 +1732,172 @@ public class DealsService {
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    public Optional<String> getContractDraft(UUID dealId) {
+    /**
+     * Текст договора аренды с реальными данными сделки. Доступен только участникам сделки.
+     */
+    public Optional<String> getContractDraft(UUID dealId, UUID userId) {
         return dealRepository.findById(dealId)
                 .filter(d -> "rental".equals(d.getDealType()))
-                .map(d -> "Договор аренды (шаблон). Сделка " + d.getId());
+                .filter(d -> isParticipant(d, userId))
+                .map(this::buildRentalContractText);
     }
 
+    private String buildRentalContractText(Deal d) {
+        RentalListing listing = d.getRentalListingId() != null
+                ? rentalListingRepository.findById(d.getRentalListingId()).orElse(null)
+                : null;
+        User tenant = d.getTenantId() != null ? userRepository.findById(d.getTenantId()).orElse(null) : null;
+        User landlord = d.getLandlordId() != null ? userRepository.findById(d.getLandlordId()).orElse(null) : null;
+
+        String item = listing != null && listing.getTitle() != null ? listing.getTitle() : "предмет аренды";
+        String periodMode = "hourly".equals(d.getRentalPeriodMode()) ? "почасовая" : "посуточная";
+        String delivery = switch (d.getDeliveryChoice() != null ? d.getDeliveryChoice() : "pickup") {
+            case "delivery_city" -> "доставка по городу";
+            case "delivery_out_of_city" -> "доставка за город (по договорённости)";
+            default -> "самовывоз";
+        };
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("ДОГОВОР АРЕНДЫ ДВИЖИМОГО ИМУЩЕСТВА № ").append(d.getId()).append('\n');
+        sb.append("(заключается в электронной форме с использованием простой электронной подписи, ")
+                .append("в соответствии с Пользовательским соглашением и Соглашением о ПЭП платформы NADOO)\n\n");
+        sb.append("Дата сделки: ").append(d.getStartedAt() != null ? d.getStartedAt() : Instant.now()).append('\n');
+        sb.append("Арендодатель: ").append(displayName(landlord)).append('\n');
+        sb.append("Арендатор: ").append(displayName(tenant)).append("\n\n");
+        sb.append("1. ПРЕДМЕТ ДОГОВОРА\n");
+        sb.append("1.1. Арендодатель передаёт Арендатору во временное владение и пользование: ")
+                .append(item).append(".\n");
+        if (listing != null && listing.getDescription() != null && !listing.getDescription().isBlank()) {
+            String desc = listing.getDescription().strip();
+            if (desc.length() > 600) {
+                desc = desc.substring(0, 597) + "...";
+            }
+            sb.append("1.2. Описание: ").append(desc).append('\n');
+        }
+        sb.append("\n2. ЦЕНА И РАСЧЁТЫ\n");
+        sb.append("2.1. Тарификация: ").append(periodMode).append(".\n");
+        sb.append("2.2. Стоимость первого периода: ")
+                .append(nz(d.getEscrowFirstPeriodRub()).toPlainString()).append(" руб.\n");
+        sb.append("2.3. Обеспечительный платёж (залог): ")
+                .append(nz(d.getEscrowDepositRub()).toPlainString()).append(" руб.\n");
+        sb.append("2.4. Способ получения: ").append(delivery);
+        if (nz(d.getDeliveryFeeRub()).compareTo(BigDecimal.ZERO) > 0) {
+            sb.append(", стоимость доставки: ").append(nz(d.getDeliveryFeeRub()).toPlainString()).append(" руб.");
+        }
+        sb.append(".\n");
+        sb.append("2.5. Общая сумма, замороженная на счёте Арендатора при бронировании: ")
+                .append(nz(d.getTotalAmountRub()).toPlainString()).append(" руб.\n");
+        sb.append("2.6. Расчёты проводятся через платформу NADOO (эскроу): первый период и доставка ")
+                .append("перечисляются Арендодателю после фактической передачи вещи; залог возвращается ")
+                .append("Арендатору после приёмки возврата вещи Арендодателем.\n");
+        sb.append("\n3. ПЕРЕДАЧА И ВОЗВРАТ\n");
+        sb.append("3.1. Передача вещи подтверждается обеими сторонами в приложении (акт передачи).\n");
+        sb.append("3.2. Возврат вещи подтверждается Арендодателем после осмотра (акт возврата).\n");
+        sb.append("3.3. Продление аренды списывается с доступного баланса Арендатора за каждый следующий период.\n");
+        sb.append("\n4. ОТВЕТСТВЕННОСТЬ И СПОРЫ\n");
+        sb.append("4.1. При повреждении или утрате вещи стороны фиксируют факт фотографиями в приложении; ")
+                .append("компенсация может удерживаться из залога, в том числе по решению администрации платформы по спору.\n");
+        sb.append("4.2. Споры рассматриваются администрацией платформы; средства по сделке блокируются до решения.\n");
+        sb.append("\n5. ПОДПИСИ СТОРОН (ПЭП)\n");
+        sb.append("Арендатор: ").append(d.getContractSignedTenantAt() != null
+                ? "подписано " + d.getContractSignedTenantAt() : "не подписано").append('\n');
+        sb.append("Арендодатель: ").append(d.getContractSignedLandlordAt() != null
+                ? "подписано " + d.getContractSignedLandlordAt() : "не подписано").append('\n');
+        return sb.toString();
+    }
+
+    private static String displayName(User u) {
+        if (u == null) {
+            return "—";
+        }
+        String fn = u.getFirstName() != null ? u.getFirstName().strip() : "";
+        String ln = u.getLastName() != null ? u.getLastName().strip() : "";
+        String name = (fn + " " + ln).strip();
+        return name.isEmpty() ? "Пользователь " + u.getId() : name;
+    }
+
+    /**
+     * Подписание договора аренды стороной сделки (ПЭП): фиксируется отметка времени подписи
+     * соответствующей стороны. Доступно только участникам сделки аренды.
+     */
     @Transactional
-    public boolean signContract(UUID dealId, UUID userId, String signatureTenant, String signatureLandlord) {
-        return dealRepository.findById(dealId).map(d -> {
-            dealRepository.save(d);
-            return true;
-        }).orElse(false);
+    public boolean signContract(UUID dealId, UUID userId) {
+        return dealRepository.findById(dealId)
+                .filter(d -> "rental".equals(d.getDealType()))
+                .filter(d -> isParticipant(d, userId))
+                .map(d -> {
+                    boolean changed = false;
+                    if (userId.equals(d.getTenantId()) && d.getContractSignedTenantAt() == null) {
+                        d.setContractSignedTenantAt(Instant.now());
+                        changed = true;
+                    }
+                    if (userId.equals(d.getLandlordId()) && d.getContractSignedLandlordAt() == null) {
+                        d.setContractSignedLandlordAt(Instant.now());
+                        changed = true;
+                    }
+                    if (changed) {
+                        dealRepository.save(d);
+                    }
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    // --- Споры по сделкам ---
+
+    /** Статусы, из которых участник может открыть спор. */
+    private static final List<String> DISPUTABLE_STATUSES =
+            List.of("active", "return_requested", "pending_confirmation", "pending_payment", "pending_escrow");
+
+    /**
+     * Участник открывает спор: сделка переводится в статус dispute, все автосписания
+     * останавливаются, средства остаются замороженными до решения администратора.
+     */
+    @Transactional
+    public Optional<Deal> openDispute(UUID dealId, UUID userId, String reason) {
+        String trimmed = reason != null ? reason.trim() : "";
+        if (trimmed.isEmpty()) {
+            return Optional.empty();
+        }
+        return dealRepository.findById(dealId)
+                .filter(d -> isParticipant(d, userId))
+                .filter(d -> DISPUTABLE_STATUSES.contains(d.getStatus()))
+                .map(d -> {
+                    d.setStatusBeforeDispute(d.getStatus());
+                    d.setStatus("dispute");
+                    d.setDisputeOpenedAt(Instant.now());
+                    d.setDisputeOpenedBy(userId);
+                    d.setDisputeReason(trimmed);
+                    d.setRentalNextChargeAt(null);
+                    Deal saved = dealRepository.save(d);
+                    UUID respondent = disputeRespondent(saved, userId);
+                    notificationService.notifyDisputeOpened(userId, respondent, saved.getId(), dealShortTitle(saved));
+                    return saved;
+                });
+    }
+
+    /** Вторая сторона спора (не инициатор). */
+    private static UUID disputeRespondent(Deal d, UUID initiatorId) {
+        if ("rental".equals(d.getDealType())) {
+            return initiatorId.equals(d.getTenantId()) ? d.getLandlordId() : d.getTenantId();
+        }
+        return initiatorId.equals(d.getCustomerId()) ? d.getExecutorId() : d.getCustomerId();
+    }
+
+    private String dealShortTitle(Deal d) {
+        if (d.getRentalListingId() != null) {
+            return rentalListingRepository.findById(d.getRentalListingId())
+                    .map(RentalListing::getTitle).orElse("Аренда");
+        }
+        if (d.getTaskListingId() != null) {
+            return taskListingRepository.findById(d.getTaskListingId())
+                    .map(t -> taskListingFirstLineTitle(t.getDescription())).orElse("Задание");
+        }
+        return "Сделка";
     }
 
     public boolean isYooKassaConfigured() {
-        return yooKassaClient.isConfigured();
+        return paymentProvider.isConfigured();
     }
 
     /**
@@ -1562,38 +1927,33 @@ public class DealsService {
     }
 
     /**
-     * Создаёт платёж в ЮKassa для сделки. Сохраняет yookassa_payment_id в сделке.
+     * Создаёт платёж в ЮKassa для сделки. Сумма берётся ТОЛЬКО с сервера —
+     * total_amount_rub сделки; клиентское значение не принимается.
+     * Сохраняет yookassa_payment_id в сделке.
+     *
      * @return confirmation_url для редиректа пользователя, или empty если оплата недоступна/ошибка
      */
     @Transactional
-    public Optional<String> createYooKassaPayment(UUID dealId, UUID userId, BigDecimal amountRub, String returnUrl) {
-        Optional<Deal> opt = dealRepository.findById(dealId);
-        if (opt.isEmpty()) return Optional.empty();
-        Deal deal = opt.get();
-        if (!isParticipant(deal, userId)) return Optional.empty();
-        return yooKassaClient.createPayment(
-                        amountRub,
-                        returnUrl,
-                        "Оплата сделки " + dealId,
-                        Map.of("deal_id", dealId.toString()))
-                .map(result -> {
-                    deal.setYookassaPaymentId(result.paymentId());
-                    // STUB mode: считаем платеж успешным сразу, без вебхука.
-                    if (result.paymentId() != null && result.paymentId().startsWith("stub-")) {
-                        deal.setStatus("active");
-                    }
-                    dealRepository.save(deal);
-                    return result.confirmationUrl();
-                });
+    public Optional<String> createYooKassaPayment(UUID dealId, UUID userId, String returnUrl) {
+        return escrowPaymentService.initiateDealPayment(dealId, userId)
+                .map(m -> m.get("confirmation_url") != null ? m.get("confirmation_url").toString() : null)
+                .filter(url -> url != null && !url.isBlank());
     }
 
-    /** Вызывается вебхуком ЮKassa при успешной оплате. */
+    /**
+     * Вызывается вебхуком ЮKassa при успешной оплате. Активирует сделку, только если
+     * payment_id совпадает с сохранённым при создании платежа.
+     */
     @Transactional
-    public boolean onYooKassaPaymentSucceeded(UUID dealId) {
+    public boolean onYooKassaPaymentSucceeded(UUID dealId, String paymentId) {
         return dealRepository.findById(dealId)
+                .filter(d -> paymentId != null
+                        && paymentId.equals(d.getYookassaPaymentId()))
                 .map(d -> {
-                    d.setStatus("active");
-                    dealRepository.save(d);
+                    if (!"active".equals(d.getStatus()) && !"completed".equals(d.getStatus())) {
+                        d.setStatus("active");
+                        dealRepository.save(d);
+                    }
                     return true;
                 })
                 .orElse(false);

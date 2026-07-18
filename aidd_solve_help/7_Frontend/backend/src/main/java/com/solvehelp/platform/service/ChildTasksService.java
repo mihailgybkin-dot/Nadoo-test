@@ -1,5 +1,6 @@
 package com.solvehelp.platform.service;
 
+import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.ChildTask;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.ChildTaskRepository;
@@ -20,8 +21,9 @@ public class ChildTasksService {
 
     private final ChildTaskRepository childTaskRepository;
     private final UserRepository userRepository;
-    private final DemoWalletService demoWalletService;
+    private final WalletService walletService;
     private final NotificationService notificationService;
+    private final PlatformFinanceProperties financeProperties;
 
     @Transactional
     public Optional<ChildTask> create(UUID parentId, String description, BigDecimal rewardAmount, UUID childId,
@@ -50,7 +52,7 @@ public class ChildTasksService {
                 .taskMediaJson(normalizeMediaJson(taskMediaJson))
                 .build();
         t = childTaskRepository.save(t);
-        if (!demoWalletService.freezeTaskEscrow(parentId, rewardAmount, t.getId(), "Заморозка: семейное задание")) {
+        if (!walletService.freezeTaskEscrow(parentId, rewardAmount, t.getId(), "Заморозка: семейное задание")) {
             childTaskRepository.delete(t);
             return Optional.empty();
         }
@@ -97,14 +99,14 @@ public class ChildTasksService {
         if (!childSubmittedEvidence(t)) {
             return false;
         }
-        if (!demoWalletService.settleChildTaskReward(t.getParentId(), t.getChildId(), t.getRewardAmount(), t.getId())) {
+        if (!walletService.settleChildTaskReward(t.getParentId(), t.getChildId(), t.getRewardAmount(), t.getId())) {
             return false;
         }
         t.setStatus("completed");
         t.setCompletedAt(Instant.now());
         childTaskRepository.save(t);
         BigDecimal gross = t.getRewardAmount().setScale(2, java.math.RoundingMode.HALF_UP);
-        BigDecimal fee = gross.multiply(new BigDecimal("0.10")).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal fee = financeProperties.commissionOf(gross);
         BigDecimal netToChild = gross.subtract(fee);
         notificationService.notifyFamilyChildTaskConfirmed(t.getChildId(), t.getId(), netToChild);
         return true;
@@ -120,7 +122,7 @@ public class ChildTasksService {
             return false;
         }
         ChildTask t = opt.get();
-        if (!demoWalletService.declineChildTaskAndRelease(t.getParentId(), t.getRewardAmount(), t.getId())) {
+        if (!walletService.declineChildTaskAndRelease(t.getParentId(), t.getRewardAmount(), t.getId())) {
             return false;
         }
         t.setStatus("declined");

@@ -65,7 +65,24 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
             + "AND d.startedAt <= :eligibleBefore")
     List<Deal> findTaskDealsEligibleToOpenTravel(@Param("eligibleBefore") Instant eligibleBefore);
 
+    /**
+     * Бронь аренды: бесплатное окно (+льготное время) истекло, передача вещи не начиналась —
+     * кандидаты на автоотмену с полным возвратом заморозки арендатору.
+     */
+    @Query("SELECT d FROM Deal d WHERE d.dealType = 'rental' AND d.status = 'active' "
+            + "AND d.firstPeriodPaidToLandlord = false "
+            + "AND d.bookingFreeUntilAt IS NOT NULL AND d.bookingFreeUntilAt <= :cutoff "
+            + "AND d.tenantReportedHandoverArrivalAt IS NULL "
+            + "AND d.tenantReceiptConfirmedAt IS NULL "
+            + "AND d.landlordHandoverConfirmedAt IS NULL "
+            + "AND d.bookingExtensionRequestedAt IS NULL")
+    List<Deal> findRentalBookingsExpiredWithoutHandover(@Param("cutoff") Instant cutoff);
+
     long countByStatus(String status);
+
+    @Query("SELECT COUNT(d) FROM Deal d WHERE d.status NOT IN ('completed', 'cancelled') "
+            + "AND (d.tenantId = :uid OR d.landlordId = :uid OR d.customerId = :uid OR d.executorId = :uid)")
+    long countOpenDealsForUser(@Param("uid") UUID userId);
 
     @Query("SELECT d FROM Deal d WHERE "
             + "(:status IS NULL OR :status = '' OR d.status = :status) AND "

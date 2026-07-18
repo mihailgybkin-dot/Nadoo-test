@@ -76,6 +76,60 @@ export function extractAccessoryMeshes(
   return extras
 }
 
+/** Если hint/геометрия не сработали — берём меши из outfit, не совпадающие с базой по размеру/позиции. */
+export function extractAccessoryMeshesFallback(
+  baseScene: THREE.Object3D,
+  outfitScene: THREE.Object3D,
+  hint?: string,
+): THREE.Object3D[] {
+  const primary = extractAccessoryMeshes(baseScene, outfitScene, hint)
+  if (primary.length > 0) return primary
+
+  const baseBounds = collectMeshBounds(baseScene)
+  const extras: THREE.Object3D[] = []
+  const hintTokens = accessoryNameHints(hint)
+
+  baseScene.updateMatrixWorld(true)
+  outfitScene.updateMatrixWorld(true)
+  outfitScene.traverse((node) => {
+    const mesh = node as THREE.Mesh
+    if (!mesh.isMesh || !mesh.geometry) return
+    if (isSimilarToBaseMesh(mesh, baseBounds)) return
+
+    const name = (mesh.name || '').toLowerCase()
+    if (hintTokens.length > 0 && !hintTokens.some((t) => name.includes(t))) {
+      const box = new THREE.Box3().setFromObject(mesh)
+      const size = box.getSize(new THREE.Vector3())
+      const maxDim = Math.max(size.x, size.y, size.z)
+      if (maxDim < 0.08) return
+    }
+
+    const clone = mesh.clone(true)
+    clone.castShadow = false
+    clone.receiveShadow = false
+    clone.frustumCulled = false
+
+    const worldPos = new THREE.Vector3()
+    const worldQuat = new THREE.Quaternion()
+    const worldScale = new THREE.Vector3()
+    mesh.getWorldPosition(worldPos)
+    mesh.getWorldQuaternion(worldQuat)
+    mesh.getWorldScale(worldScale)
+    clone.position.copy(worldPos)
+    clone.quaternion.copy(worldQuat)
+    clone.scale.copy(worldScale)
+
+    extras.push(clone)
+  })
+
+  if (hintTokens.length > 0) {
+    const byName = extras.filter((m) => hintTokens.some((t) => (m.name || '').toLowerCase().includes(t)))
+    if (byName.length > 0) return byName
+  }
+
+  return extras
+}
+
 type MeshBounds = {
   center: THREE.Vector3
   size: THREE.Vector3

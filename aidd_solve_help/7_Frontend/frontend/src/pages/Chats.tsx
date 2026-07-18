@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../auth'
 import { usePoll } from '../hooks/usePoll'
+import { pollIntervals } from '../lib/pollIntervals'
 import { Icon } from '../ui/Icon'
 
 type Chat = {
@@ -34,7 +35,7 @@ export default function Chats() {
     loadChats()
   }, [loadChats])
 
-  usePoll(loadChats, 5000, ready)
+  usePoll(loadChats, pollIntervals.chatsMs, ready)
 
   return (
     <div className="px-container-padding pt-4 pb-6 max-w-md mx-auto space-y-md">

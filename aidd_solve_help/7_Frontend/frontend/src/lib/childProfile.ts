@@ -7,9 +7,9 @@ export const HERO_IMG: Record<string, string> = {
 }
 
 export const COIN_IMG: Record<string, string> = {
-  nadlik: '/coins/nadlik.svg',
-  nadocoin: '/coins/nadocoin.svg',
-  nador: '/coins/nador.svg',
+  nadlik: '/coins/nadlik.png',
+  nadocoin: '/coins/nadocoin.png',
+  nador: '/coins/nador.png',
 }
 
 export type MeProfile = {
@@ -24,7 +24,11 @@ export type MeProfile = {
   child_profile_features?: boolean
   child_card_link_requested?: boolean
   child_card_parent_approved?: boolean
-  child_demo_card_number?: string
+  child_payout_bound?: boolean
+  child_payout_type?: string
+  wallet_card_title?: string
+  wallet_card_last4?: string
+  balance_rub?: string | number
   nadlik_balance?: number
   first_name?: string
   last_name?: string
@@ -41,10 +45,30 @@ export function calcAgeFromDob(dob?: string | null): number | null {
   return a
 }
 
-export function isUnder16FromDob(dob?: string | null): boolean {
+/** Порог детского кабинета (единая возрастная модель: <14 — только детский кабинет). */
+export const CHILD_ACCOUNT_MAX_AGE = 14
+
+export function isChildAgeFromDob(dob?: string | null): boolean {
   const age = calcAgeFromDob(dob)
-  return age !== null && age < 16
+  return age !== null && age < CHILD_ACCOUNT_MAX_AGE
 }
+
+/** Детский маршрут: exclusive child account или ребёнок <14 с child_public_id. */
+export function isChildUserProfile(p: MeProfile | null | undefined): boolean {
+  if (!p) return false
+  if (p.child_account_mode) return true
+  return !!(p.child_public_id?.trim() && isChildAgeFromDob(p.date_of_birth))
+}
+
+/** Шаги онбординга ребёнка (родитель + герой + монетка). */
+export function isChildOnboardingStepsDone(p: MeProfile | null | undefined): boolean {
+  if (!p) return false
+  if (!isChildUserProfile(p)) return true
+  return !!(p.parent_id?.trim() && p.child_mascot?.trim() && p.preferred_coin?.trim())
+}
+
+/** @deprecated используйте isChildAgeFromDob (порог унифицирован до 14 лет). */
+export const isUnder16FromDob = isChildAgeFromDob
 
 export function coinImg(coinId?: string | null): string {
   const id = (coinId ?? 'nadlik').trim().toLowerCase()

@@ -6,6 +6,10 @@ import AuthGate from './layout/AuthGate'
 import Home from './pages/Home'
 import RegisterRequest from './pages/RegisterRequest'
 import RegisterConfirm from './pages/RegisterConfirm'
+import LoginConfirm from './pages/LoginConfirm'
+import ForgotPassword from './pages/ForgotPassword'
+import SetPassword from './pages/SetPassword'
+import PinSetup from './pages/PinSetup'
 import Profile from './pages/Profile'
 import ProfileReviews from './pages/ProfileReviews'
 import MapPage from './pages/MapPage'
@@ -30,11 +34,16 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminUserDetail = lazy(() => import('./pages/admin/AdminUserDetail'))
 const AdminDeals = lazy(() => import('./pages/admin/AdminDeals'))
 const AdminDealDetail = lazy(() => import('./pages/admin/AdminDealDetail'))
+const AdminListings = lazy(() => import('./pages/admin/AdminListings'))
+const AdminListingDetail = lazy(() => import('./pages/admin/AdminListingDetail'))
+const AdminPayouts = lazy(() => import('./pages/admin/AdminPayouts'))
+const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
 import Verification from './pages/Verification'
 import OfferSign from './pages/OfferSign'
 import Wallet from './pages/Wallet'
 import WalletTopUp from './pages/WalletTopUp'
 import WalletWithdraw from './pages/WalletWithdraw'
+import WalletBeneficiary from './pages/WalletBeneficiary'
 import Rentals from './pages/Rentals'
 import TaskListings from './pages/TaskListings'
 import CreateListingHub from './pages/CreateListingHub'
@@ -45,6 +54,9 @@ import CreateFamilyTask from './pages/CreateFamilyTask'
 import HeroSelect from './pages/HeroSelect'
 import LandingCaptureHome from './pages/marketing/LandingCaptureHome'
 import LandingCaptureWallet from './pages/marketing/LandingCaptureWallet'
+import LandingCaptureTasks from './pages/marketing/LandingCaptureTasks'
+import LandingCaptureRental from './pages/marketing/LandingCaptureRental'
+import LandingCaptureChild from './pages/marketing/LandingCaptureChild'
 import CoinSelect from './pages/CoinSelect'
 import ChildCabinet from './pages/ChildCabinet'
 import ChildOnboarding from './pages/ChildOnboarding'
@@ -96,6 +108,10 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="auth/register-request" element={<RegisterRequest />} />
           <Route path="auth/register-confirm" element={<RegisterConfirm />} />
+          <Route path="auth/login-confirm" element={<LoginConfirm />} />
+          <Route path="auth/forgot-password" element={<ForgotPassword />} />
+          <Route path="auth/set-password" element={<PrivateRoute><SetPassword /></PrivateRoute>} />
+          <Route path="auth/pin-setup" element={<PrivateRoute><PinSetup /></PrivateRoute>} />
           <Route path="rentals" element={<Rentals />} />
           <Route path="tasks" element={<TaskListings />} />
           <Route path="map" element={<MapPage />} />
@@ -119,6 +135,7 @@ export default function App() {
           <Route path="wallet" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><Wallet /></AuthGate>} />
           <Route path="wallet/topup" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletTopUp /></AuthGate>} />
           <Route path="wallet/withdraw" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletWithdraw /></AuthGate>} />
+          <Route path="wallet/beneficiary" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletBeneficiary /></AuthGate>} />
           <Route path="chats" element={<AuthGate><Chats /></AuthGate>} />
           <Route path="chats/:chatId" element={<AuthGate><ChatRoom /></AuthGate>} />
           <Route path="deals" element={<AuthGate><Deals /></AuthGate>} />
@@ -147,6 +164,46 @@ export default function App() {
                 <Suspense fallback={<Spinner />}>
                   <AdminDashboardPage />
                 </Suspense>
+              }
+            />
+            <Route
+              path="listings"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminListings />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="listings/:listingType/:listingId"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminListingDetail />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="payouts"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminPayouts />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="audit"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminAudit />
+                  </Suspense>
+                </AdminRouteGuard>
               }
             />
             <Route
@@ -211,7 +268,10 @@ export default function App() {
           <Route path="coin" element={<AuthGate><CoinSelect /></AuthGate>} />
           </Route>
           <Route path="/preview/landing/home" element={<LandingCaptureHome />} />
+          <Route path="/preview/landing/tasks" element={<LandingCaptureTasks />} />
+          <Route path="/preview/landing/rental" element={<LandingCaptureRental />} />
           <Route path="/preview/landing/wallet" element={<LandingCaptureWallet />} />
+          <Route path="/preview/landing/child" element={<LandingCaptureChild />} />
           <Route path="/" element={<Navigate to="/app" replace />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>

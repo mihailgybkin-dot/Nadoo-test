@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="063-user-beneficiary" author="platform">
+        <createTable tableName="user_beneficiary">
+            <column name="user_id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="sber_beneficiary_id" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="beneficiary_type" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="inn" type="varchar(12)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_name" type="varchar(100)"/>
+            <column name="first_name" type="varchar(100)"/>
+            <column name="middle_name" type="varchar(100)"/>
+            <column name="phone" type="varchar(20)"/>
+            <column name="email" type="varchar(255)"/>
+            <column name="payout_type" type="varchar(8)"/>
+            <column name="account_number" type="varchar(20)"/>
+            <column name="bank_bic" type="varchar(9)"/>
+            <column name="payout_destination" type="varchar(64)"/>
+            <column name="last_error" type="text"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activated_at" type="timestamptz"/>
+            <column name="updated_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="user_beneficiary" indexName="ix_user_beneficiary_inn">
+            <column name="inn"/>
+        </createIndex>
+        <createIndex tableName="user_beneficiary" indexName="ix_user_beneficiary_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="063-deal-escrow-sber-fields" author="platform">
+        <addColumn tableName="deal_escrow">
+            <column name="beneficiary_user_id" type="uuid"/>
+            <column name="external_deal_id" type="varchar(128)"/>
+            <column name="external_settlement_id" type="varchar(128)"/>
+            <column name="commission_rub" type="decimal(14,2)"/>
+            <column name="settled_gross_rub" type="decimal(14,2)" defaultValueNumeric="0"/>
+        </addColumn>
+        <createIndex tableName="deal_escrow" indexName="ix_deal_escrow_external_deal">
+            <column name="external_deal_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

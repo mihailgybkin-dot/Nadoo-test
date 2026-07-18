@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="065-verification-multi-files" author="nadoo">
+        <modifyDataType tableName="verification_documents" columnName="file_path" newDataType="varchar(2000)"/>
+        <comment>Allow up to 3 verification file paths (newline-separated) in one submission</comment>
+    </changeSet>
+</databaseChangeLog>

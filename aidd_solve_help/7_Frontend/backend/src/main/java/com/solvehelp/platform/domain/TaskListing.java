@@ -49,6 +49,20 @@ public class TaskListing {
     @Column(name = "media_urls", columnDefinition = "text")
     private String mediaUrlsJson;
 
+    /** pending | approved | rejected | hidden */
+    @Column(name = "moderation_status", nullable = false, length = 32)
+    @Builder.Default
+    private String moderationStatus = "approved";
+
+    @Column(name = "moderation_note", length = 500)
+    private String moderationNote;
+
+    @Column(name = "moderated_at")
+    private Instant moderatedAt;
+
+    @Column(name = "moderated_by")
+    private UUID moderatedBy;
+
     /** open — ждёт откликов; pending_selection — режим выбора, есть отклики, исполнитель не выбран; active — в работе; archived — завершено или отменено. */
     @Column(name = "listing_status", nullable = false, length = 32)
     @Builder.Default

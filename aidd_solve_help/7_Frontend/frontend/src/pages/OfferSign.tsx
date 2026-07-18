@@ -8,7 +8,7 @@ import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 
-const OFFER_VERSION = '1.0'
+const OFFER_VERSION = '1.1'
 const offerContent = getLegalDocContent('public-offer')
 
 export default function OfferSign() {
@@ -47,11 +47,6 @@ export default function OfferSign() {
     setSuccess(false)
     try {
       await api.post('/v1/offers/sign', { document_version: version })
-      try {
-        await api.post('/v1/consents/accept', { document_type: 'public_offer', version })
-      } catch {
-        /* best-effort */
-      }
       setMessage('Оферта подписана. Переходим к следующему шагу…')
       setSuccess(true)
       window.setTimeout(() => {

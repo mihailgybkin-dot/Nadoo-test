@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="064-wallet-ledger-category-widen" author="platform">
+        <modifyDataType tableName="wallet_ledger_entries" columnName="category" newDataType="varchar(80)"/>
+    </changeSet>
+
+    <changeSet id="064-beneficiary-appendix2" author="platform">
+        <addColumn tableName="user_beneficiary">
+            <column name="bank_corr_account" type="varchar(20)"/>
+            <column name="bank_name" type="varchar(255)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="064-deposit-penalty-claims" author="platform">
+        <createTable tableName="deposit_penalty_claims">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="deal_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="claimant_user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="respondent_user_id" type="uuid"/>
+            <column name="claimed_amount_rub" type="decimal(14,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="approved_amount_rub" type="decimal(14,2)"/>
+            <column name="reason" type="text">
+                <constraints nullable="false"/>
+            </column>
+            <column name="evidence_urls" type="jsonb"/>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolution_comment" type="text"/>
+            <column name="resolved_by" type="uuid"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="timestamptz"/>
+            <column name="updated_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="deposit_penalty_claims" indexName="ix_deposit_penalty_deal">
+            <column name="deal_id"/>
+        </createIndex>
+        <createIndex tableName="deposit_penalty_claims" indexName="ix_deposit_penalty_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="064-sber-api-audit" author="platform">
+        <createTable tableName="sber_api_audit">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="rq_uid" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="method" type="varchar(16)"/>
+            <column name="path" type="varchar(255)"/>
+            <column name="http_status" type="int"/>
+            <column name="beneficiary_key" type="varchar(64)"/>
+            <column name="deal_id" type="uuid"/>
+            <column name="error_snippet" type="varchar(500)"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="sber_api_audit" indexName="ix_sber_api_audit_rq">
+            <column name="rq_uid"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

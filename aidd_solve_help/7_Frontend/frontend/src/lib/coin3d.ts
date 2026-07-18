@@ -1,3 +1,5 @@
+import { staticAssetPath } from './staticAssets'
+
 export const COIN_GLB: Record<string, string> = {
   nadlik: '/models/coins/nadlik.glb',
   nadocoin: '/models/coins/nadocoin.glb',
@@ -6,6 +8,6 @@ export const COIN_GLB: Record<string, string> = {
 
 export function coinGlbPath(coinId?: string | null): string {
   const id = (coinId ?? 'nadlik').trim().toLowerCase()
-  return COIN_GLB[id] ?? COIN_GLB.nadlik
+  return staticAssetPath(COIN_GLB[id] ?? COIN_GLB.nadlik)
 }
 

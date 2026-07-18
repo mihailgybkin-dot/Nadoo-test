@@ -31,7 +31,6 @@ public class NadoMarketController {
         if (userId == null) {
             return ResponseEntity.status(401).build();
         }
-        nadoMarketService.ensureChildDemoNadliks(userId);
         return ResponseEntity.ok(nadoMarketService.myState(userId));
     }
 

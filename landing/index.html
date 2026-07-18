@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nadoo — зарабатывайте на том, что у вас уже есть</title>
-<meta name="description" content="Nadoo — аренда вещей, задания рядом с домом и семейные поручения в одном приложении. Каждая бабушка может создать себе дополнительный доход.">
+<meta name="description" content="Nadoo — аренда вещей, задания рядом с домом и семейные поручения в одном приложении.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="legal.css">
 </head>
 <body>
 
@@ -19,7 +20,7 @@
     <nav class="nav">
       <a href="#how">Как это работает</a>
       <a href="#rent">Аренда</a>
-      <a href="#tasks">Задания</a>
+      <a href="#tasks">Задание</a>
       <a href="#family">Семья</a>
       <a href="#wallet">Кошелёк</a>
       <a href="#faq">Вопросы</a>
@@ -37,11 +38,11 @@
     <div class="hero__text reveal">
       <div class="hero__badges">
         <span class="chip chip--blue">Аренда</span>
-        <span class="chip chip--green">Задания</span>
+        <span class="chip chip--green">Задание</span>
         <span class="chip chip--purple">Семья</span>
       </div>
       <h1>Зарабатывайте на том,<br>что у вас <span class="grad">уже есть</span></h1>
-      <p class="hero__sub">Вещи, время, навыки — всё это деньги. Nadoo объединяет аренду, задания рядом с домом и семейные поручения в одном приложении. Даже бабушка справится — и заработает.</p>
+      <p class="hero__sub">Вещи, время, навыки — всё это деньги. Nadoo объединяет аренду, задания рядом с домом и семейные поручения в одном приложении. </p>
       <div class="hero__cta">
         <a href="#download" class="btn btn--primary">Начать зарабатывать</a>
         <a href="#how" class="btn btn--ghost">Как это работает</a>
@@ -74,7 +75,7 @@
   <div class="container stats__grid reveal">
     <div class="stat"><b>2 мин</b><span>регистрация по телефону</span></div>
     <div class="stat"><b>500–5000 ₽</b><span>реальный доход в день</span></div>
-    <div class="stat"><b>0 ₽</b><span>платите только 10% с успешной сделки</span></div>
+    <div class="stat"><b>0 ₽</b><span>комиссия только с успешной сделки</span></div>
     <div class="stat"><b>Эскроу</b><span>деньги под защитой платформы</span></div>
   </div>
 </section>
@@ -128,7 +129,7 @@
       <img src="assets/illo-tasks.png" alt="Мастер выполняет задание — починить розетку" class="illo">
     </div>
     <div class="feature__text reveal reveal--delay">
-      <span class="eyebrow eyebrow--green">Задания</span>
+      <span class="eyebrow eyebrow--green">Задание</span>
       <h2>Ваши руки и опыт — <span class="grad grad--green">это деньги</span></h2>
       <p>Вынести мусор, починить розетку, помочь с покупками, присмотреть за котом. Берите только удобные задания рядом с домом — без начальников и графиков.</p>
       <ul class="checks checks--green">
@@ -150,7 +151,7 @@
 <section class="section section--feature" id="family">
   <div class="container feature">
     <div class="feature__media reveal">
-      <img src="assets/illo-family.png" alt="Ребёнок выполнил семейное задание и получил надлики" class="illo">
+      <img src="assets/illo-family.png?v=2" alt="Ребёнок выполнил семейное задание и получил надлики" class="illo">
     </div>
     <div class="feature__text reveal reveal--delay">
       <span class="eyebrow eyebrow--purple">Детские задания</span>
@@ -288,6 +289,46 @@
   </div>
 </section>
 
+<!-- ===== PRICES (фиксированные цены для платёжной проверки) ===== -->
+<section class="section" id="prices">
+  <div class="container">
+    <div class="section__head reveal">
+      <span class="eyebrow">Цены</span>
+      <h2>Цены <span class="grad">на услуги Nadoo</span></h2>
+      <p>Фиксированные цены услуг платформы. Стоимость аренды конкретной вещи и конкретного задания указывает пользователь в объявлении — это не услуга Nadoo.</p>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;">
+      <div class="card reveal">
+        <h3>Регистрация и базовый доступ</h3>
+        <p class="persona__income" style="font-size:1.8rem;margin:12px 0;">0 ₽</p>
+        <p>Создание аккаунта, просмотр объявлений, базовый функционал без подписки.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Подписка Nadoo</h3>
+        <p class="persona__income" style="font-size:1.8rem;margin:12px 0;">199 ₽</p>
+        <p>Фиксированная цена: <b>199 ₽ за 1 месяц</b>. Расширенный лимит публикаций. Оплата через ЮKassa.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Комиссия платформы</h3>
+        <p class="persona__income" style="font-size:1.8rem;margin:12px 0;">10%</p>
+        <p>Фиксированная ставка: <b>10%</b> от суммы успешно завершённой сделки. Пример: сделка <b>1 000 ₽</b> → комиссия <b>100 ₽</b>; сделка <b>5 000 ₽</b> → комиссия <b>500 ₽</b>.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Пополнение кошелька</h3>
+        <p class="persona__income" style="font-size:1.4rem;margin:12px 0;">500 ₽ · 1 000 ₽ · 2 000 ₽ · 5 000 ₽</p>
+        <p>Пользователь выбирает фиксированную сумму и оплачивает через ЮKassa. Минимальная сумма пополнения: <b>50 ₽</b>.</p>
+      </div>
+    </div>
+    <p class="reveal" style="margin-top:28px;color:var(--muted);font-size:0.95rem;">
+      Подробнее:
+      <a href="legal/tariffs.html" style="color:var(--cyan);text-decoration:underline;">тарифы</a> ·
+      <a href="legal/subscription.html" style="color:var(--cyan);text-decoration:underline;">подписка 199 ₽/мес</a> ·
+      <a href="legal/public-offer.html" style="color:var(--cyan);text-decoration:underline;">публичная оферта</a> ·
+      <a href="legal/yookassa.html" style="color:var(--cyan);text-decoration:underline;">оплата через ЮKassa</a>.
+    </p>
+  </div>
+</section>
+
 <!-- ===== FAQ ===== -->
 <section class="section" id="faq">
   <div class="container container--narrow">
@@ -303,7 +344,7 @@
       <details class="faq__item"><summary>Как вывести деньги?</summary><p>Откройте «Кошелёк», нажмите «Вывести» и укажите карту. Заработанное с аренды и заданий приходит на ваш баланс сразу после завершения сделки.</p></details>
       <details class="faq__item"><summary>Нужны ли специальные навыки?</summary><p>Нет. Можно только сдавать вещи и вообще ничего не делать руками. А можно брать простые задания: покупки, полив цветов, присмотр за питомцем.</p></details>
       <details class="faq__item"><summary>Можно ли ставить задания внукам?</summary><p>Конечно! Семейные задания работают для любого взрослого и ребёнка в семье. Внук выполняет, вы подтверждаете — он получает деньги и надлики, а вы — убранную квартиру.</p></details>
-      <details class="faq__item"><summary>Сколько берёт платформа?</summary><p>Регистрация и объявления бесплатны. Мы удерживаем 10% только с успешно завершённой сделки. Нет сделок — нет платежей.</p></details>
+      <details class="faq__item"><summary>Сколько берёт платформа?</summary><p>Регистрация — <b>0 ₽</b>. Подписка — <b>199 ₽</b> за месяц. Комиссия с успешной сделки — <b>10%</b> (пример: сделка 1 000 ₽ → комиссия 100 ₽). Подробнее в разделе <a href="#prices">Цены</a> и в <a href="legal/tariffs.html">тарифах</a>.</p></details>
     </div>
   </div>
 </section>
@@ -317,12 +358,16 @@
       <p>Бесплатная регистрация за 2 минуты. Платите только комиссию с успешных сделок — и ни рублём больше.</p>
       <div class="store-badges">
         <a href="#" class="store-badge" aria-label="Скачать в App Store">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M17.05 20.28c-.98.95-2.05.86-3.08.38-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.38C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.53 4.08ZM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25Z"/></svg>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.86-3.08.38-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.38C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.53 4.08ZM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25Z"/></svg>
           <span><small>Скачать в</small><b>App Store</b></span>
         </a>
         <a href="#" class="store-badge" aria-label="Скачать в Google Play">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M3.61 1.81 13.79 12 3.6 22.19c-.36-.18-.6-.55-.6-1.04V2.85c0-.49.25-.86.61-1.04Zm11.6 8.77L5.62 1.0l11.36 6.55-1.77 3.03Zm3.61-2.08 2.55 1.47c.85.49.85 1.57 0 2.06l-2.55 1.47-2.02-3.5 2.02-3.5v3.5l-.001-1.5h.001ZM5.62 23l9.59-9.58 1.77 3.03L5.62 23Z"/></svg>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M3.61 1.81 13.79 12 3.6 22.19c-.36-.18-.6-.55-.6-1.04V2.85c0-.49.25-.86.61-1.04Zm11.6 8.77L5.62 1.0l11.36 6.55-1.77 3.03Zm3.61-2.08 2.55 1.47c.85.49.85 1.57 0 2.06l-2.55 1.47-2.02-3.5 2.02-3.5v3.5l-.001-1.5h.001ZM5.62 23l9.59-9.58 1.77 3.03L5.62 23Z"/></svg>
           <span><small>Скачать в</small><b>Google Play</b></span>
+        </a>
+        <a href="#" class="store-badge" aria-label="Скачать в RuStore">
+          <svg viewBox="8 8 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M30.3133 9.68628C28.6245 8 25.9066 8 20.4786 8H19.5214C14.0894 8 11.3735 8 9.68873 9.68628C8 11.3746 8 14.091 8 19.5199V20.4801C8 25.911 8 28.6274 9.68873 30.3137C11.3755 32 14.0894 32 19.5214 32H20.4786C25.9106 32 28.6245 32 30.3133 30.3137C32 28.6274 32 25.911 32 20.4801V19.5199C32 14.087 32 11.3706 30.3133 9.68628ZM27.977 22.8245C27.977 23.5786 27.2656 24.1327 26.5321 23.9487L26.5281 23.9527L24.9073 23.5486C24.7135 23.4926 24.5756 23.3166 24.5676 23.1145L24.3657 17.1455C24.3058 16.3554 23.7222 15.7253 23.1067 15.5413C23.0747 15.5313 23.0367 15.5413 23.0167 15.5753C22.9948 15.6053 23.0067 15.6473 23.0327 15.6693C23.1826 15.7853 23.6023 16.1674 23.6023 16.8275V24.6308C23.6023 25.3849 22.8868 25.939 22.1534 25.755L20.5066 25.3429C20.3228 25.2789 20.1949 25.1109 20.1909 24.9128L19.989 18.9438C19.9291 18.1537 19.3455 17.5236 18.732 17.3396C18.698 17.3296 18.66 17.3396 18.642 17.3736C18.62 17.4036 18.63 17.4456 18.658 17.4676C18.8059 17.5836 19.2256 17.9657 19.2256 18.6258V26.4291C19.2256 27.1832 18.5141 27.7373 17.7807 27.5533L13.1322 26.3911C12.4846 26.231 12.031 25.6509 12.031 24.9868V17.1715C12.031 16.4194 12.7424 15.8633 13.4759 16.0473L16.4077 16.7775V15.3692C16.4077 14.6171 17.1192 14.061 17.8526 14.245L20.7824 14.9752V13.5669C20.7824 12.8148 21.4939 12.2607 22.2273 12.4427L26.8778 13.6049C27.5254 13.767 27.977 14.3471 27.977 15.0092V22.8245Z"/></svg>
+          <span><small>Скачать в</small><b>RuStore</b></span>
         </a>
       </div>
       <p class="hero__micro">Или откройте в браузере — без установки</p>
@@ -345,12 +390,31 @@
     <p>Найди мастера · Возьми напрокат · Заработай</p>
     <nav class="footer__nav">
       <a href="#rent">Аренда</a>
-      <a href="#tasks">Задания</a>
+      <a href="#tasks">Задание</a>
       <a href="#family">Семья</a>
       <a href="#wallet">Кошелёк</a>
+      <a href="#prices">Цены</a>
       <a href="#faq">Вопросы</a>
     </nav>
-    <p class="footer__copy">© 2026 Nadoo. Комиссия 10% только с успешных сделок.</p>
+    <div class="footer__legal">
+      <p class="footer__legal-title">Документы</p>
+      <nav class="footer__legal-nav" aria-label="Юридические документы">
+        <a href="legal/privacy.html">Политика обработки ПДн</a>
+        <a href="legal/pd-consent.html">Согласие на обработку ПДн</a>
+        <a href="legal/user-agreement.html">Пользовательское соглашение</a>
+        <a href="legal/public-offer.html">Публичная оферта</a>
+        <a href="#prices">Цены на услуги</a>
+        <a href="legal/cookie.html">Политика Cookie</a>
+        <a href="legal/pep.html">Согласие на ПЭП</a>
+        <a href="legal/refund-policy.html">Возвраты и споры</a>
+        <a href="legal/tariffs.html">Тарифы и комиссии</a>
+        <a href="legal/yookassa.html">Оплата через ЮKassa</a>
+        <a href="legal/index.html">Все документы (22)</a>
+      </nav>
+    </div>
+    <p class="footer__operator">ИП Губкин Михаил Александрович · ИНН 190402023103 · ОГРНИП 321237500415088</p>
+    <p class="footer__operator">г. Краснодар, ул. 2-я Российская, д. 162, кв. 395 · <a href="mailto:nadoohelp@mail.ru">nadoohelp@mail.ru</a></p>
+    <p class="footer__copy">© 2026 Nadoo</p>
   </div>
 </footer>
 

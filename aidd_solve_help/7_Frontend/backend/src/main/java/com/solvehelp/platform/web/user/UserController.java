@@ -10,6 +10,7 @@ import com.solvehelp.platform.repository.RentalListingRepository;
 import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.repository.WalletLedgerEntryRepository;
+import com.solvehelp.platform.service.AccountDeletionService;
 import com.solvehelp.platform.service.ChatService;
 import com.solvehelp.platform.service.ChildProfilePolicy;
 import com.solvehelp.platform.service.ChildPublicIdService;
@@ -17,9 +18,11 @@ import com.solvehelp.platform.service.DealReviewService;
 import com.solvehelp.platform.service.DealsService;
 import com.solvehelp.platform.service.ListingsService;
 import com.solvehelp.platform.service.NadoMarketService;
+import com.solvehelp.platform.service.PushNotificationService;
 import com.solvehelp.platform.service.VerificationLevelService;
 import com.solvehelp.platform.web.listings.RentalListingMapper;
 import com.solvehelp.platform.web.listings.TaskListingMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,13 +59,16 @@ public class UserController {
     private final NadoMarketService nadoMarketService;
     private final ChildPublicIdService childPublicIdService;
     private final VerificationLevelService verificationLevelService;
+    private final AccountDeletionService accountDeletionService;
+    private final PushNotificationService pushNotificationService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal UUID userId) {
         if (userId == null) return ResponseEntity.status(401).build();
-        nadoMarketService.ensureChildDemoNadliks(userId);
         return userRepository.findById(userId)
-                .map(u -> {
+                .map(existing -> {
+                    verificationLevelService.syncLegalLevelFromSubscription(userId);
+                    User u = userRepository.findById(userId).orElse(existing);
                     java.util.Map<String, Object> result = new java.util.HashMap<>();
                     result.put("id", u.getId().toString());
                     result.put("phone", u.getPhone() != null ? u.getPhone() : "");
@@ -73,6 +79,12 @@ public class UserController {
                     result.put("verification_status", u.getVerificationStatus());
                     result.put("verification_level", u.getVerificationLevel() != null ? u.getVerificationLevel() : 1);
                     result.put("email_verified", u.isEmailVerified());
+                    result.put("has_password", u.getPasswordHash() != null && !u.getPasswordHash().isBlank());
+                    result.put("has_pin", u.getPinHash() != null && !u.getPinHash().isBlank());
+                    result.put("wallet_card_attached", u.getWalletPaymentMethodId() != null && !u.getWalletPaymentMethodId().isBlank());
+                    result.put("wallet_card_title", u.getWalletCardTitle() != null ? u.getWalletCardTitle() : "");
+                    result.put("wallet_card_last4", u.getWalletCardLast4() != null ? u.getWalletCardLast4() : "");
+                    result.put("vk_linked", u.getVkUserId() != null && !u.getVkUserId().isBlank());
                     result.put("account_type", u.getAccountType() != null ? u.getAccountType() : "individual");
                     result.put("listings_remaining_this_month", verificationLevelService.remainingListingsThisMonth(u.getId()));
                     result.put("registered_at", u.getRegisteredAt().toString());
@@ -89,7 +101,8 @@ public class UserController {
                     result.put("preferred_coin", u.getPreferredCoin() != null ? u.getPreferredCoin() : "");
                     result.put("child_card_link_requested", u.isChildCardLinkRequested());
                     result.put("child_card_parent_approved", u.isChildCardParentApproved());
-                    result.put("child_demo_card_number", u.getChildDemoCardNumber() != null ? u.getChildDemoCardNumber() : "");
+                    result.put("child_payout_bound", u.getChildPayoutDestination() != null && !u.getChildPayoutDestination().isBlank());
+                    result.put("child_payout_type", u.getChildPayoutType() != null ? u.getChildPayoutType() : "");
                     if (ChildProfilePolicy.isChildAccount(u) && (u.getChildPublicId() == null || u.getChildPublicId().isBlank())) {
                         result.put("child_public_id", childPublicIdService.ensureForUser(u));
                     }
@@ -253,8 +266,8 @@ public class UserController {
         }
         if (body.containsKey("child_mascot") || body.containsKey("mascot")) {
             Object mv = body.containsKey("child_mascot") ? body.get("child_mascot") : body.get("mascot");
-            if (!ChildProfilePolicy.isMinor(u)) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Персонаж доступен только до 18 лет"));
+            if (!ChildProfilePolicy.canUseChildProfileFeatures(u)) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Персонаж доступен только для детского аккаунта"));
             }
             if (mv == null || mv.toString().isBlank()) {
                 u.setChildMascot(null);
@@ -276,8 +289,8 @@ public class UserController {
         }
         if (body.containsKey("preferred_coin")) {
             Object cv = body.get("preferred_coin");
-            if (!ChildProfilePolicy.isMinor(u)) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Монетка доступна только до 18 лет"));
+            if (!ChildProfilePolicy.canUseChildProfileFeatures(u)) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Монетка доступна только для детского аккаунта"));
             }
             if (cv == null || cv.toString().isBlank()) {
                 u.setPreferredCoin(null);
@@ -393,12 +406,53 @@ public class UserController {
         boolean iAmSelectedExecutor = dealRepository.findByTaskListingId(lid).stream()
                 .filter(d -> "task".equals(d.getDealType()))
                 .anyMatch(d -> responderId.equals(d.getExecutorId())
-                        && List.of("draft", "active", "pending_confirmation", "pending_payment").contains(d.getStatus()));
+                        && List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow").contains(d.getStatus()));
         if (iAmSelectedExecutor) {
             return false;
         }
         return !dealRepository.existsByTaskListingIdAndStatusIn(lid,
-                List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
+    }
+
+    @PostMapping("/push-token")
+    public ResponseEntity<Map<String, Object>> registerPushToken(@AuthenticationPrincipal UUID userId,
+                                                                  @RequestBody Map<String, String> body) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        String token = body != null ? body.get("token") : null;
+        String platform = body != null ? body.get("platform") : null;
+        if (token == null || token.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "message", "token required"));
+        }
+        pushNotificationService.registerToken(userId, platform, token);
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
+
+    @DeleteMapping("/push-token")
+    public ResponseEntity<Map<String, Object>> removePushTokens(@AuthenticationPrincipal UUID userId) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        pushNotificationService.removeAllForUser(userId);
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
+
+    /** Удаление аккаунта: анонимизация ПДн, аудит, блокировка при активных сделках/средствах. */
+    @DeleteMapping
+    public ResponseEntity<?> deleteAccount(@AuthenticationPrincipal UUID userId,
+                                           @RequestBody(required = false) Map<String, String> body,
+                                           HttpServletRequest request) {
+        if (userId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        String reason = body != null ? body.get("reason") : null;
+        Optional<AccountDeletionService.DeletionBlocker> blocker = accountDeletionService.deleteAccount(
+                userId, reason, request.getRemoteAddr(), request.getHeader("User-Agent"));
+        if (blocker.isPresent()) {
+            AccountDeletionService.DeletionBlocker b = blocker.get();
+            return ResponseEntity.badRequest().body(Map.of(
+                    "ok", false,
+                    "code", b.code(),
+                    "message", b.message()));
+        }
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     /**
@@ -422,6 +476,6 @@ public class UserController {
             return false;
         }
         return !dealRepository.existsByTaskListingIdAndStatusIn(t.getId(),
-                List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
     }
 }

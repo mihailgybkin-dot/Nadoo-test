@@ -56,6 +56,8 @@ public class Deal {
     /**
      * Конец бесплатного окна брони (60 минут с активации сделки).
      * Зачисление арендодателю за первый период и доставку — только после передачи вещи арендатору.
+     * Если окно (плюс льготное время) истекло и передача не началась — бронь автоотменяется
+     * с полным возвратом заморозки арендатору.
      */
     @Column(name = "booking_free_until_at")
     private Instant bookingFreeUntilAt;
@@ -146,6 +148,12 @@ public class Deal {
     @Column(name = "task_execution_started_at")
     private Instant taskExecutionStartedAt;
 
+    @Column(name = "customer_identity_confirmed_at")
+    private Instant customerIdentityConfirmedAt;
+
+    @Column(name = "executor_identity_confirmed_at")
+    private Instant executorIdentityConfirmedAt;
+
     /** Исполнитель попросил увеличить время на дорогу (ожидает решения заказчика). */
     @Column(name = "task_travel_extension_requested_at")
     private Instant taskTravelExtensionRequestedAt;
@@ -206,4 +214,44 @@ public class Deal {
     /** Следующее автосписание продления аренды (почасовая / посуточная) с доступного баланса арендатора. */
     @Column(name = "rental_next_charge_at")
     private Instant rentalNextChargeAt;
+
+    // --- Спор по сделке ---
+
+    /** Когда открыт спор (статус сделки = dispute, средства заморожены до решения админа). */
+    @Column(name = "dispute_opened_at")
+    private Instant disputeOpenedAt;
+
+    /** Кто открыл спор (участник сделки). */
+    @Column(name = "dispute_opened_by")
+    private UUID disputeOpenedBy;
+
+    /** Причина спора, указанная участником. */
+    @Column(name = "dispute_reason", columnDefinition = "TEXT")
+    private String disputeReason;
+
+    /** Статус сделки до открытия спора (для возврата при отклонении спора). */
+    @Column(name = "status_before_dispute", length = 30)
+    private String statusBeforeDispute;
+
+    /** Когда спор решён админом. */
+    @Column(name = "dispute_resolved_at")
+    private Instant disputeResolvedAt;
+
+    /** Решение по спору: in_favor_of_initiator | in_favor_of_respondent | rejected. */
+    @Column(name = "dispute_resolution", length = 40)
+    private String disputeResolution;
+
+    /** Комментарий админа к решению спора. */
+    @Column(name = "dispute_resolution_comment", columnDefinition = "TEXT")
+    private String disputeResolutionComment;
+
+    // --- Подписание договора аренды (ПЭП) ---
+
+    /** Арендатор подписал договор аренды (ПЭП). */
+    @Column(name = "contract_signed_tenant_at")
+    private Instant contractSignedTenantAt;
+
+    /** Арендодатель подписал договор аренды (ПЭП). */
+    @Column(name = "contract_signed_landlord_at")
+    private Instant contractSignedLandlordAt;
 }

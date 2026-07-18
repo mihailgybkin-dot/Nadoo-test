@@ -73,11 +73,11 @@ const RENTAL_CATEGORY_OPTIONS: { value: string; label: string }[] = [
 ]
 
 function parseTaskCategory(description: string): string {
-  return description.match(/\nКатегория: (\w+)/)?.[1] ?? 'other'
+  return description.match(/(?:^|\n)Категория:\s*(\w+)/)?.[1] ?? 'other'
 }
 function parseRentalCategory(description?: string): string {
   if (!description) return 'other'
-  return description.match(/\nКатегория: (\w+)/)?.[1] ?? 'other'
+  return description.match(/(?:^|\n)Категория:\s*(\w+)/)?.[1] ?? 'other'
 }
 function dist(a: { latitude: number; longitude: number }, b: [number, number]) {
   return Math.hypot(a.latitude - b[0], a.longitude - b[1])
@@ -823,7 +823,7 @@ export default function Home() {
               showTasks ? 'bg-primary/20 text-primary' : 'text-on-surface'
             }`}
           >
-            Задания
+            Задание
           </button>
           <button
             type="button"
@@ -950,7 +950,7 @@ export default function Home() {
               {showsTasks && (
                 <div className="mb-2">
                   <div className="px-container-padding">
-                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">Задания</h2>
+                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">Задание</h2>
                   </div>
                   {filteredTasks.length === 0 ? (
                     <p className="px-container-padding text-sm text-on-surface-variant">Заданий рядом пока нет</p>

@@ -52,3 +52,4 @@ export function validateVerificationFile(file: File): string | null {
 
 export const VERIFICATION_PHOTO_ACCEPT = 'image/*,.jpg,.jpeg,.png,.webp,.heic,.heif'
 export const VERIFICATION_PDF_ACCEPT = 'application/pdf,.pdf'
+export const VERIFICATION_MAX_FILES = 3

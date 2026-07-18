@@ -10,6 +10,11 @@ import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 import { Modal } from '../ui/Modal'
 import { GradientButton } from '../ui/GradientButton'
+import {
+  EMPTY_PARENTAL_CONSENTS,
+  parentalConsentsRequiredOk,
+  type ParentalConsents,
+} from '../lib/legalConsents'
 
 type FamilyChild = {
   id: string
@@ -22,7 +27,11 @@ type FamilyChild = {
   preferred_coin?: string | null
   child_card_link_requested?: boolean
   child_card_parent_approved?: boolean
-  child_demo_card_number?: string
+  child_payout_bound?: boolean
+  child_payout_type?: string
+  wallet_card_title?: string
+  wallet_card_last4?: string
+  balance_rub?: string
 }
 
 type FamilyTask = {
@@ -69,9 +78,13 @@ export default function FamilyCabinet() {
   const [inviteChildId, setInviteChildId] = useState('')
   const [inviteBusy, setInviteBusy] = useState(false)
   const [inviteMsg, setInviteMsg] = useState<string | null>(null)
+  const [parentalConsents, setParentalConsents] = useState<ParentalConsents>(EMPTY_PARENTAL_CONSENTS)
   const [deleteBusy, setDeleteBusy] = useState<string | null>(null)
   const [cardBusy, setCardBusy] = useState<string | null>(null)
-  const [cardNumbers, setCardNumbers] = useState<Record<string, string>>({})
+  const [bindChildId, setBindChildId] = useState<string | null>(null)
+  const [bindType, setBindType] = useState<'card' | 'sbp'>('card')
+  const [bindDest, setBindDest] = useState('')
+  const [bindError, setBindError] = useState<string | null>(null)
   const [confirmingTask, setConfirmingTask] = useState<string | null>(null)
   const [taskOpen, setTaskOpen] = useState<FamilyTask | null>(null)
 
@@ -90,15 +103,22 @@ export default function FamilyCabinet() {
 
   useEffect(reload, [])
 
+  const setParentalConsent = (key: keyof ParentalConsents, value: boolean) =>
+    setParentalConsents((prev) => ({ ...prev, [key]: value }))
+
   const addChild = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!parentalConsentsRequiredOk(parentalConsents)) {
+      setInviteMsg('Подтвердите согласия законного представителя')
+      return
+    }
     setInviteBusy(true)
     setInviteMsg(null)
     try {
       const body =
         addMode === 'id'
-          ? { child_public_id: inviteChildId.trim() }
-          : { phone: invitePhone.trim() }
+          ? { child_public_id: inviteChildId.trim(), parental_consents_accepted: true }
+          : { phone: invitePhone.trim(), parental_consents_accepted: true }
       const res = await api.post<{ message?: string }>('/v1/family/children/invite', body)
       setInviteMsg(res.message || 'Приглашение отправлено')
       if (addMode === 'phone') setInvitePhone('')
@@ -125,12 +145,26 @@ export default function FamilyCabinet() {
   }
 
   const approveCard = async (childId: string) => {
-    setCardBusy(childId)
+    setBindChildId(childId)
+    setBindType('card')
+    setBindDest('')
+    setBindError(null)
+  }
+
+  const submitBindCard = async () => {
+    if (!bindChildId) return
+    setCardBusy(bindChildId)
+    setBindError(null)
     try {
-      await api.post(`/v1/family/children/${childId}/card/approve`, {
-        card_number: (cardNumbers[childId] ?? '').trim(),
+      await api.post(`/v1/family/children/${bindChildId}/card/bind`, {
+        payout_type: bindType,
+        destination: bindDest,
       })
+      setBindChildId(null)
+      setBindDest('')
       reload()
+    } catch (err) {
+      setBindError(err instanceof Error ? err.message : 'Не удалось привязать')
     } finally {
       setCardBusy(null)
     }
@@ -219,47 +253,68 @@ export default function FamilyCabinet() {
                     <Coin3DIcon coinId={c.preferred_coin} sizeClassName="w-4 h-4" />
                     {(c.nadlik_balance ?? 0).toLocaleString('ru-RU')} надликов
                   </p>
-                  {(c.child_card_link_requested || c.child_card_parent_approved) && (
-                    <div className="w-full space-y-1 pt-1 border-t border-outline-variant/20">
-                      {c.child_card_parent_approved ? (
+                  <p className="text-[11px] text-on-surface-variant text-center">
+                    {(Number(c.balance_rub ?? 0)).toLocaleString('ru-RU')} ₽ на кошельке
+                  </p>
+                  <div className="w-full space-y-1 pt-1 border-t border-outline-variant/20">
+                    {c.child_payout_bound && c.child_card_parent_approved ? (
+                      <>
                         <p className="text-[10px] text-green-300">
-                          Карта: {c.child_demo_card_number || 'подтверждена'}
+                          Привязано: {c.wallet_card_title || 'карта/СБП'}
                         </p>
-                      ) : (
-                        <>
-                          <p className="text-[10px] text-amber-200">Запрос на карту</p>
-                          <p className="text-[10px] text-on-surface-variant">
-                            Можно указать детскую карту вашего банка или любую карту, которой пользуется ребёнок.
-                          </p>
-                          <input
-                            inputMode="numeric"
-                            value={cardNumbers[c.id] ?? ''}
-                            onChange={(e) => setCardNumbers((p) => ({ ...p, [c.id]: e.target.value }))}
-                            placeholder="Номер карты"
-                            className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-lg px-2 py-1.5 text-[11px]"
-                          />
-                          <div className="flex gap-1">
-                            <button
-                              type="button"
-                              disabled={cardBusy === c.id}
-                              onClick={() => void approveCard(c.id)}
-                              className="flex-1 text-[10px] font-bold rounded-lg bg-green-500/20 text-green-300 py-1"
-                            >
-                              Подтвердить
-                            </button>
-                            <button
-                              type="button"
-                              disabled={cardBusy === c.id}
-                              onClick={() => void rejectCard(c.id)}
-                              className="flex-1 text-[10px] font-bold rounded-lg bg-red-500/20 text-red-300 py-1"
-                            >
-                              Нет
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          disabled={cardBusy === c.id}
+                          onClick={() => void approveCard(c.id)}
+                          className="w-full text-[10px] font-bold rounded-lg bg-primary/20 text-primary py-1"
+                        >
+                          Сменить карту
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cardBusy === c.id}
+                          onClick={() => void rejectCard(c.id)}
+                          className="w-full text-[10px] font-bold rounded-lg bg-red-500/20 text-red-300 py-1"
+                        >
+                          Отвязать
+                        </button>
+                      </>
+                    ) : c.child_card_link_requested ? (
+                      <>
+                        <p className="text-[10px] text-amber-200">Ребёнок просит привязать карту для вывода</p>
+                        <p className="text-[10px] text-on-surface-variant">
+                          Укажите карту или СБП — ребёнок сможет вывести рубли с семейных заданий только на неё.
+                        </p>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            disabled={cardBusy === c.id}
+                            onClick={() => void approveCard(c.id)}
+                            className="flex-1 text-[10px] font-bold rounded-lg bg-green-500/20 text-green-300 py-1"
+                          >
+                            Указать карту
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cardBusy === c.id}
+                            onClick={() => void rejectCard(c.id)}
+                            className="flex-1 text-[10px] font-bold rounded-lg bg-red-500/20 text-red-300 py-1"
+                          >
+                            Нет
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={cardBusy === c.id}
+                        onClick={() => void approveCard(c.id)}
+                        className="w-full text-[10px] font-bold rounded-lg bg-primary/20 text-primary py-1"
+                      >
+                        Привязать карту ребёнку
+                      </button>
+                    )}
+                  </div>
                 </div>
               )
             })}
@@ -284,7 +339,7 @@ export default function FamilyCabinet() {
       </section>
 
       <section className="space-y-md">
-        <h2 className="headline text-h2 font-extrabold text-on-surface">Задания</h2>
+        <h2 className="headline text-h2 font-extrabold text-on-surface">Задание</h2>
         {tasks.length === 0 ? (
           <div className="glass-panel rounded-xl p-md text-center text-sm text-on-surface-variant">
             Заданий пока нет
@@ -457,7 +512,7 @@ export default function FamilyCabinet() {
           ) : (
             <>
               <p className="text-sm text-on-surface-variant">
-                Детский ID вида ND-XXXXXX — показывается ребёнку при регистрации до 16 лет.
+                Детский ID вида ND-XXXXXX — показывается ребёнку при регистрации до 14 лет.
               </p>
               <input
                 type="text"
@@ -468,11 +523,122 @@ export default function FamilyCabinet() {
               />
             </>
           )}
+          <div className="space-y-2 pt-2 border-t border-outline-variant/30">
+            <p className="text-xs font-bold text-on-surface">Согласия законного представителя</p>
+            <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-primary"
+                checked={parentalConsents.parentalPd}
+                onChange={(e) => setParentalConsent('parentalPd', e.target.checked)}
+              />
+              <span>
+                Даю{' '}
+                <Link to="/app/legal/parental-consent" className="text-primary underline">
+                  согласие на обработку ПДн ребёнка
+                </Link>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-primary"
+                checked={parentalConsents.offer}
+                onChange={(e) => setParentalConsent('offer', e.target.checked)}
+              />
+              <span>
+                Принимаю{' '}
+                <Link to="/app/legal/public-offer" className="text-primary underline">
+                  публичную оферту
+                </Link>{' '}
+                от имени ребёнка
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-primary"
+                checked={parentalConsents.rules}
+                onChange={(e) => setParentalConsent('rules', e.target.checked)}
+              />
+              <span>
+                Ознакомлен с{' '}
+                <Link to="/app/legal/listing-rules" className="text-primary underline">
+                  правилами объявлений и сделок
+                </Link>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-primary"
+                checked={parentalConsents.familyRules}
+                onChange={(e) => setParentalConsent('familyRules', e.target.checked)}
+              />
+              <span>
+                Принимаю{' '}
+                <Link to="/app/legal/family-rules" className="text-primary underline">
+                  правила семейного сервиса
+                </Link>
+              </span>
+            </label>
+          </div>
           {inviteMsg && <p className="text-sm text-on-surface-variant">{inviteMsg}</p>}
-          <GradientButton variant="cta" fullWidth disabled={inviteBusy} type="submit">
+          <GradientButton
+            variant="cta"
+            fullWidth
+            disabled={inviteBusy || !parentalConsentsRequiredOk(parentalConsents)}
+            type="submit"
+          >
             {inviteBusy ? 'Отправляем…' : 'Добавить'}
           </GradientButton>
         </form>
+      </Modal>
+
+      <Modal open={!!bindChildId} onClose={() => setBindChildId(null)} title="Карта для вывода ребёнка">
+        <div className="space-y-3">
+          <p className="text-sm text-on-surface-variant leading-snug">
+            Вы как законный представитель указываете карту или СБП. Ребёнок сможет вывести только рубли,
+            заработанные на семейных заданиях, на этот реквизит. Надлики не выводятся.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setBindType('card')}
+              className={`flex-1 text-xs font-bold rounded-lg py-2 ${
+                bindType === 'card' ? 'bg-primary/30 text-primary' : 'bg-surface-container-high text-on-surface-variant'
+              }`}
+            >
+              Карта
+            </button>
+            <button
+              type="button"
+              onClick={() => setBindType('sbp')}
+              className={`flex-1 text-xs font-bold rounded-lg py-2 ${
+                bindType === 'sbp' ? 'bg-primary/30 text-primary' : 'bg-surface-container-high text-on-surface-variant'
+              }`}
+            >
+              СБП (телефон)
+            </button>
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={bindDest}
+            onChange={(e) => setBindDest(e.target.value)}
+            placeholder={bindType === 'card' ? 'Номер карты' : 'Телефон для СБП'}
+            className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-xl px-3 py-3 text-sm"
+          />
+          {bindError && <p className="text-sm text-red-300">{bindError}</p>}
+          <GradientButton
+            variant="cta"
+            fullWidth
+            disabled={!!cardBusy || !bindDest.trim()}
+            onClick={() => void submitBindCard()}
+          >
+            {cardBusy ? 'Сохраняем…' : 'Привязать'}
+          </GradientButton>
+        </div>
       </Modal>
     </div>
   )

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Сбер ротирует refresh_token при каждом обновлении. Храним актуальную пару в БД,
+         иначе после рестарта контейнера цепочка токенов теряется (invalid_grant). -->
+    <changeSet id="071-sber-oauth-token-store" author="platform">
+        <createTable tableName="sber_oauth_token">
+            <column name="id" type="INT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="access_token" type="VARCHAR(4000)"/>
+            <column name="refresh_token" type="VARCHAR(4000)"/>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <!-- Маркер: env-refresh-токен, с которого началась текущая цепочка.
+                 Если в .env появился другой токен — значит выпущена новая пара, берём её. -->
+            <column name="env_refresh_token" type="VARCHAR(4000)"/>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+    </changeSet>
+</databaseChangeLog>

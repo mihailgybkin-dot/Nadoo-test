@@ -24,19 +24,21 @@ spring:
       max-request-size: 128MB
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.xml
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            # Если GOOGLE_CLIENT_ID не задан, бэкенд не упадёт; oauth2Login включается только при заданном id
-            client-id: ${GOOGLE_CLIENT_ID:disabled}
-            client-secret: ${GOOGLE_CLIENT_SECRET:disabled}
-            scope: email, profile, openid
-        provider:
-          google:
-            user-name-attribute: sub
-
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 server:
   port: ${SERVER_PORT:8080}
   servlet:
@@ -49,31 +51,110 @@ server:
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
   base-url: ${BASE_URL:http://localhost:8080}
+  vkid:
+    client-id: ${VKID_CLIENT_ID:}
+    service-token: ${VKID_SERVICE_TOKEN:}
   # Ключ 2GIS: карта (фронт) и геокодер Catalog API (бэкенд-прокси). https://platform.2gis.ru/
-  two-gis-api-key: ${TWO_GIS_API_KEY:85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+  two-gis-api-key: ${TWO_GIS_API_KEY:225a2cb8-d2d6-4867-b1fa-ad545a110f9f}
   upload:
     dir: ${UPLOAD_DIR:./uploads}
   jwt:
-    secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    # В prod обязателен JWT_SECRET (см. application-prod.yml, JwtStartupValidator).
+    secret: ${JWT_SECRET:}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:31536000000}
+  rate-limit:
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:30}
+    upload-per-minute: ${RATE_LIMIT_UPLOAD_PER_MIN:20}
+    webhook-per-minute: ${RATE_LIMIT_WEBHOOK_PER_MIN:120}
   cors:
     # Список паттернов/ориджинов (WebConfig — allowedOriginPatterns): LAN Wi‑Fi, Vite :5173, nginx :3000
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000}
   sms:
-    enabled: ${SMS_ENABLED:true}
-    api-url: ${SMS_API_URL:}
+    enabled: ${SMS_ENABLED:false}
+    stub-mode: ${SMS_STUB_MODE:false}
+    api-url: ${SMS_API_URL:https://sms.ru}
+    api-key: ${SMS_API_KEY:}
+    sender: ${SMS_SENDER:}
+    # Фиксированный код при stub-mode (тест без SMS.ru). В prod: SMS_STUB_MODE=true SMS_STUB_CODE=1234
+    stub-code: ${SMS_STUB_CODE:}
+  email:
+    smtp-host: ${SMTP_HOST:}
+    smtp-port: ${SMTP_PORT:587}
+    smtp-user: ${SMTP_USER:}
+    smtp-password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
+    relay-url: ${EMAIL_RELAY_URL:}
+    relay-secret: ${EMAIL_RELAY_SECRET:}
+  auth:
+    sms-enabled: ${AUTH_SMS_ENABLED:false}
+  dev:
+    expose-codes: false
+  admin:
+    bootstrap-phones:
+      - "+79230158888"
+    bootstrap-emails:
+      - "mihailgybkin@mail.ru"
   rental:
     renewal:
       poll-ms: 60000
-    # Автостарт платной аренды после истечения бесплатной брони (60 мин)
+    # Автоотмена просроченной брони без передачи вещи (см. DealsService)
     booking-expiry:
       poll-ms: 60000
+  escrow:
+    enabled: ${ESCROW_ENABLED:true}
+    provider: ${ESCROW_PROVIDER:sber}
+    stub-enabled: ${ESCROW_STUB_ENABLED:false}
+    sber:
+      # customer = Бенефициар—Заказчик (smart-contracts); executor = Бенефициар—Исполнитель
+      scheme: ${SBER_SCHEME:customer}
+      api-url: ${SBER_API_URL:https://iftfintech.testsbi.sberbank.ru:9443}
+      token-url: ${SBER_TOKEN_URL:https://iftfintech.testsbi.sberbank.ru:9443/ic/sso/api/v2/oauth/token}
+      api-prefix: ${SBER_API_PREFIX:/fintech/api/v1}
+      client-id: ${SBER_CLIENT_ID:}
+      client-secret: ${SBER_CLIENT_SECRET:}
+      scope: ${SBER_SCOPE:openid NOMINAL_ACCOUNTS}
+      nominal-account-id: ${SBER_NOMINAL_ACCOUNT_ID:}
+      ip-account-number: ${SBER_IP_ACCOUNT_NUMBER:}
+      ip-bank-bic: ${SBER_IP_BANK_BIC:}
+      access-token: ${SBER_ACCESS_TOKEN:}
+      refresh-token: ${SBER_REFRESH_TOKEN:}
+      access-token-ttl-seconds: ${SBER_ACCESS_TOKEN_TTL_SECONDS:3300}
+      cert-path: ${SBER_CERT_PATH:}
+      cert-password: ${SBER_CERT_PASSWORD:}
+      cert-alias: ${SBER_CERT_ALIAS:}
+      cert-thumbprint: ${SBER_CERT_THUMBPRINT:}
+      # CryptoPro: /opt/cprocsp/bin/cryptcp -sign -thumbprint {thumbprint} -detached {content}
+      sign-command: ${SBER_SIGN_COMMAND:}
+      # HTTP sign-agent (Рутокен на Windows): http://host.docker.internal:18080/sign
+      sign-url: ${SBER_SIGN_URL:}
+      sign-secret: ${SBER_SIGN_SECRET:}
+      reconcile-ms: ${SBER_RECONCILE_MS:120000}
+    modulbank:
+      api-url: ${MODULBANK_ESCROW_API_URL:}
+      api-key: ${MODULBANK_ESCROW_API_KEY:}
+      account-id: ${MODULBANK_NOMINAL_ACCOUNT_ID:}
   payment:
     enabled: ${PAYMENT_ENABLED:true}
+    # Stub-режим платежей (имитация без провайдера) — ТОЛЬКО dev-профиль (application-dev.yml).
+    stub-enabled: ${PAYMENT_STUB_ENABLED:false}
+    # TODO(owner): ЮKassa — агрегатор приёма оплаты на номинальный счёт.
+    # Заполнить YUKASSA_SHOP_ID, YUKASSA_SECRET_KEY, YUKASSA_WEBHOOK_SECRET.
+    # Номинальный счёт Сбера — app.escrow.sber.* (SBER_NOMINAL_ACCOUNT_ID и др.).
     yookassa:
       shop-id: ${YUKASSA_SHOP_ID:}
       secret-key: ${YUKASSA_SECRET_KEY:}
+      webhook-secret: ${YUKASSA_WEBHOOK_SECRET:}
       api-url: ${YUKASSA_API_URL:https://api.yookassa.ru/v3}
+      # Чеки 54-ФЗ (обязательны для боевого магазина с онлайн-кассой ЮKassa).
+      # vat_code: 1 = без НДС; tax_system_code: 2 = УСН доходы.
+      vat-code: ${YUKASSA_VAT_CODE:1}
+      tax-system-code: ${YUKASSA_TAX_SYSTEM_CODE:2}
+
+# Финансовые параметры платформы (см. PlatformFinanceProperties).
+platform:
+  commission-percent: ${PLATFORM_COMMISSION_PERCENT:10}
+  cancellation-penalty-percent: ${PLATFORM_CANCELLATION_PENALTY_PERCENT:50}
 
 management:
   endpoints:

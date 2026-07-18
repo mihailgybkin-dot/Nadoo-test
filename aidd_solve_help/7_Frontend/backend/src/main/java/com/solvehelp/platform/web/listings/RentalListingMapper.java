@@ -73,6 +73,10 @@ public final class RentalListingMapper {
         m.put("primary_image_url", effectivePrimaryImageUrl(r));
         m.put("media_urls", mediaUrlsList(r));
         m.put("listing_status", r.getListingStatus() != null ? r.getListingStatus() : "open");
+        m.put("moderation_status", r.getModerationStatus() != null ? r.getModerationStatus() : "approved");
+        if (r.getModerationNote() != null && !r.getModerationNote().isBlank()) {
+            m.put("moderation_note", r.getModerationNote());
+        }
         if (r.getArchivedReason() != null && !r.getArchivedReason().isBlank()) {
             m.put("archived_reason", r.getArchivedReason());
         }

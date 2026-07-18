@@ -35,6 +35,14 @@ public final class AdminDealMapper {
         m.put("first_period_paid_to_landlord", d.isFirstPeriodPaidToLandlord());
         m.put("completed_at", d.getCompletedAt() != null ? d.getCompletedAt().toString() : "");
         m.put("pickup_photo_urls", d.getPickupPhotoUrls() != null ? d.getPickupPhotoUrls() : List.of());
+        m.put("delivery_fee_paid_to_landlord", d.isDeliveryFeePaidToLandlord());
+        m.put("dispute_opened_at", d.getDisputeOpenedAt() != null ? d.getDisputeOpenedAt().toString() : "");
+        m.put("dispute_opened_by", d.getDisputeOpenedBy() != null ? d.getDisputeOpenedBy().toString() : "");
+        m.put("dispute_reason", d.getDisputeReason() != null ? d.getDisputeReason() : "");
+        m.put("status_before_dispute", d.getStatusBeforeDispute() != null ? d.getStatusBeforeDispute() : "");
+        m.put("dispute_resolved_at", d.getDisputeResolvedAt() != null ? d.getDisputeResolvedAt().toString() : "");
+        m.put("dispute_resolution", d.getDisputeResolution() != null ? d.getDisputeResolution() : "");
+        m.put("dispute_resolution_comment", d.getDisputeResolutionComment() != null ? d.getDisputeResolutionComment() : "");
         return m;
     }
 }

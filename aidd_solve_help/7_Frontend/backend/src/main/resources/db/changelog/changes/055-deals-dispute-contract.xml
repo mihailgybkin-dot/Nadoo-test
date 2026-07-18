@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!--
+        Этап 3: споры по сделкам и подписание договора аренды (ПЭП).
+        - dispute_*: минимальный workflow споров — участник открывает спор, средства
+          остаются замороженными, админ решает (выплата/возврат/отклонение).
+        - contract_signed_*: фиксация подписания договора аренды каждой из сторон.
+    -->
+    <changeSet id="055-01-deals-dispute-columns" author="nadoo">
+        <addColumn tableName="deals">
+            <column name="dispute_opened_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="dispute_opened_by" type="UUID"/>
+            <column name="dispute_reason" type="TEXT"/>
+            <column name="status_before_dispute" type="VARCHAR(30)"/>
+            <column name="dispute_resolved_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="dispute_resolution" type="VARCHAR(40)"/>
+            <column name="dispute_resolution_comment" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="055-02-deals-contract-signature-columns" author="nadoo">
+        <addColumn tableName="deals">
+            <column name="contract_signed_tenant_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="contract_signed_landlord_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="055-03-deals-dispute-status-index" author="nadoo">
+        <createIndex tableName="deals" indexName="ix_deals_status_dispute">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

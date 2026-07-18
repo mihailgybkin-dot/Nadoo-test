@@ -1,10 +1,9 @@
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Text,
   Paper,
   Stack,
-  NumberInput,
   Button,
   Center,
   Loader,
@@ -110,6 +109,11 @@ type Deal = {
   tenant_receipt_confirmed_at?: string
   inspection_photo_urls?: string[]
   penalty_landlord_rub?: string
+  dispute_opened_at?: string
+  dispute_opened_by?: string
+  dispute_reason?: string
+  dispute_resolved_at?: string
+  dispute_resolution?: string
 }
 
 /** Первый период и доставка (если есть) удержаны / зачислены — можно завершать возврат. */
@@ -189,6 +193,7 @@ function statusUi(status: string): { label: string; color: string } {
     case 'pending_confirmation': return { label: 'Ожидает подтверждения',      color: 'violet' }
     case 'pending_payment':      return { label: 'Ожидает оплаты исполнителю',  color: 'teal'   }
     case 'return_requested':     return { label: 'Ожидает приёмки возврата',   color: 'orange' }
+    case 'dispute':              return { label: 'Спор — средства заморожены', color: 'red'    }
     case 'completed':            return { label: 'Завершена',                  color: 'green'  }
     case 'cancelled':            return { label: 'Отменена',                   color: 'red'    }
     default:                     return { label: status,                       color: 'gray'   }
@@ -400,11 +405,11 @@ function PhotoGrid({ urls, label }: { urls: string[]; label: string }) {
 export default function DealDetail() {
   const { dealId } = useParams<{ dealId: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [deal, setDeal] = useState<Deal | null>(null)
   const [me, setMe] = useState<UserMe | null>(null)
   const [rentalListing, setRentalListing] = useState<RentalListing | null>(null)
   const [taskListing, setTaskListing] = useState<TaskListing | null>(null)
-  const [depositAmount, setDepositAmount] = useState(0)
   const [paymentError, setPaymentError] = useState('')
   const [yookassaLoading, setYookassaLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
@@ -423,6 +428,10 @@ export default function DealDetail() {
   const [otherPartyProfile, setOtherPartyProfile] = useState<UserProfile | null>(null)
   const [landlordProfile, setLandlordProfile] = useState<UserProfile | null>(null)
   const [tenantProfile, setTenantProfile] = useState<UserProfile | null>(null)
+  const [disputeFormOpen, setDisputeFormOpen] = useState(false)
+  const [disputeReason, setDisputeReason] = useState('')
+  const [disputeBusy, setDisputeBusy] = useState(false)
+  const [disputeError, setDisputeError] = useState('')
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reviewStars, setReviewStars] = useState(5)
   const [reviewText, setReviewText] = useState('')
@@ -439,6 +448,20 @@ export default function DealDetail() {
 
   useEffect(() => {
     if (!dealId) return
+    const escrowDone = searchParams.get('escrow') === 'done'
+    const stubOk = searchParams.get('stub_payment') === 'success'
+    if (escrowDone || stubOk) {
+      void (async () => {
+        try {
+          await api.post(`/v1/deals/${dealId}/deposit`, {})
+        } catch { /* webhook may have already confirmed */ }
+        await reloadDeal()
+      })()
+    }
+  }, [dealId, searchParams])
+
+  useEffect(() => {
+    if (!dealId) return
     Promise.all([
       api.get<Deal>(`/v1/deals/${dealId}`),
       api.get<UserMe>('/v1/users/me'),
@@ -446,9 +469,6 @@ export default function DealDetail() {
       .then(async ([dealData, meData]) => {
         setDeal(dealData)
         setMe(meData)
-        if (dealData.total_amount != null && String(dealData.total_amount).trim() !== '') {
-          setDepositAmount(Number(dealData.total_amount))
-        }
 
         if (dealData.rental_listing_id) {
           try {
@@ -460,10 +480,6 @@ export default function DealDetail() {
           try {
             const listing = await api.get<TaskListing>(`/v1/task-listings/${dealData.task_listing_id}`)
             setTaskListing(listing)
-            const frozen = taskFrozenAmountRub(listing)
-            if (frozen > 0 && (dealData.total_amount == null || Number(dealData.total_amount) <= 0)) {
-              setDepositAmount(frozen)
-            }
           } catch { /* ignore */ }
         }
       })
@@ -588,38 +604,37 @@ export default function DealDetail() {
   const isPaid = deal?.status === 'active' || deal?.status === 'completed'
 
   // ─── Оплата ────────────────────────────────────────────
+  /** Подтверждение оплаты: сервер активирует сделку только при succeeded-платеже у провайдера. */
   const doDeposit = async () => {
     if (!dealId) return
     setPaymentError('')
     try {
-      await api.post(`/v1/deals/${dealId}/deposit`, { amount: depositAmount })
-      if (deal) setDeal({ ...deal, status: 'active' })
+      await api.post(`/v1/deals/${dealId}/deposit`, {})
+      await reloadDeal()
     } catch (e) {
-      setPaymentError(e instanceof Error ? e.message : 'Ошибка')
+      setPaymentError(e instanceof Error ? e.message : 'Платёж ещё не подтверждён')
     }
   }
 
-  const payWithYooKassa = async () => {
-    if (!dealId || depositAmount <= 0) return
+  const payEscrow = async () => {
+    if (!dealId) return
     setPaymentError('')
     setYookassaLoading(true)
     try {
-      const retUrl = `${window.location.origin}/app/deals/${dealId}`
-      const data = await api.post<{ confirmation_url: string }>(`/v1/deals/${dealId}/payment`, {
-        amount: depositAmount,
-        return_url: retUrl,
-      })
-      if (data?.confirmation_url) {
-        window.location.href = data.confirmation_url
+      const res = await api.post<{ confirmation_url?: string }>(`/v1/deals/${dealId}/escrow/pay`, {})
+      if (res.confirmation_url) {
+        window.location.href = res.confirmation_url
         return
       }
-      setPaymentError('Не удалось создать платёж')
+      await reloadDeal()
     } catch (e) {
-      setPaymentError(e instanceof Error ? e.message : 'ЮKassa недоступна. Внесите платёж вручную ниже.')
+      setPaymentError(e instanceof Error ? e.message : 'Не удалось инициировать оплату')
     } finally {
       setYookassaLoading(false)
     }
   }
+
+  const payWithYooKassa = payEscrow
 
   // ─── Задание: двухшаговое завершение ───────────────────
   const doMarkDone = async () => {
@@ -748,6 +763,22 @@ export default function DealDetail() {
       setRentalActError(e instanceof Error ? e.message : 'Не удалось сохранить фото')
     } finally {
       setRentalActLoading(false)
+    }
+  }
+
+  const openDispute = async () => {
+    if (!dealId || !disputeReason.trim()) return
+    setDisputeError('')
+    setDisputeBusy(true)
+    try {
+      const res = await api.post<Deal>(`/v1/deals/${dealId}/dispute`, { reason: disputeReason.trim() })
+      setDeal(res)
+      setDisputeFormOpen(false)
+      setDisputeReason('')
+    } catch (e) {
+      setDisputeError(e instanceof Error ? e.message : 'Не удалось открыть спор')
+    } finally {
+      setDisputeBusy(false)
     }
   }
 
@@ -975,10 +1006,8 @@ export default function DealDetail() {
                 {bookingLeft > 0
                   ? (isPickup
                     ? 'Самовывоз: платная аренда начнётся только после подтверждения получения (10 минут на осмотр после передачи). Списание по таймеру брони без получения не выполняется.'
-                    : 'Доставка: после истечения брони может начислиться первый период без доставки; доставка — после получения. Подтвердите получение в сделке.')
-                  : (isPickup
-                    ? 'Бронь истекла — подтвердите передачу и получение в сделке. Автосписание аренды по таймеру для самовывоза не производится.'
-                    : 'Время бесплатной брони истекло — подтвердите передачу и получение в сделке.')}
+                    : 'Доставка: списание первого периода и доставки — только после подтверждения получения вещи. Подтвердите получение в сделке.')
+                  : 'Время бесплатной брони истекло — подтвердите передачу и получение в сделке. Если передача не начнётся в течение часа, бронь отменится автоматически с полным возвратом заморозки арендатору.'}
               </Text>
             </Stack>
           </Paper>
@@ -1404,44 +1433,148 @@ export default function DealDetail() {
         </Alert>
       )}
 
-      {/* ─── Оплата (только аренда) ─── */}
-      {isRental && isTenant && deal.status === 'draft' && !dealHasRentalEscrow(deal) && (
+      {/* ─── Спор ─── */}
+      {deal.status === 'dispute' && (
+        <Alert color="red" icon={<span>⚖️</span>} title="По сделке открыт спор">
+          <Stack gap={4}>
+            <Text size="sm">
+              Средства по сделке заморожены до решения администратора.
+            </Text>
+            {deal.dispute_reason?.trim() && (
+              <Text size="sm" c="dimmed">Причина: {deal.dispute_reason}</Text>
+            )}
+          </Stack>
+        </Alert>
+      )}
+      {(isTenant || isLandlord || isCustomer || isExecutor)
+        && ['active', 'return_requested', 'pending_confirmation', 'pending_payment'].includes(deal.status) && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Оплата (старая сделка)</Text>
-            <NumberInput
-              label="Сумма (₽)"
-              min={0}
-              value={depositAmount}
-              onChange={(v) => setDepositAmount(Number(v) || 0)}
-            />
+            <Text fw={700} size="md">Проблема со сделкой?</Text>
+            {!disputeFormOpen ? (
+              <>
+                <Text size="sm" c="dimmed">
+                  Если договориться со второй стороной не получилось, откройте спор —
+                  средства будут заморожены до решения администратора.
+                </Text>
+                <Button variant="light" color="red" onClick={() => setDisputeFormOpen(true)}>
+                  Открыть спор
+                </Button>
+              </>
+            ) : (
+              <>
+                <Textarea
+                  label="Причина спора"
+                  placeholder="Опишите, что пошло не так"
+                  minRows={3}
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.currentTarget.value)}
+                />
+                {disputeError && <Alert color="red">{disputeError}</Alert>}
+                <Group grow>
+                  <Button variant="default" onClick={() => { setDisputeFormOpen(false); setDisputeError('') }}>
+                    Отмена
+                  </Button>
+                  <Button
+                    color="red"
+                    loading={disputeBusy}
+                    disabled={!disputeReason.trim()}
+                    onClick={openDispute}
+                  >
+                    Отправить спор
+                  </Button>
+                </Group>
+              </>
+            )}
+          </Stack>
+        </Paper>
+      )}
+
+      {/* ─── Оплата через номинальный счёт (ЮKassa) ─── */}
+      {isRental && isTenant && deal.status === 'pending_escrow' && (
+        <Paper p="md" radius="md" withBorder>
+          <Stack gap="sm">
+            <Text fw={700} size="md">Оплата брони</Text>
+            <Text size="sm">
+              Сумма к оплате: {Number(deal.total_amount || 0).toLocaleString('ru-RU')} ₽
+            </Text>
+            <Text size="xs" c="dimmed">
+              Средства поступят на номинальный счёт и будут заморожены до завершения сделки. Комиссия платформы удерживается при выплате арендодателю.
+            </Text>
             <Group>
-              <Button onClick={payWithYooKassa} loading={yookassaLoading} disabled={depositAmount <= 0 || isPaid}>
+              <Button onClick={payEscrow} loading={yookassaLoading} disabled={isPaid}>
                 Оплатить через ЮKassa
               </Button>
               <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
-                Подтвердить без оплаты
+                Я оплатил — проверить
+              </Button>
+            </Group>
+            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+          </Stack>
+        </Paper>
+      )}
+
+      {/* Legacy: черновик без эскроу */}
+      {isRental && isTenant && deal.status === 'draft' && !dealHasRentalEscrow(deal) && (
+        <Paper p="md" radius="md" withBorder>
+          <Stack gap="sm">
+            <Text fw={700} size="md">Оплата сделки</Text>
+            <Text size="sm">
+              Сумма к оплате: {Number(deal.total_amount || 0).toLocaleString('ru-RU')} ₽
+            </Text>
+            <Group>
+              <Button onClick={payWithYooKassa} loading={yookassaLoading} disabled={isPaid}>
+                Перейти к оплате
+              </Button>
+              <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
+                Я оплатил — проверить
               </Button>
             </Group>
             {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
             <Text size="xs" c="dimmed">
-              После оплаты вы вернётесь на эту страницу, статус обновится автоматически.
+              Сделка активируется только после подтверждения платежа платёжным сервисом.
             </Text>
           </Stack>
         </Paper>
       )}
 
-      {/* Задание: старая сделка в черновике — без онлайн-оплаты */}
+      {/* Задание: ожидание оплаты эскроу */}
+      {!isRental && isCustomer && deal.status === 'pending_escrow' && (
+        <Paper p="md" radius="md" withBorder>
+          <Stack gap="sm">
+            <Text fw={700} size="md">Оплата задания</Text>
+            <Text size="xs" c="dimmed">
+              Оплата через ЮKassa на номинальный счёт. Сделка активируется после подтверждения платежа.
+            </Text>
+            <Group>
+              <Button onClick={payEscrow} loading={yookassaLoading}>
+                Оплатить через ЮKassa
+              </Button>
+              <Button type="button" variant="light" onClick={doDeposit}>
+                Я оплатил — проверить
+              </Button>
+            </Group>
+            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+          </Stack>
+        </Paper>
+      )}
+
+      {/* Задание: legacy черновик */}
       {!isRental && isCustomer && deal.status === 'draft' && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
             <Text fw={700} size="md">Сделка по заданию</Text>
             <Text size="xs" c="dimmed">
-              Активируйте сделку, чтобы исполнитель мог отметить выполнение.
+              Сделка активируется после подтверждения оплаты платёжным сервисом.
             </Text>
-            <Button onClick={doDeposit}>
-              Активировать сделку
-            </Button>
+            <Group>
+              <Button onClick={payWithYooKassa} loading={yookassaLoading}>
+                Перейти к оплате
+              </Button>
+              <Button type="button" variant="light" onClick={doDeposit}>
+                Я оплатил — проверить
+              </Button>
+            </Group>
             {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
           </Stack>
         </Paper>

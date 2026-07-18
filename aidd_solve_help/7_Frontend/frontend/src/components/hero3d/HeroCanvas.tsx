@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
 import { Hero3DSceneContent } from './Hero3DSceneContent'
+import { ScrollFriendlyOrbitControls } from './ScrollFriendlyOrbitControls'
 import type { GameEquipped } from '../GameAvatar'
 
 type Mood = 'idle' | 'happy' | 'like' | 'showoff'
@@ -37,7 +37,7 @@ export function HeroCanvas({ mascot, equipped, mood, compact, onError }: Props) 
     <Canvas
       className="!block !w-full !h-full"
       style={{ width: '100%', height: '100%' }}
-      dpr={[1, 1.5]}
+      dpr={[1, Math.min(1.5, typeof window !== 'undefined' ? window.devicePixelRatio : 1)]}
       camera={{ position: cam.position, fov: cam.fov, near: 0.1, far: 100 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
@@ -49,7 +49,7 @@ export function HeroCanvas({ mascot, equipped, mood, compact, onError }: Props) 
       }}
     >
       <Hero3DSceneContent mascot={mascot} equipped={equipped} mood={mood} />
-      <OrbitControls
+      <ScrollFriendlyOrbitControls
         makeDefault
         enableZoom={false}
         enablePan={false}

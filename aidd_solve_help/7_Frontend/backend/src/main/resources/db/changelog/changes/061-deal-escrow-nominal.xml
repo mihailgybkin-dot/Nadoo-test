@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="061-deal-escrow-nominal" author="platform">
+        <createTable tableName="deal_escrow">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="deal_id" type="uuid">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="payer_user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(14,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="provider_id" type="varchar(32)"/>
+            <column name="external_payment_id" type="varchar(128)"/>
+            <column name="deposit_rub" type="decimal(14,2)"/>
+            <column name="rent_or_task_rub" type="decimal(14,2)"/>
+            <column name="delivery_rub" type="decimal(14,2)"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="held_at" type="timestamptz"/>
+            <column name="settled_at" type="timestamptz"/>
+            <column name="refunded_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="deal_escrow" indexName="ix_deal_escrow_external_payment">
+            <column name="external_payment_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="062-deal-offline-identity-confirm" author="platform">
+        <addColumn tableName="deals">
+            <column name="customer_identity_confirmed_at" type="timestamptz"/>
+            <column name="executor_identity_confirmed_at" type="timestamptz"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

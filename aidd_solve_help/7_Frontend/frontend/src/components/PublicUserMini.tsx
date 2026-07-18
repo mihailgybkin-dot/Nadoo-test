@@ -18,14 +18,6 @@ export function verificationBadgeProps(status: string | undefined): {
       title: 'Верификация по документам',
     }
   }
-  if (s === 'oauth_google') {
-    return {
-      icon: 'login',
-      filled: true,
-      className: 'text-sky-400',
-      title: 'Вход через Google',
-    }
-  }
   if (s === 'not_verified' || !s) {
     return {
       icon: 'shield',

@@ -1,43 +1,76 @@
 package com.solvehelp.platform.web.upload;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.solvehelp.platform.service.UploadService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.file.*;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/upload")
+@RequiredArgsConstructor
 public class UploadController {
 
-    @Value("${app.upload.dir:./uploads}")
-    private String uploadDir;
+    private final UploadService uploadService;
 
-    @PostMapping(consumes = "multipart/form-data")
-    public ResponseEntity<Map<String, String>> upload(@RequestParam("file") MultipartFile file) {
-        if (file.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Файл пустой"));
+    @PostMapping(value = "/upload", consumes = "multipart/form-data")
+    public ResponseEntity<Map<String, String>> upload(@AuthenticationPrincipal UUID userId,
+                                                      @RequestParam("file") MultipartFile file) {
+        if (userId == null) {
+            return ResponseEntity.status(401).build();
         }
-        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
-        String ext = "";
-        int dot = originalName.lastIndexOf('.');
-        if (dot >= 0) ext = originalName.substring(dot);
+        return uploadService.store(userId, file)
+                .map(s -> ResponseEntity.ok(Map.of("url", s.url())))
+                .orElse(ResponseEntity.badRequest().body(Map.of(
+                        "message", "Недопустимый файл. Разрешены JPG, PNG, WEBP, HEIC, PDF до 32 МБ.")));
+    }
 
-        String filename = UUID.randomUUID() + ext;
-        try {
-            Path dir = Paths.get(uploadDir);
-            Files.createDirectories(dir);
-            Path dest = dir.resolve(filename);
-            file.transferTo(dest);
-        } catch (IOException e) {
-            return ResponseEntity.status(500).body(Map.of("message", "Ошибка сохранения: " + e.getMessage()));
+    /** Доступ: публичные картинки объявлений; остальные файлы — владелец/админ. */
+    @GetMapping("/uploads/{filename}")
+    public ResponseEntity<Resource> download(@AuthenticationPrincipal UUID userId,
+                                             @PathVariable String filename) {
+        Optional<Path> publicImg = uploadService.resolvePublicImage(filename);
+        if (publicImg.isPresent()) {
+            return fileResponse(publicImg.get());
         }
-        // Относительный URL — браузер на :3000 подставит origin; не зависит от BASE_URL контейнера
-        String url = "/v1/uploads/" + filename;
-        return ResponseEntity.ok(Map.of("url", url));
+        if (userId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        boolean admin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+        return uploadService.resolveForViewer(userId, filename, admin)
+                .map(this::fileResponse)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    private ResponseEntity<Resource> fileResponse(Path path) {
+        Resource resource = new FileSystemResource(path);
+        String name = path.getFileName().toString().toLowerCase();
+        MediaType type = MediaType.APPLICATION_OCTET_STREAM;
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) {
+            type = MediaType.IMAGE_JPEG;
+        } else if (name.endsWith(".png")) {
+            type = MediaType.IMAGE_PNG;
+        } else if (name.endsWith(".webp")) {
+            type = MediaType.parseMediaType("image/webp");
+        } else if (name.endsWith(".pdf")) {
+            type = MediaType.APPLICATION_PDF;
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                .contentType(type)
+                .body(resource);
     }
 }

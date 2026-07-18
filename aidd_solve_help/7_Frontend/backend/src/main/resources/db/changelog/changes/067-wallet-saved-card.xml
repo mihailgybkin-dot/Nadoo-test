@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="067-wallet-saved-card" author="platform">
+        <addColumn tableName="users">
+            <column name="wallet_payment_method_id" type="varchar(64)"/>
+            <column name="wallet_card_last4" type="varchar(4)"/>
+            <column name="wallet_card_type" type="varchar(32)"/>
+            <column name="wallet_card_title" type="varchar(64)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

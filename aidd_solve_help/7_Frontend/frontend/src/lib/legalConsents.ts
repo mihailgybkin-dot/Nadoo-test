@@ -14,11 +14,24 @@ export const EMPTY_REGISTRATION_CONSENTS: RegistrationConsents = {
   marketing: false,
 }
 
-export function registrationConsentsRequiredOk(consents: RegistrationConsents): boolean {
+export function registrationConsentsRequiredOk(consents: RegistrationConsents, isChild = false): boolean {
+  if (isChild) {
+    return consents.privacyRead
+  }
   return consents.privacyRead && consents.pdConsent && consents.offer && consents.rules
 }
 
-/** Сохранение согласий после успешной регистрации (нужен токен). */
+export function registrationConsentsPayload(consents: RegistrationConsents) {
+  return {
+    privacy_read: consents.privacyRead,
+    pd_consent: consents.pdConsent,
+    offer: consents.offer,
+    rules: consents.rules,
+    marketing: consents.marketing,
+  }
+}
+
+/** @deprecated Согласия фиксируются на бэкенде при register-confirm. */
 export async function postRegistrationConsents(consents: RegistrationConsents): Promise<void> {
   const items: { document_type: string; version: string }[] = [
     { document_type: 'privacy_policy', version: DOC_VERSION },
@@ -32,4 +45,22 @@ export async function postRegistrationConsents(consents: RegistrationConsents): 
   for (const item of items) {
     await api.post('/v1/consents/accept', item)
   }
+}
+
+export type ParentalConsents = {
+  parentalPd: boolean
+  familyRules: boolean
+  offer: boolean
+  rules: boolean
+}
+
+export const EMPTY_PARENTAL_CONSENTS: ParentalConsents = {
+  parentalPd: false,
+  familyRules: false,
+  offer: false,
+  rules: false,
+}
+
+export function parentalConsentsRequiredOk(consents: ParentalConsents): boolean {
+  return consents.parentalPd && consents.familyRules && consents.offer && consents.rules
 }

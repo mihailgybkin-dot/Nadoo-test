@@ -10,6 +10,7 @@ type Me = {
 export function ListingPublishGuard() {
   const [me, setMe] = useState<Me | null>(null)
   const [subLoading, setSubLoading] = useState(false)
+  const [subError, setSubError] = useState('')
 
   useEffect(() => {
     api.get<Me>('/v1/users/me').then(setMe).catch(() => setMe(null))
@@ -37,26 +38,37 @@ export function ListingPublishGuard() {
   if (remaining === 0) {
     const startSubscription = async () => {
       setSubLoading(true)
+      setSubError('')
       try {
-        const res = await api.post<{ confirmation_url?: string }>('/v1/subscriptions/legal/start', {})
-        if (res?.confirmation_url) window.location.href = res.confirmation_url
+        const res = await api.post<{ confirmation_url?: string; message?: string; error?: string }>(
+          '/v1/subscriptions/legal/start',
+          {},
+        )
+        if (res?.confirmation_url) {
+          window.location.href = res.confirmation_url
+          return
+        }
+        setSubError(res?.message || 'Не удалось создать платёж')
+      } catch (e) {
+        setSubError(e instanceof Error ? e.message : 'Ошибка оплаты')
       } finally {
         setSubLoading(false)
       }
     }
     return (
       <div className="glass-panel rounded-xl p-4 border border-primary/30 bg-primary/10 space-y-2">
-        <p className="text-sm font-bold text-on-surface">Лимит 5 объявлений в месяц исчерпан</p>
+        <p className="text-sm font-bold text-on-surface">Лимит 10 объявлений в месяц исчерпан</p>
         <p className="text-xs text-on-surface-variant leading-relaxed">
-          Подключите кабинет юрлица — 299 ₽/мес через ЮKassa для неограниченной публикации.
+          Оформите подписку уровня 3 — 199 ₽/мес через ЮKassa для публикации без лимита.
         </p>
+        {subError && <p className="text-xs text-red-300">{subError}</p>}
         <button
           type="button"
           disabled={subLoading}
           onClick={() => void startSubscription()}
           className="text-sm font-bold text-primary disabled:opacity-50"
         >
-          {subLoading ? 'Создаём платёж…' : 'Подключить подписку 299 ₽/мес →'}
+          {subLoading ? 'Создаём платёж…' : 'Подключить подписку 199 ₽/мес →'}
         </button>
       </div>
     )
@@ -65,7 +77,7 @@ export function ListingPublishGuard() {
   if (typeof remaining === 'number' && remaining > 0 && remaining < 999) {
     return (
       <p className="text-xs text-on-surface-variant">
-        Осталось публикаций в этом месяце: <span className="font-bold text-on-surface">{remaining}</span>
+        Осталось публикаций в этом месяце: <span className="font-bold text-on-surface">{remaining}</span> из 10
       </p>
     )
   }

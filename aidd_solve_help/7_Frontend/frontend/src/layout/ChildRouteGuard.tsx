@@ -28,7 +28,7 @@ type Props = { children: React.ReactNode }
 export default function ChildRouteGuard({ children }: Props) {
   const { token } = useAuth()
   const location = useLocation()
-  const { profile, loading, isChild } = useMeProfile()
+  const { profile, loading, isChild, childOnboardingDone } = useMeProfile()
 
   if (!token) return <>{children}</>
 
@@ -53,7 +53,7 @@ export default function ChildRouteGuard({ children }: Props) {
     if (path === '/app/profile/reviews' || path.startsWith('/app/verification')) {
       return <Navigate to={CHILD_HOME} replace />
     }
-    if (!profile?.child_onboarding_complete && !onboarding) {
+    if (!childOnboardingDone && !onboarding) {
       return <Navigate to={CHILD_ONBOARDING} replace />
     }
     if (isAdultOnlyPath(path)) {

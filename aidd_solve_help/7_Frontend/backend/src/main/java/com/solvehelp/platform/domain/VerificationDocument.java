@@ -22,7 +22,8 @@ public class VerificationDocument {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "file_path", nullable = false, length = 500)
+    /** One path, or up to 3 absolute paths separated by newline. */
+    @Column(name = "file_path", nullable = false, length = 2000)
     private String filePath;
 
     @Column(name = "status", nullable = false, length = 30)

@@ -24,7 +24,6 @@ import { ExecutorChoiceTimerStrip } from '../components/ExecutorChoiceTimerStrip
 import { TaskCounterpartySection } from '../components/TaskCounterpartySection'
 import { TaskDealPanel, type TaskDeal as TaskDealPanelDeal } from '../components/TaskDealPanel'
 import { DealReviewModal } from '../components/DealReviewModal'
-import { DEMO_TASK_LISTINGS, DEMO_TASK_IDS, type DemoExecutor } from '../data/demoTasks'
 
 type Task = {
   id: string
@@ -117,98 +116,10 @@ function normalizeMediaUrl(u: string): string {
   return t
 }
 
-// ─── Блок «Исполнитель» с отзывами ───────────────────────────────
-function ExecutorSection({ executor, th }: { executor: DemoExecutor; th: ReturnType<typeof useAppTheme> }) {
-  const [showAll, setShowAll] = useState(false)
-  const visibleReviews = showAll ? executor.reviews : executor.reviews.slice(0, 2)
-
-  return (
-    <Box style={{ background: th.isDark ? 'rgba(255,255,255,0.04)' : '#ffffff', borderRadius: 16, border: `1px solid ${th.isDark ? 'rgba(255,255,255,0.08)' : '#e9ecef'}`, overflow: 'hidden', marginBottom: 12, boxShadow: th.isDark ? '0 2px 12px rgba(0,0,0,0.3)' : '0 4px 16px rgba(0,0,0,0.08)' }}>
-      <Box style={{ padding: '12px 16px', borderBottom: `1px solid ${th.divider}` }}>
-        <Text fw={700} size="sm" style={{ color: th.textMain }}>Исполнитель</Text>
-      </Box>
-
-      <Box style={{ padding: '14px 16px', borderBottom: `1px solid ${th.divider}` }}>
-        <Box style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-          <Box style={{
-            width: 52, height: 52, borderRadius: '50%',
-            background: executor.color,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 22, fontWeight: 800, color: 'white', flexShrink: 0,
-            boxShadow: `0 4px 12px ${executor.color}55`,
-          }}>
-            {executor.initial}
-          </Box>
-          <Box style={{ flex: 1 }}>
-            <Text fw={800} size="md" style={{ color: th.textMain }}>{executor.name}</Text>
-            <Box style={{ display: 'flex', gap: 12, marginTop: 2, flexWrap: 'wrap' }}>
-              <Text size="xs" style={{ color: th.textMuted }}>⭐ {executor.rating} · {executor.reviewsCount} отзывов</Text>
-              <Text size="xs" style={{ color: th.textMuted }}>📋 {executor.dealsCount} сделок</Text>
-            </Box>
-          </Box>
-        </Box>
-
-        <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <Box style={{ padding: '3px 10px', background: th.isDark ? 'rgba(255,255,255,0.07)' : '#f1f3f5', borderRadius: 20 }}>
-            <Text size="xs" style={{ color: th.textMuted }}>На платформе с {executor.memberSince}</Text>
-          </Box>
-          <Box style={{ padding: '3px 10px', background: th.isDark ? 'rgba(255,255,255,0.07)' : '#f1f3f5', borderRadius: 20 }}>
-            <Text size="xs" style={{ color: th.textMuted }} fw={600}>✓ Верифицирован</Text>
-          </Box>
-        </Box>
-
-        <Text size="sm" style={{ color: th.textSub, lineHeight: 1.5, marginBottom: 10 }}>{executor.bio}</Text>
-
-        {/* Специализации */}
-        <Box style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {executor.specializations.map((s) => (
-            <Box key={s} style={{ padding: '3px 10px', background: th.isDark ? 'rgba(34,139,230,0.1)' : '#e7f5ff', borderRadius: 20, border: `1px solid ${th.isDark ? 'rgba(34,139,230,0.2)' : '#a5d8ff'}` }}>
-              <Text size="xs" c="blue" fw={600}>{s}</Text>
-            </Box>
-          ))}
-        </Box>
-      </Box>
-
-      <Box style={{ padding: '12px 16px' }}>
-        <Text fw={700} size="xs" style={{ color: th.textMuted, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Отзывы об исполнителе
-        </Text>
-        <Box style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {visibleReviews.map((rev, i) => (
-            <Box key={i} style={{ background: th.isDark ? 'rgba(255,255,255,0.04)' : '#f8f9fa', borderRadius: 12, padding: '10px 12px' }}>
-              <Box style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                <Text fw={700} size="sm" style={{ color: th.textMain }}>{rev.author}</Text>
-                <Text size="xs" style={{ color: th.textMuted }}>{rev.date}</Text>
-              </Box>
-              <Box style={{ display: 'flex', gap: 2, marginBottom: 5 }}>
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Text key={s} style={{ fontSize: 12 }}>{s <= rev.stars ? '⭐' : '☆'}</Text>
-                ))}
-              </Box>
-              <Text size="sm" style={{ color: th.textSub, lineHeight: 1.5 }}>{rev.text}</Text>
-            </Box>
-          ))}
-        </Box>
-        {executor.reviews.length > 2 && (
-          <UnstyledButton
-            onClick={() => setShowAll((v) => !v)}
-            style={{ marginTop: 10, width: '100%', textAlign: 'center', padding: '8px', fontSize: 13, fontWeight: 600, color: NADOO.mint }}
-          >
-            {showAll ? 'Скрыть' : `Ещё ${executor.reviews.length - 2} отзыва`}
-          </UnstyledButton>
-        )}
-      </Box>
-    </Box>
-  )
-}
-
 export default function TaskDetail() {
   const { id } = useParams<{ id: string }>()
   const th = useAppTheme()
   const [task, setTask] = useState<Task | null>(null)
-  const [demoExecutor, setDemoExecutor] = useState<DemoExecutor | null>(null)
-  const [demoStatus, setDemoStatus] = useState<'active' | 'completed' | null>(null)
-  const [demoScheduledDate, setDemoScheduledDate] = useState<string | null>(null)
   const [me, setMe] = useState<UserMe | null>(null)
   const [listingDeal, setListingDeal] = useState<DealSummary | null>(null)
   /** Снимок /v1/deals — чтобы «завершено» не зависело только от pickDeal (тип/статус в разном регистре и т.п.). */
@@ -268,18 +179,6 @@ export default function TaskDetail() {
     if (!id) return
     setLoading(true)
     setNotFound(false)
-    setDemoExecutor(null)
-
-    // Демо-данные — без запроса к API
-    if (DEMO_TASK_IDS.has(id)) {
-      const demo = DEMO_TASK_LISTINGS.find((d) => d.id === id)!
-      setTask(demo)
-      setDemoExecutor(demo.executor)
-      setDemoStatus(demo.status)
-      setDemoScheduledDate(demo.scheduledDate)
-      setLoading(false)
-      return
-    }
 
     api.get<Task>(`/v1/task-listings/${id}`)
       .then((listing) => setTask(listing))
@@ -288,7 +187,7 @@ export default function TaskDetail() {
   }, [id])
 
   useEffect(() => {
-    if (!id || !token || DEMO_TASK_IDS.has(id)) {
+    if (!id || !token) {
       setAllDeals([])
       setDealsFetchDone(true)
       return
@@ -390,7 +289,7 @@ export default function TaskDetail() {
 
   useEffect(() => {
     const cid = task?.customer_id?.trim()
-    if (!cid || DEMO_TASK_IDS.has(id ?? '')) {
+    if (!cid) {
       setCustomerProfile(null)
       return
     }
@@ -431,11 +330,10 @@ export default function TaskDetail() {
   }
 
   const reloadTaskFromApi = () => {
-    if (!id || DEMO_TASK_IDS.has(id)) return
+    if (!id) return
     api.get<Task>(`/v1/task-listings/${id}`).then(setTask).catch(() => {})
   }
 
-  const isDemo = id ? DEMO_TASK_IDS.has(id) : false
   const isPaid = listingDeal?.status === 'active' || listingDeal?.status === 'completed'
   const isBooked = listingDeal?.status === 'draft' || isPaid
   const meTrim = me?.id?.trim() ?? ''
@@ -444,7 +342,7 @@ export default function TaskDetail() {
   const dealStatus = listingDeal?.status ?? ''
 
   useEffect(() => {
-    if (isDemo || !task) return
+    if (!task) return
     const choose = shouldShowCustomerExecutorChoice(task.description, task.listing_status)
     const waitingExecutorPick = !isOwner && !isExecutor && !listingDeal && chooseRespondRecorded
     const customerHasResponders = isOwner && choose && !listingDeal && taskChats.length > 0
@@ -455,7 +353,6 @@ export default function TaskDetail() {
     const id2 = window.setInterval(() => setSelectionClock(Date.now()), 1000)
     return () => clearInterval(id2)
   }, [
-    isDemo,
     task,
     task?.listing_status,
     task?.description,
@@ -469,7 +366,7 @@ export default function TaskDetail() {
   // Авто-обновление сделки, чтобы заказчик/исполнитель видели шаги друг друга
   // (например, «Задание выполнено» → pending_confirmation) без ручного перезахода.
   useEffect(() => {
-    if (!token || !id || !task?.customer_id || isDemo) return
+    if (!token || !id || !task?.customer_id) return
     // Поллинг нужен только участникам или в режиме выбора исполнителя, когда ждём появления сделки.
     const isParticipant = isOwner || isExecutor
     const pendingSel = task.listing_status === 'pending_selection'
@@ -504,7 +401,6 @@ export default function TaskDetail() {
     listingDeal?.status,
     isOwner,
     isExecutor,
-    isDemo,
     chooseRespondRecorded,
     reloadTaskChats,
   ])
@@ -670,7 +566,7 @@ export default function TaskDetail() {
     }
   }
 
-  if (loading || (token && task && !isDemo && !dealsFetchDone)) return <Center py="xl"><Loader /></Center>
+  if (loading || (token && task && !dealsFetchDone)) return <Center py="xl"><Loader /></Center>
 
   if (notFound || !task) return (
     <Box style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
@@ -691,8 +587,8 @@ export default function TaskDetail() {
   const cat = parseTaskCategory(task.description)
   const catInfo = TASK_CATEGORY_MAP[cat] ?? TASK_CATEGORY_MAP.other
   const isChooseMode = shouldShowCustomerExecutorChoice(task.description, task.listing_status)
-  const scheduledDate = isDemo ? demoScheduledDate : parseScheduledDate(task.description)
-  const dueAtLabel = !isDemo ? formatTaskDueAt(task.due_at) : null
+  const scheduledDate = parseScheduledDate(task.description)
+  const dueAtLabel = formatTaskDueAt(task.due_at)
   const displayDesc = cleanDescription(task.description)
   const fullAddress = parseFullAddress(task.description)
   const panelBg = th.isDark ? 'rgba(255,255,255,0.04)' : '#ffffff'
@@ -704,7 +600,6 @@ export default function TaskDetail() {
   const hasCompletedTaskDealInListEarly = !!id && listingHasCompletedTaskDeal(allDeals, id)
   const isOwnerCompletedListing =
     isOwner &&
-    !isDemo &&
     (hasCompletedTaskDealInListEarly ||
       dealStatusNormEarly === 'completed' ||
       (listingStEarly === 'archived' && archiveReasonEarly === 'completed'))
@@ -712,7 +607,6 @@ export default function TaskDetail() {
     dealStatusNormEarly === 'completed' || dealStatusNormEarly === 'cancelled'
   /** Исполнитель: ждём выбора ИЛИ уже есть сделка — одна нижняя панель не должна пропадать. */
   const showFixedExecutorFlowDock =
-    !isDemo &&
     !isOwnerCompletedListing &&
     !dealClosedForDock &&
     !!me?.id &&
@@ -725,7 +619,6 @@ export default function TaskDetail() {
    * Для завершённых объявлений панель скрыта — можно просматривать карточку без блокирующего overlay.
    */
   const showFixedCustomerChooseDock =
-    !isDemo &&
     isOwner &&
     !isOwnerCompletedListing &&
     !dealClosedForDock &&
@@ -737,11 +630,7 @@ export default function TaskDetail() {
       : 'pb-28'
 
   let statusBadge: { label: string; color: string; bg: string }
-  if (isDemo) {
-    statusBadge = demoStatus === 'completed'
-      ? { label: 'Завершено', color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
-      : { label: 'В работе', color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
-  } else if (listingDeal) {
+  if (listingDeal) {
     if (isExecutor) {
       if (dealStatus === 'draft') statusBadge = { label: 'Ожидает оплаты', color: '#e67700', bg: '#fff9db' }
       else if (dealStatus === 'active') statusBadge = { label: 'В работе', color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
@@ -899,7 +788,7 @@ export default function TaskDetail() {
               </span>
             </div>
           </div>
-          {isOwner && !isDemo && (
+          {isOwner && (
             <div className="flex gap-2 pt-1 flex-wrap">
               {isOwnerCompletedListing ? (
                 <>
@@ -1001,7 +890,7 @@ export default function TaskDetail() {
         </Box>
 
         {/* Заказчик (разместивший объявление) — с рейтингом, как у исполнителя */}
-        {!isDemo && task.customer_id && (
+        {task.customer_id && (
           <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
             <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>Заказчик</Text>
             <Box style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1056,7 +945,7 @@ export default function TaskDetail() {
           )}
         </Box>
 
-        {!isDemo && listingDeal?.executor_id && (
+        {listingDeal?.executor_id && (
           <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
             <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>Исполнитель</Text>
             <Box style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1091,9 +980,6 @@ export default function TaskDetail() {
 
         {/* Медиа внизу убрали — показываем сверху в hero-карусели */}
 
-        {/* Исполнитель (для демо) */}
-        {demoExecutor && <ExecutorSection executor={demoExecutor} th={th} />}
-
         {/* Карта */}
         <Box style={{ background: panelBg, borderRadius: 16, overflow: 'hidden', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
           <Box style={{ padding: '12px 16px', borderBottom: `1px solid ${th.divider}`, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1120,15 +1006,7 @@ export default function TaskDetail() {
         <Stack gap="sm">
           {bookingError && <Alert color="red" title="Ошибка">{bookingError}</Alert>}
 
-          {isDemo ? (
-            <Box style={{ background: th.isDark ? 'rgba(255,255,255,0.06)' : '#f8f9fa', borderRadius: 14, padding: '12px 16px', textAlign: 'center', border: `1px solid ${th.cardBorder}` }}>
-              <Text size="sm" fw={600} style={{ color: th.textMain }}>📋 Демо-задание</Text>
-              <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
-                {demoStatus === 'completed' ? 'Задание успешно завершено и оплачено' : 'Реальный отклик доступен для объявлений из каталога'}
-              </Text>
-            </Box>
-          ) : (
-            <>
+          <>
               {isOwner && listingDeal && !showFixedCustomerChooseDock && !isOwnerCompletedListing && (
                 <Stack gap="sm">
                   <TaskCounterpartySection deal={listingDeal} meId={me?.id ?? null} variant="page" />
@@ -1173,8 +1051,7 @@ export default function TaskDetail() {
                 </Text>
               )}
 
-            </>
-          )}
+          </>
         </Stack>
 
         {/* Отклики — владелец; в режиме выбора без сделки список дублируется в нижней мини-панели */}
@@ -1231,7 +1108,7 @@ export default function TaskDetail() {
       </div>
 
       {/* Fixed Bottom Action Bar (как в аренде) */}
-      {!isDemo && !isOwner && !isExecutor && !listingDeal && !chooseRespondRecorded && (
+      {!isOwner && !isExecutor && !listingDeal && !chooseRespondRecorded && (
         <div className="fixed bottom-20 left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
           <div className="flex flex-col">
             <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Задание</span>

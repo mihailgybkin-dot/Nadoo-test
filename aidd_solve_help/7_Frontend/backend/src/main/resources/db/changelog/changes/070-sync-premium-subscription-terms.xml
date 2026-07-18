@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="070-sync-premium-subscription-terms" author="platform">
+        <comment>Уровень 3 = подписка 199 ₽/мес; лимит объявлений уровня 2 = 10/мес. Без отдельного кабинета юрлица.</comment>
+        <sql>
+            UPDATE offer_texts
+            SET text = REPLACE(REPLACE(REPLACE(text,
+                'публикация до 5 объявлений/мес',
+                'публикация до 10 объявлений/мес'),
+                'Уровень 3 — кабинет юрлица, подписка 299 ₽/мес через ЮKassa',
+                'Уровень 3 — подписка 199 ₽/мес через ЮKassa (без лимита объявлений)'),
+                'подписка 299',
+                'подписка 199')
+            WHERE text LIKE '%5 объявлений%' OR text LIKE '%299%';
+        </sql>
+        <sql>
+            UPDATE subscriptions
+            SET amount_rub = 199.00
+            WHERE amount_rub = 299.00 AND status = 'active' AND yookassa_payment_id LIKE 'bootstrap-%';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

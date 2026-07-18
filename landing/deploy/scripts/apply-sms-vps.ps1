@@ -1,0 +1,33 @@
+# Применить SMS.ru на VPS и перезапустить backend
+$ErrorActionPreference = 'Stop'
+Import-Module Posh-SSH
+
+$DeployRoot = Split-Path $PSScriptRoot -Parent
+$InfraEnv = Join-Path (Resolve-Path (Join-Path $DeployRoot '..\..\aidd_solve_help\7_Frontend\infra')).Path '.env.vps'
+$cfg = @{}
+Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object {
+  if ($_ -match '^([^#=]+)=(.*)$') { $cfg[$matches[1].Trim()] = $matches[2].Trim().Trim('"').Trim("'") }
+}
+$sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
+$cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+Set-SFTPItem -SessionId $sf.SessionId -Path $InfraEnv -Destination /root/ -Force
+Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
+
+$steps = @(
+  'cp /root/.env.vps /opt/nadoo/infra/.env',
+  'grep -E "^SMS_" /opt/nadoo/infra/.env | sed "s/API_KEY=.*/API_KEY=***/"',
+  'cd /opt/nadoo/infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend',
+  'for i in $(seq 1 60); do if curl -sf http://127.0.0.1:8080/v1/actuator/health | grep -q UP; then docker compose -f /opt/nadoo/infra/docker-compose.yml -f /opt/nadoo/infra/docker-compose.prod.yml exec -T backend printenv SMS_ENABLED SMS_API_URL; exit 0; fi; sleep 5; done; exit 1'
+)
+foreach ($step in $steps) {
+  Write-Host ">> $step" -ForegroundColor DarkGray
+  $r = Invoke-SSHCommand -SessionId $s.SessionId -Command $step -TimeOut 900
+  if ($r.Output) { $r.Output | ForEach-Object { Write-Host $_ } }
+  if ($r.ExitStatus -ne 0) { throw "Failed: $step" }
+}
+
+Remove-SSHSession -SessionId $s.SessionId | Out-Null
+Write-Host 'SMS config applied.' -ForegroundColor Green

@@ -28,7 +28,8 @@ public class ListingsService {
     private final UserRepository userRepository;
     private final DealRepository dealRepository;
     private final DealChatRepository dealChatRepository;
-    private final DemoWalletService demoWalletService;
+    private final WalletService walletService;
+    private final EscrowPaymentService escrowPaymentService;
     private final VerificationLevelService verificationLevelService;
 
     public boolean canPublishListing(UUID userId) {
@@ -51,6 +52,7 @@ public class ListingsService {
                 .latitude(lat)
                 .longitude(lon)
                 .pricePerPeriod(pricePerPeriod)
+                .moderationStatus("approved")
                 .build();
         RentalListing saved = rentalListingRepository.save(r);
         verificationLevelService.recordListingPublished(userId, "rental", saved.getId());
@@ -80,10 +82,11 @@ public class ListingsService {
                 .primaryImageUrl(primaryImageUrl)
                 .mediaUrlsJson(mediaUrlsJson)
                 .listingStatus("open")
+                .moderationStatus("approved")
                 .build();
         t = taskListingRepository.save(t);
-        String ledgerTitle = firstLineTitle(description);
-        if (!demoWalletService.freezeTaskEscrow(userId, reward, t.getId(), ledgerTitle)) {
+        String ledgerTitle = "Заморозка под задание: " + taskListingDisplayTitle(description);
+        if (!escrowPaymentService.holdFromWalletForTaskListing(userId, reward, t.getId(), ledgerTitle)) {
             taskListingRepository.delete(t);
             return Optional.empty();
         }
@@ -125,6 +128,9 @@ public class ListingsService {
             return Optional.empty();
         }
         RentalListing r = opt.get();
+        if (!isModerationVisibleForRental(r, viewerId)) {
+            return Optional.empty();
+        }
         if (!"archived".equals(r.getListingStatus())) {
             return Optional.of(r);
         }
@@ -277,6 +283,9 @@ public class ListingsService {
         Optional<TaskListing> opt = taskListingRepository.findById(id);
         if (opt.isEmpty()) return Optional.empty();
         TaskListing t = opt.get();
+        if (!isModerationVisibleForTask(t, viewerId)) {
+            return Optional.empty();
+        }
         if ("archived".equals(t.getListingStatus())) {
             if (viewerId != null && viewerId.equals(t.getCustomerId())) {
                 return Optional.of(t);
@@ -316,7 +325,7 @@ public class ListingsService {
         /** Задание с выбранным исполнителем (listing_status = active): не показываем посторонним. */
         if ("active".equals(t.getListingStatus())) {
             boolean openDeal = dealRepository.existsByTaskListingIdAndStatusIn(id,
-                    List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                    List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
             if (openDeal) {
                 if (viewerId == null) {
                     return Optional.empty();
@@ -327,7 +336,7 @@ public class ListingsService {
                 boolean isExecutorOnDeal = dealRepository.findByTaskListingId(id).stream()
                         .filter(d -> "task".equals(d.getDealType()))
                         .anyMatch(d -> viewerId.equals(d.getExecutorId())
-                                && List.of("draft", "active", "pending_confirmation", "pending_payment").contains(d.getStatus()));
+                                && List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow").contains(d.getStatus()));
                 if (isExecutorOnDeal) {
                     return Optional.of(t);
                 }
@@ -350,9 +359,13 @@ public class ListingsService {
         if (t == null || !ownerId.equals(t.getCustomerId())) return false;
         if ("archived".equals(t.getListingStatus())) return false;
         boolean blocked = dealRepository.existsByTaskListingIdAndStatusIn(listingId,
-                List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
         if (blocked) return false;
-        demoWalletService.unfreezeTaskEscrow(ownerId, t.getRewardAmount(), listingId, firstLineTitle(t.getDescription()));
+        BigDecimal reward = t.getRewardAmount() != null ? t.getRewardAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        if (reward.compareTo(BigDecimal.ZERO) > 0) {
+            escrowPaymentService.releaseTaskListingHold(
+                    ownerId, listingId, reward, "Снятие задания с публикации");
+        }
         boolean completedDeal = dealRepository.existsByTaskListingIdAndStatusIn(listingId,
                 List.of("completed"));
         t.setListingStatus("archived");
@@ -428,7 +441,7 @@ public class ListingsService {
 
         // Если уже есть незавершённая сделка — правки ограничиваем.
         boolean blocked = dealRepository.existsByTaskListingIdAndStatusIn(listingId,
-                List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
         if (blocked) {
             return Optional.empty();
         }
@@ -462,40 +475,43 @@ public class ListingsService {
                 return Optional.empty();
             }
             BigDecimal prev = t.getRewardAmount() != null ? t.getRewardAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            if (next.compareTo(prev) != 0 && !"archived".equals(t.getListingStatus())) {
-                BigDecimal delta = next.subtract(prev);
-                String ledgerTitle = firstLineTitle(description != null ? description : t.getDescription());
-                if (delta.compareTo(BigDecimal.ZERO) > 0) {
-                    boolean ok = demoWalletService.freezeTaskEscrow(ownerId, delta, listingId, "Дозаморозка: " + ledgerTitle);
-                    if (!ok) {
+            if (next.compareTo(prev) != 0) {
+                if (next.compareTo(prev) > 0) {
+                    BigDecimal diff = next.subtract(prev);
+                    if (!walletService.freezeTaskEscrow(ownerId, diff, listingId,
+                            "Дозаморозка под задание: " + taskListingDisplayTitle(t.getDescription()))) {
                         return Optional.empty();
                     }
                 } else {
-                    demoWalletService.unfreezeTaskEscrow(ownerId, delta.abs(), listingId, "Разморозка: " + ledgerTitle);
+                    walletService.unfreezeTaskEscrow(ownerId, prev.subtract(next), listingId,
+                            "Разморозка при уменьшении вознаграждения");
                 }
+                t.setRewardAmount(next);
+            } else {
+                t.setRewardAmount(next);
             }
-            t.setRewardAmount(next);
         }
 
         return Optional.of(taskListingRepository.save(t));
     }
 
     /**
-     * Позиции заморозки для кошелька: активные объявления заказчика (эскроу = вознаграждение).
+     * Позиции заморозки для кошелька: открытые задания заказчика с замороженным вознаграждением.
      */
     public List<java.util.Map<String, Object>> frozenHoldsForCustomer(UUID customerId) {
         return taskListingRepository.findByCustomerId(customerId).stream()
-                .filter(t -> !"archived".equals(t.getListingStatus()))
-                .filter(t -> t.getRewardAmount() != null && t.getRewardAmount().compareTo(BigDecimal.ZERO) > 0)
+                .filter(t -> {
+                    String st = t.getListingStatus() != null ? t.getListingStatus() : "open";
+                    return ("open".equals(st) || "pending_selection".equals(st) || "active".equals(st))
+                            && t.getRewardAmount() != null
+                            && t.getRewardAmount().compareTo(BigDecimal.ZERO) > 0;
+                })
                 .map(t -> {
                     java.util.Map<String, Object> m = new java.util.HashMap<>();
                     m.put("kind", "task_escrow");
                     m.put("task_listing_id", t.getId().toString());
-                    m.put("amount_rub", t.getRewardAmount().toPlainString());
+                    m.put("amount_rub", t.getRewardAmount().setScale(2, RoundingMode.HALF_UP).toPlainString());
                     m.put("title", taskListingDisplayTitle(t.getDescription()));
-                    Optional<Deal> dealOpt = dealRepository.findFirstByTaskListingIdOrderByStartedAtDesc(t.getId());
-                    dealOpt.filter(d -> !"completed".equals(d.getStatus()))
-                            .ifPresent(d -> m.put("deal_id", d.getId().toString()));
                     return m;
                 })
                 .toList();
@@ -516,5 +532,43 @@ public class ListingsService {
         int nl = description.indexOf('\n');
         String first = (nl > 0 ? description.substring(0, nl) : description).trim();
         return first.isEmpty() ? "Задание" : first;
+    }
+
+    private boolean isModerationVisibleForRental(RentalListing r, UUID viewerId) {
+        String ms = r.getModerationStatus() != null ? r.getModerationStatus() : "approved";
+        if ("approved".equals(ms)) {
+            return true;
+        }
+        if (viewerId != null && viewerId.equals(r.getOwnerId())) {
+            return true;
+        }
+        if (viewerId != null && dealRepository.isUserInRentalDeal(r.getId(), viewerId)) {
+            return true;
+        }
+        return false;
+    }
+
+    private boolean isModerationVisibleForTask(TaskListing t, UUID viewerId) {
+        String ms = t.getModerationStatus() != null ? t.getModerationStatus() : "approved";
+        if ("approved".equals(ms)) {
+            return true;
+        }
+        if (viewerId != null && viewerId.equals(t.getCustomerId())) {
+            return true;
+        }
+        if (viewerId != null) {
+            boolean onDeal = dealRepository.findByTaskListingId(t.getId()).stream()
+                    .anyMatch(d -> viewerId.equals(d.getCustomerId())
+                            || viewerId.equals(d.getExecutorId())
+                            || viewerId.equals(d.getTenantId())
+                            || viewerId.equals(d.getLandlordId()));
+            if (onDeal) {
+                return true;
+            }
+            if (dealChatRepository.findByTaskListingIdAndResponderId(t.getId(), viewerId).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

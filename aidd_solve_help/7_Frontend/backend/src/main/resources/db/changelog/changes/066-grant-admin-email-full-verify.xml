@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Владелец: админ + полная верификация (уровни 1–3) -->
+    <changeSet id="066-grant-admin-mihailgybkin-role-verify" author="platform">
+        <sql>
+            UPDATE users
+            SET role = 'ADMIN',
+                verification_status = 'verified',
+                verification_level = 3,
+                email_verified = true,
+                email_verified_at = COALESCE(email_verified_at, NOW()),
+                account_type = 'legal_entity',
+                pep_consent_at = COALESCE(pep_consent_at, NOW()),
+                account_status = 'active'
+            WHERE LOWER(email) = LOWER('mihailgybkin@mail.ru');
+        </sql>
+    </changeSet>
+
+    <changeSet id="066-grant-admin-mihailgybkin-consents" author="platform">
+        <sql>
+            INSERT INTO user_consents (id, user_id, document_type, document_version, accepted_at)
+            SELECT gen_random_uuid(), u.id, d.doc_type, '1.1', NOW()
+            FROM users u
+            CROSS JOIN (VALUES
+                ('privacy_policy'),
+                ('pd_consent'),
+                ('public_offer'),
+                ('listing_rules'),
+                ('pep_consent'),
+                ('marketing')
+            ) AS d(doc_type)
+            WHERE LOWER(u.email) = LOWER('mihailgybkin@mail.ru')
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_consents c
+                  WHERE c.user_id = u.id AND c.document_type = d.doc_type
+              );
+        </sql>
+    </changeSet>
+
+    <changeSet id="066-grant-admin-mihailgybkin-offer" author="platform">
+        <sql>
+            INSERT INTO offers (id, user_id, signed_at, document_version)
+            SELECT gen_random_uuid(), u.id, NOW(), '1.1'
+            FROM users u
+            WHERE LOWER(u.email) = LOWER('mihailgybkin@mail.ru')
+              AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.user_id = u.id);
+        </sql>
+    </changeSet>
+
+    <changeSet id="066-grant-admin-mihailgybkin-subscription" author="platform">
+        <sql>
+            INSERT INTO subscriptions (id, user_id, status, amount_rub, period_start, period_end, created_at, yookassa_payment_id)
+            SELECT gen_random_uuid(), u.id, 'active', 299.00, NOW(), NOW() + INTERVAL '10 years', NOW(), 'bootstrap-owner'
+            FROM users u
+            WHERE LOWER(u.email) = LOWER('mihailgybkin@mail.ru')
+              AND NOT EXISTS (
+                  SELECT 1 FROM subscriptions s
+                  WHERE s.user_id = u.id AND s.status = 'active'
+                    AND (s.period_end IS NULL OR s.period_end &gt; NOW())
+              );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

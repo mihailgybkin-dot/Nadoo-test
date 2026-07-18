@@ -1,5 +1,7 @@
 package com.solvehelp.platform.security;
 
+import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,8 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 @Component
@@ -22,6 +24,7 @@ import java.util.stream.Stream;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -31,8 +34,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (auth != null && auth.startsWith("Bearer ")) {
             String token = auth.substring(7);
             try {
-                JwtUtil.JwtClaims claims = jwtUtil.parseToken(token);
-                String role = claims.role() != null ? "ROLE_" + claims.role() : "ROLE_USER";
+                JwtUtil.JwtClaims claims = jwtUtil.parseToken(token, JwtUtil.TYPE_ACCESS);
+                Optional<User> userOpt = userRepository.findById(claims.userId());
+                if (userOpt.isEmpty() || !userOpt.get().isAccountActive()) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                User user = userOpt.get();
+                String roleName = user.getRole() != null ? user.getRole() : "USER";
+                String role = "ROLE_" + roleName;
                 List<SimpleGrantedAuthority> authorities = Stream.of(role)
                         .map(SimpleGrantedAuthority::new)
                         .toList();

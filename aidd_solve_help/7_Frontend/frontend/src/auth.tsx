@@ -1,63 +1,129 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
-
-const TOKEN_KEY = 'solvehelp_token'
-const PHONE_KEY = 'solvehelp_phone'
-
-function safeGetItem(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function safeSetItem(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    /* private mode / sandbox */
-  }
-}
-
-function safeRemoveItem(key: string) {
-  try {
-    localStorage.removeItem(key)
-  } catch {
-    /* ignore */
-  }
-}
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import {
+  isCapacitorNative,
+  loadAuthFromStorage,
+  persistAuthToStorage,
+  clearAuthStorage,
+  getTokenSync,
+  getRefreshSync,
+} from './lib/authStorage'
+import {
+  ensureValidAccessToken,
+  msUntilAccessRefresh,
+  onAccessTokenRefreshed,
+  refreshAccessToken,
+} from './lib/authSession'
+import { isAccessTokenStale } from './lib/jwt'
 
 type AuthContextType = {
   token: string | null
   phone: string | null
-  setAuth: (token: string, phone?: string) => void
+  setAuth: (token: string, phone?: string, refreshToken?: string) => void
   logout: () => void
+  /** false до завершения восстановления сессии из storage / refresh. */
+  sessionReady: boolean
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => safeGetItem(TOKEN_KEY))
-  const [phone, setPhone] = useState<string | null>(() => safeGetItem(PHONE_KEY))
+  const [token, setToken] = useState<string | null>(() => getTokenSync())
+  const [phone, setPhone] = useState<string | null>(null)
+  const [sessionReady, setSessionReady] = useState(false)
+  const refreshTimerRef = useRef<number | null>(null)
 
-  const setAuth = useCallback((newToken: string, newPhone?: string) => {
-    setToken(newToken)
-    safeSetItem(TOKEN_KEY, newToken)
-    if (newPhone != null) {
-      setPhone(newPhone)
-      safeSetItem(PHONE_KEY, newPhone)
+  const scheduleRefresh = useCallback((access: string | null) => {
+    if (refreshTimerRef.current != null) {
+      window.clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = null
+    }
+    if (!access || !getRefreshSync()) return
+    refreshTimerRef.current = window.setTimeout(() => {
+      void refreshAccessToken(resolveApiBaseUrl()).then((next) => {
+        if (next) {
+          setToken(next)
+          scheduleRefresh(next)
+        }
+      })
+    }, msUntilAccessRefresh(access))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const { token: stored, phone: storedPhone, refresh } = await loadAuthFromStorage()
+      if (cancelled) return
+      if (storedPhone) setPhone(storedPhone)
+
+      const baseUrl = resolveApiBaseUrl()
+      let access = stored ?? getTokenSync()
+      if (refresh && isAccessTokenStale(access)) {
+        const renewed = await ensureValidAccessToken(access, baseUrl)
+        if (renewed && !cancelled) access = renewed
+      }
+      if (!cancelled) {
+        setToken(access)
+        setSessionReady(true)
+        scheduleRefresh(access)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [scheduleRefresh])
+
+  useEffect(() => {
+    return onAccessTokenRefreshed((access) => {
+      setToken(access)
+      scheduleRefresh(access)
+    })
+  }, [scheduleRefresh])
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      const access = getTokenSync()
+      if (!access || !getRefreshSync()) return
+      if (!isAccessTokenStale(access)) return
+      void ensureValidAccessToken(access, resolveApiBaseUrl()).then((next) => {
+        if (next) setToken(next)
+      })
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current != null) window.clearTimeout(refreshTimerRef.current)
     }
   }, [])
 
+  const setAuth = useCallback((newToken: string, newPhone?: string, refreshToken?: string) => {
+    setToken(newToken)
+    void persistAuthToStorage(newToken, newPhone, refreshToken)
+    if (newPhone != null) {
+      setPhone(newPhone)
+    }
+    scheduleRefresh(newToken)
+  }, [scheduleRefresh])
+
   const logout = useCallback(() => {
+    const refresh = getRefreshSync()
+    if (refresh) {
+      void fetch(`${resolveApiBaseUrl().replace(/\/$/, '')}/v1/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refresh }),
+      }).catch(() => {})
+    }
     setToken(null)
     setPhone(null)
-    safeRemoveItem(TOKEN_KEY)
-    safeRemoveItem(PHONE_KEY)
+    void clearAuthStorage()
   }, [])
 
   return (
-    <AuthContext.Provider value={{ token, phone, setAuth, logout }}>
+    <AuthContext.Provider value={{ token, phone, setAuth, logout, sessionReady }}>
       {children}
     </AuthContext.Provider>
   )
@@ -92,9 +158,43 @@ export type ApiRequestError = Error & { code?: string; status?: number }
 
 const GATEWAY_RETRY_STATUSES = new Set([502, 503, 504])
 const GATEWAY_RETRY_MS = 4000
+const NETWORK_RETRY_MS = 2500
 /** Бэкенд в Docker после рестарта поднимается ~1–2 мин — ждём nginx→backend. */
 const GATEWAY_MAX_ATTEMPTS = 25
 const MUTATION_GATEWAY_MAX_ATTEMPTS = 3
+const NETWORK_MAX_ATTEMPTS = 3
+
+function networkUnavailableMessage(): string {
+  return 'Нет связи с сервером. Проверьте интернет (особенно на мобильной сети) и попробуйте снова.'
+}
+
+function isBusinessForbidden403(text: string): boolean {
+  try {
+    const j = JSON.parse(text) as { error?: string }
+    const code = (j.error ?? '').toLowerCase()
+    return (
+      code === 'forbidden' ||
+      code === 'cancel_forbidden' ||
+      code.startsWith('forbidden_') ||
+      code === 'user_not_found' ||
+      code === 'account_deleted' ||
+      code === 'session_revoked'
+    )
+  } catch {
+    return false
+  }
+}
+
+function shouldTryRefreshOn403(text: string): boolean {
+  if (!text.trim()) return true
+  try {
+    const j = JSON.parse(text) as { error?: string }
+    const code = (j.error ?? '').toLowerCase()
+    return code === 'unauthorized'
+  } catch {
+    return !isBusinessForbidden403(text)
+  }
+}
 
 function gatewayUnavailableMessage(status: number): string {
   return status === 502
@@ -128,27 +228,27 @@ function throwParsedHttpError(text: string, status: number): never {
 
 async function fetchWithGatewayRetry(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const method = init?.method?.toUpperCase() ?? 'GET'
-  const maxAttempts = method === 'GET' || method === 'HEAD' ? GATEWAY_MAX_ATTEMPTS : MUTATION_GATEWAY_MAX_ATTEMPTS
+  const maxAttempts =
+    method === 'GET' || method === 'HEAD' ? GATEWAY_MAX_ATTEMPTS : MUTATION_GATEWAY_MAX_ATTEMPTS
+  const networkAttempts = NETWORK_MAX_ATTEMPTS
   let last: Response | null = null
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const res = await fetch(input, init)
-    if (!GATEWAY_RETRY_STATUSES.has(res.status)) return res
-    last = res
+    try {
+      const res = await fetch(input, init)
+      if (!GATEWAY_RETRY_STATUSES.has(res.status)) return res
+      last = res
+    } catch {
+      if (attempt < networkAttempts - 1) {
+        await new Promise((r) => setTimeout(r, NETWORK_RETRY_MS))
+        continue
+      }
+      throw new Error(networkUnavailableMessage())
+    }
     if (attempt < maxAttempts - 1) {
       await new Promise((r) => setTimeout(r, GATEWAY_RETRY_MS))
     }
   }
   return last!
-}
-
-function isCapacitorNative(): boolean {
-  if (typeof window === 'undefined') return false
-  const c = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
-  try {
-    return Boolean(c?.isNativePlatform?.())
-  } catch {
-    return false
-  }
 }
 
 export function resolveApiBaseUrl(): string {
@@ -169,16 +269,17 @@ export function resolveApiBaseUrl(): string {
   if (!import.meta.env.PROD || typeof window === 'undefined') return ''
 
   if (isCapacitorNative()) {
-    // Android emulator → 10.0.2.2. Любое физическое устройство (Android/iPhone): VITE_API_BASE_URL при сборке
-    // (scripts/ensure-capacitor-api-url.* → http://<LAN>:8080). Без этого iOS/Android не попадут в Docker на ПК.
-    try {
-      const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
-      if (plat === 'android') return 'http://10.0.2.2:8080'
-      if (plat === 'ios') return ''
-    } catch {
-      /* ignore */
+    // Production native: задайте VITE_API_BASE_URL=https://api.<домен> при сборке.
+    // Dev/debug: scripts/ensure-capacitor-api-url.ps1 подставляет http://<LAN>:8080.
+    if (import.meta.env.DEV) {
+      try {
+        const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
+        if (plat === 'android') return 'http://10.0.2.2:8080'
+      } catch {
+        /* ignore */
+      }
     }
-    return 'http://10.0.2.2:8080'
+    return ''
   }
 
   const { protocol } = window.location
@@ -186,8 +287,46 @@ export function resolveApiBaseUrl(): string {
   return ''
 }
 
+async function tryRefreshAccessToken(baseUrl: string): Promise<string | null> {
+  return refreshAccessToken(baseUrl)
+}
+
+function shouldForceLogoutOnError(status: number, text: string): boolean {
+  if (status !== 403) return false
+  try {
+    const j = JSON.parse(text) as { error?: string; message?: string }
+    const code = (j.error ?? '').toLowerCase()
+    // user_not_found больше не выкидывает — часто это бизнес-ошибка API, не «аккаунт удалён»
+    return code === 'account_deleted' || code === 'session_revoked'
+  } catch {
+    return false
+  }
+}
+
+async function forceLogoutIfNeeded(status: number, text: string): Promise<void> {
+  if (!shouldForceLogoutOnError(status, text)) return
+  const hadToken = !!getTokenSync() || !!getRefreshSync()
+  await clearAuthStorage()
+  if (hadToken) window.location.href = '/app/auth/register-request'
+}
+
+async function tryRefreshAndRetry<T>(
+  status: number,
+  text: string,
+  retried: boolean,
+  baseUrl: string,
+  retry: () => Promise<T>,
+): Promise<T | null> {
+  if (retried || !getRefreshSync()) return null
+  const authStatus = status === 401 || (status === 403 && shouldTryRefreshOn403(text))
+  if (!authStatus) return null
+  const newToken = await tryRefreshAccessToken(baseUrl)
+  if (!newToken) return null
+  return retry()
+}
+
 export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
-  const getToken = () => safeGetItem(TOKEN_KEY)
+  const getToken = () => getTokenSync()
   function assertNativeIosHasApiBase() {
     if (!baseUrl?.trim() && isCapacitorNative()) {
       const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
@@ -208,7 +347,7 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
     return `${base}${p}`
   }
 
-  async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  async function request<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
     assertNativeIosHasApiBase()
     const token = getToken()
     const headers: HeadersInit = {
@@ -218,19 +357,23 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
     if (token) (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`
 
     const res = await fetchWithGatewayRetry(url(path), { ...options, headers })
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.clone().text()
+      await forceLogoutIfNeeded(res.status, text)
+      const retriedRes = await tryRefreshAndRetry(res.status, text, retried, baseUrl, () =>
+        request<T>(path, options, true),
+      )
+      if (retriedRes !== null) return retriedRes
+    }
     if (res.status === 401) {
-      const hadToken = !!getToken()
-      safeRemoveItem(TOKEN_KEY)
+      const hadToken = !!getToken() || !!getRefreshSync()
+      void clearAuthStorage()
       if (hadToken) window.location.href = '/app/auth/register-request'
       throw new Error('Unauthorized')
     }
     if (!res.ok) {
       const text = await res.text()
-      if (res.status === 403) {
-        const hadToken = !!getToken()
-        safeRemoveItem(TOKEN_KEY)
-        if (hadToken) window.location.href = '/app/auth/register-request'
-      }
+      await forceLogoutIfNeeded(res.status, text)
       throwParsedHttpError(text, res.status)
     }
     const contentType = res.headers.get('content-type')
@@ -238,25 +381,29 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
     return undefined as T
   }
 
-  async function postForm<T>(path: string, formData: FormData): Promise<T> {
+  async function postForm<T>(path: string, formData: FormData, retried = false): Promise<T> {
     assertNativeIosHasApiBase()
     const token = getToken()
     const headers: HeadersInit = {}
     if (token) (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`
     const res = await fetchWithGatewayRetry(url(path), { method: 'POST', body: formData, headers })
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.clone().text()
+      await forceLogoutIfNeeded(res.status, text)
+      const retriedRes = await tryRefreshAndRetry(res.status, text, retried, baseUrl, () =>
+        postForm<T>(path, formData, true),
+      )
+      if (retriedRes !== null) return retriedRes
+    }
     if (res.status === 401) {
-      const hadToken = !!getToken()
-      safeRemoveItem(TOKEN_KEY)
+      const hadToken = !!getToken() || !!getRefreshSync()
+      void clearAuthStorage()
       if (hadToken) window.location.href = '/app/auth/register-request'
       throw new Error('Unauthorized')
     }
     if (!res.ok) {
       const text = await res.text()
-      if (res.status === 403) {
-        const hadToken = !!getToken()
-        safeRemoveItem(TOKEN_KEY)
-        if (hadToken) window.location.href = '/app/auth/register-request'
-      }
+      await forceLogoutIfNeeded(res.status, text)
       throwParsedHttpError(text, res.status)
     }
     const contentType = res.headers.get('content-type')

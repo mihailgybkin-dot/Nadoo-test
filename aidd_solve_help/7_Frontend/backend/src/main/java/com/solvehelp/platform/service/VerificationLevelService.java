@@ -9,6 +9,7 @@ import com.solvehelp.platform.repository.UserConsentRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.YearMonth;
@@ -21,8 +22,9 @@ public class VerificationLevelService {
 
     public static final int LEVEL_PHONE = 1;
     public static final int LEVEL_IDENTIFIED = 2;
+    /** Уровень 3 — активная подписка после уровня 2. */
     public static final int LEVEL_LEGAL = 3;
-    public static final int MONTHLY_LISTING_LIMIT = 5;
+    public static final int MONTHLY_LISTING_LIMIT = 10;
 
     private static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
 
@@ -31,6 +33,7 @@ public class VerificationLevelService {
     private final UserConsentRepository userConsentRepository;
     private final ListingPublishEventRepository listingPublishEventRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final BeneficiaryService beneficiaryService;
 
     public int levelOf(UUID userId) {
         return userRepository.findById(userId).map(User::getVerificationLevel).orElse(LEVEL_PHONE);
@@ -64,10 +67,7 @@ public class VerificationLevelService {
         if (u == null || u.getVerificationLevel() < LEVEL_IDENTIFIED) {
             return false;
         }
-        if (u.getVerificationLevel() >= LEVEL_LEGAL && hasActiveLegalSubscription(userId)) {
-            return true;
-        }
-        if ("legal_entity".equals(u.getAccountType()) && hasActiveLegalSubscription(userId)) {
+        if (hasActiveLegalSubscription(userId)) {
             return true;
         }
         return countListingsThisMonth(userId) < MONTHLY_LISTING_LIMIT;
@@ -84,10 +84,7 @@ public class VerificationLevelService {
     public int remainingListingsThisMonth(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
         if (u == null) return 0;
-        if (u.getVerificationLevel() >= LEVEL_LEGAL && hasActiveLegalSubscription(userId)) {
-            return Integer.MAX_VALUE;
-        }
-        if ("legal_entity".equals(u.getAccountType()) && hasActiveLegalSubscription(userId)) {
+        if (hasActiveLegalSubscription(userId)) {
             return Integer.MAX_VALUE;
         }
         return Math.max(0, MONTHLY_LISTING_LIMIT - countListingsThisMonth(userId));
@@ -102,17 +99,47 @@ public class VerificationLevelService {
                 .build());
     }
 
-    /** Пересчёт уровня 2 после документа, оферты, согласия ПДн и email. */
+    /**
+     * Синхронизация уровня 3 с подпиской:
+     * активная подписка + уровень ≥ 2 → уровень 3;
+     * подписка истекла, а уровень был 3 → откат на 2.
+     */
+    @Transactional
+    public void syncLegalLevelFromSubscription(UUID userId) {
+        User u = userRepository.findById(userId).orElse(null);
+        if (u == null) return;
+        int level = u.getVerificationLevel() != null ? u.getVerificationLevel() : LEVEL_PHONE;
+        if (hasActiveLegalSubscription(userId)) {
+            if (level >= LEVEL_IDENTIFIED && level < LEVEL_LEGAL) {
+                u.setVerificationLevel(LEVEL_LEGAL);
+                userRepository.save(u);
+            }
+        } else if (level >= LEVEL_LEGAL) {
+            u.setVerificationLevel(LEVEL_IDENTIFIED);
+            userRepository.save(u);
+        }
+    }
+
+    /**
+     * Пересчёт уровня 2: документ + оферта + ПДн + email + ИНН и реквизиты выплат.
+     * Без ИНН/реквизитов уровень 2 не подтверждается; при их отсутствии — откат с 2 на 1.
+     */
     public void refreshIdentifiedLevel(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
         if (u == null) return;
         if (u.getVerificationLevel() >= LEVEL_LEGAL) return;
         boolean docOk = "verified".equalsIgnoreCase(u.getVerificationStatus())
                 || "VERIFIED".equalsIgnoreCase(u.getVerificationStatus());
-        boolean offerOk = !offerRepository.findByUserIdOrderBySignedAtDesc(userId).isEmpty();
+        boolean offerOk = !offerRepository.findByUserIdOrderBySignedAtDesc(userId).isEmpty()
+                || userConsentRepository.existsByUserIdAndDocumentType(userId, "public_offer");
         boolean pdConsent = userConsentRepository.existsByUserIdAndDocumentType(userId, "pd_consent");
-        if (docOk && offerOk && pdConsent && u.isEmailVerified()) {
+        boolean requisitesOk = beneficiaryService.hasCompleteRequisites(userId);
+        if (docOk && offerOk && pdConsent && u.isEmailVerified() && requisitesOk) {
             u.setVerificationLevel(LEVEL_IDENTIFIED);
+            userRepository.save(u);
+        } else if (u.getVerificationLevel() != null && u.getVerificationLevel() >= LEVEL_IDENTIFIED
+                && !requisitesOk) {
+            u.setVerificationLevel(LEVEL_PHONE);
             userRepository.save(u);
         }
     }
@@ -124,11 +151,11 @@ public class VerificationLevelService {
         }
         if (u.getVerificationLevel() < LEVEL_IDENTIFIED) {
             return new OptionalPublishBlock(true, "verification_required",
-                    "Для публикации объявлений пройдите верификацию: документ, email, оферта и согласие на обработку ПДн");
+                    "Для публикации объявлений пройдите верификацию: документ, email, ИНН и реквизиты выплат, оферта и согласие на обработку ПДн");
         }
         if (!canPublishListing(userId)) {
             return new OptionalPublishBlock(true, "quota_exceeded",
-                    "Лимит 5 объявлений в месяц исчерпан. Подключите кабинет юрлица — 299 ₽/мес");
+                    "Лимит 10 объявлений в месяц исчерпан. Оформите подписку — 199 ₽/мес");
         }
         return new OptionalPublishBlock(false, null, null);
     }

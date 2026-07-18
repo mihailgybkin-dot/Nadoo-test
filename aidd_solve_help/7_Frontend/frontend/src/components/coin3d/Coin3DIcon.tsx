@@ -6,7 +6,7 @@ type Props = {
   sizeClassName?: string
 }
 
-/** Иконка игровой монеты (SVG, как при регистрации). */
+/** Иконка игровой монеты (PNG-превью из stitch_nadoo/Монетки). */
 export function Coin3DIcon({ coinId, sizeClassName = 'w-6 h-6' }: Props) {
   return (
     <img

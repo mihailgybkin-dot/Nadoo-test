@@ -22,6 +22,7 @@ export default function AdminVerification() {
   const [rejectReason, setRejectReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [previewIndex, setPreviewIndex] = useState(0)
 
   const loadQueue = useCallback(() => {
     setLoading(true)
@@ -35,6 +36,10 @@ export default function AdminVerification() {
   useEffect(() => {
     loadQueue()
   }, [loadQueue])
+
+  useEffect(() => {
+    setPreviewIndex(0)
+  }, [selectedId])
 
   const openDetail = (id: string) => {
     setSelectedId(id)
@@ -79,7 +84,11 @@ export default function AdminVerification() {
     }
   }
 
-  const fileUrl = selectedId ? adminApi.verificationFileUrl(selectedId) : ''
+  const filesMeta = Array.isArray(detail?.files)
+    ? (detail.files as Array<{ index?: number; name?: string }>)
+    : []
+  const fileCount = Number(detail?.file_count ?? filesMeta.length ?? 1) || 1
+  const fileUrl = selectedId ? adminApi.verificationFileUrl(selectedId, previewIndex) : ''
 
   return (
     <div className="space-y-md">
@@ -129,14 +138,45 @@ export default function AdminVerification() {
                 {detail.email_verified ? 'да' : 'нет'}
               </p>
               <p className="text-sm">
+                <span className="text-on-surface-variant">ИНН и реквизиты выплат: </span>
+                {detail.beneficiary_ok ? (
+                  <span className="text-green-400 font-semibold">указаны</span>
+                ) : (
+                  <span className="text-amber-300 font-semibold">нет — уровень 2 нельзя подтвердить</span>
+                )}
+              </p>
+              {!detail.beneficiary_ok && (
+                <p className="text-xs text-amber-200/90 rounded-lg bg-amber-500/10 border border-amber-500/30 p-2">
+                  Пользователь должен заполнить ИНН и реквизиты (карта / СБП / счёт) в верификации. Без этого одобрение документа недоступно.
+                </p>
+              )}
+              <p className="text-sm">
                 <span className="text-on-surface-variant">Согласие ПДн: </span>
                 {detail.pd_consent ? 'да' : 'нет'}
               </p>
+              {fileCount > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {Array.from({ length: fileCount }, (_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setPreviewIndex(i)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                        previewIndex === i
+                          ? 'border-primary bg-primary/20 text-primary'
+                          : 'border-outline-variant/40 text-on-surface-variant'
+                      }`}
+                    >
+                      {filesMeta[i]?.name ? `Файл ${i + 1}` : `Файл ${i + 1}`}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="rounded-lg border border-outline-variant/30 overflow-hidden bg-black/20 min-h-[200px]">
                 <AdminDocPreview url={fileUrl} />
               </div>
               <div className="flex flex-wrap gap-2">
-                <GradientButton type="button" disabled={busy} onClick={() => void approve()}>
+                <GradientButton type="button" disabled={busy || !detail.beneficiary_ok} onClick={() => void approve()}>
                   Одобрить
                 </GradientButton>
                 <button

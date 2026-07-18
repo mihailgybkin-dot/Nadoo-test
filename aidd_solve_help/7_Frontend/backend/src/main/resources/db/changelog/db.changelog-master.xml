@@ -55,4 +55,26 @@
     <include file="db/changelog/changes/050-admin-verification-moderation.xml"/>
     <include file="db/changelog/changes/051-clear-all-listings-reset.xml"/>
     <include file="db/changelog/changes/052-offer-text-support-email.xml"/>
+    <include file="db/changelog/changes/053-remove-demo-money.xml"/>
+    <include file="db/changelog/changes/054-financial-core.xml"/>
+    <include file="db/changelog/changes/055-deals-dispute-contract.xml"/>
+    <include file="db/changelog/changes/056-security-refresh-uploads.xml"/>
+    <include file="db/changelog/changes/057-account-deletion.xml"/>
+    <include file="db/changelog/changes/058-push-device-tokens.xml"/>
+    <include file="db/changelog/changes/059-admin-listings-moderation.xml"/>
+    <include file="db/changelog/changes/060-grant-admin-phone.xml"/>
+    <include file="db/changelog/changes/061-deal-escrow-nominal.xml"/>
+    <include file="db/changelog/changes/062-email-registration-codes.xml"/>
+    <include file="db/changelog/changes/063-nominal-sber-beneficiary.xml"/>
+    <include file="db/changelog/changes/064-sber-beneficiary-appendix2-deposit-claims.xml"/>
+    <include file="db/changelog/changes/065-verification-multi-files.xml"/>
+    <include file="db/changelog/changes/066-grant-admin-email-full-verify.xml"/>
+    <include file="db/changelog/changes/067-wallet-saved-card.xml"/>
+    <include file="db/changelog/changes/068-fix-level2-offer-consent.xml"/>
+    <include file="db/changelog/changes/069-users-vk-user-id.xml"/>
+    <include file="db/changelog/changes/070-sync-premium-subscription-terms.xml"/>
+    <include file="db/changelog/changes/071-sber-oauth-token-store.xml"/>
+    <include file="db/changelog/changes/072-deal-escrow-sber-identified-tx.xml"/>
+    <include file="db/changelog/changes/073-user-password-pin.xml"/>
+    <include file="db/changelog/changes/074-child-payout-destination.xml"/>
 </databaseChangeLog>

@@ -188,7 +188,7 @@ export default function MapPage() {
         {rentals.length === 0 && <Text size="sm" c="dimmed">Нет объявлений аренды</Text>}
       </Stack>
 
-      <Title order={4} mt="lg" mb="sm">Задания</Title>
+      <Title order={4} mt="lg" mb="sm">Задание</Title>
       <Stack gap="sm">
         {tasks.map((t) => {
           const statusUi = toStatusUi(taskStatusById[t.id], 'task')

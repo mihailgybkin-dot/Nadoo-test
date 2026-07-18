@@ -48,6 +48,20 @@ public class RentalListing {
     @Column(name = "price_per_period", nullable = false, precision = 12, scale = 2)
     private BigDecimal pricePerPeriod;
 
+    /** pending | approved | rejected | hidden */
+    @Column(name = "moderation_status", nullable = false, length = 32)
+    @Builder.Default
+    private String moderationStatus = "approved";
+
+    @Column(name = "moderation_note", length = 500)
+    private String moderationNote;
+
+    @Column(name = "moderated_at")
+    private Instant moderatedAt;
+
+    @Column(name = "moderated_by")
+    private UUID moderatedBy;
+
     /** open — в каталоге; archived — снято владельцем (аналог заданий). */
     @Column(name = "listing_status", nullable = false, length = 32)
     @Builder.Default

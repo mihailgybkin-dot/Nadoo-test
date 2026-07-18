@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Alert, Box, Button, Center, Group, Paper, Stack, Switch, Text } from '@mantine/core'
+import { Alert, Box, Button, Center, Checkbox, Group, Paper, Stack, Switch, Text } from '@mantine/core'
 import { api } from '../auth'
 
 type Task = { id: string; description: string }
@@ -68,6 +68,7 @@ export default function TaskExecutorConfirm() {
   const [selectedRental, setSelectedRental] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [executorIdentityOk, setExecutorIdentityOk] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -102,6 +103,10 @@ export default function TaskExecutorConfirm() {
 
   const confirm = async () => {
     if (!id || !executorId) return
+    if (!executorIdentityOk) {
+      setError('Подтвердите, что выбранный исполнитель — верифицированный владелец аккаунта, 18+')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -233,7 +238,12 @@ export default function TaskExecutorConfirm() {
               )}
 
               {error && <Alert color="red" title="Ошибка">{error}</Alert>}
-              <Button color="green" fullWidth onClick={confirm} loading={saving}>
+              <Checkbox
+                checked={executorIdentityOk}
+                onChange={(e) => setExecutorIdentityOk(e.currentTarget.checked)}
+                label="Подтверждаю, что выбранный исполнитель — верифицированный пользователь платформы (владелец аккаунта), достигший 18 лет."
+              />
+              <Button color="green" fullWidth onClick={confirm} loading={saving} disabled={!executorIdentityOk}>
                 Подтвердить
               </Button>
               <Text size="xs" c="dimmed" ta="center">

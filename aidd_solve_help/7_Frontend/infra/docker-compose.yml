@@ -15,7 +15,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-platform}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-platform}
       POSTGRES_DB: ${POSTGRES_DB:-platform}
-      POSTGRES_HOST_AUTH_METHOD: trust
     ports:
       - "5433:5432"
     volumes:
@@ -42,10 +41,12 @@ services:
       - pgadmin_data:/var/lib/pgadmin
 
   keycloak:
+    profiles:
+      - local-db
     image: keycloak/keycloak:22.0
     environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HTTP_PORT: 8080
     command: start-dev
     ports:
@@ -60,21 +61,66 @@ services:
       HIKARI_INIT_FAIL_TIMEOUT_MS: "180000"
       YUKASSA_SHOP_ID: ${YUKASSA_SHOP_ID:-}
       YUKASSA_SECRET_KEY: ${YUKASSA_SECRET_KEY:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-disabled}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-disabled}
+      YUKASSA_WEBHOOK_SECRET: ${YUKASSA_WEBHOOK_SECRET:-}
+      YUKASSA_VAT_CODE: ${YUKASSA_VAT_CODE:-1}
+      YUKASSA_TAX_SYSTEM_CODE: ${YUKASSA_TAX_SYSTEM_CODE:-2}
+      PAYMENT_ENABLED: ${PAYMENT_ENABLED:-true}
+      PAYMENT_STUB_ENABLED: ${PAYMENT_STUB_ENABLED:-false}
+      VKID_CLIENT_ID: ${VKID_CLIENT_ID:-}
+      VKID_SERVICE_TOKEN: ${VKID_SERVICE_TOKEN:-}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       # БД: локальный postgres (--profile local-db) или внешний — задайте SPRING_DATASOURCE_* в `.env`
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/platform}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-platform}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-platform}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:3000,http://localhost,http://192.168.0.*:5173,http://192.168.0.*:5174,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:5174,http://192.168.1.*:3000}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       JWT_SECRET: ${JWT_SECRET:-defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits}
-      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/master}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-31536000000}
       BASE_URL: ${BASE_URL:-http://localhost:8080}
-      TWO_GIS_API_KEY: ${TWO_GIS_API_KEY:-85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+      TWO_GIS_API_KEY: ${TWO_GIS_API_KEY:-225a2cb8-d2d6-4867-b1fa-ad545a110f9f}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      EMAIL_RELAY_URL: ${EMAIL_RELAY_URL:-}
+      EMAIL_RELAY_SECRET: ${EMAIL_RELAY_SECRET:-}
+      AUTH_SMS_ENABLED: ${AUTH_SMS_ENABLED:-false}
+      SMS_ENABLED: ${SMS_ENABLED:-false}
+      SMS_STUB_MODE: ${SMS_STUB_MODE:-false}
+      SMS_STUB_CODE: ${SMS_STUB_CODE:-}
+      SMS_API_URL: ${SMS_API_URL:-https://sms.ru}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      SMS_SENDER: ${SMS_SENDER:-}
       UPLOAD_DIR: /app/uploads
+      ESCROW_ENABLED: ${ESCROW_ENABLED:-true}
+      ESCROW_PROVIDER: ${ESCROW_PROVIDER:-sber}
+      ESCROW_STUB_ENABLED: ${ESCROW_STUB_ENABLED:-false}
+      SBER_SCHEME: ${SBER_SCHEME:-customer}
+      SBER_API_URL: ${SBER_API_URL:-}
+      SBER_TOKEN_URL: ${SBER_TOKEN_URL:-}
+      SBER_API_PREFIX: ${SBER_API_PREFIX:-/fintech/api/v1}
+      SBER_CLIENT_ID: ${SBER_CLIENT_ID:-}
+      SBER_CLIENT_SECRET: ${SBER_CLIENT_SECRET:-}
+      SBER_SCOPE: ${SBER_SCOPE:-openid NOMINAL_ACCOUNTS}
+      SBER_NOMINAL_ACCOUNT_ID: ${SBER_NOMINAL_ACCOUNT_ID:-}
+      SBER_IP_ACCOUNT_NUMBER: ${SBER_IP_ACCOUNT_NUMBER:-}
+      SBER_IP_BANK_BIC: ${SBER_IP_BANK_BIC:-}
+      SBER_ACCESS_TOKEN: ${SBER_ACCESS_TOKEN:-}
+      SBER_REFRESH_TOKEN: ${SBER_REFRESH_TOKEN:-}
+      SBER_CERT_PATH: ${SBER_CERT_PATH:-/certs/sber.p12}
+      SBER_CERT_PASSWORD: ${SBER_CERT_PASSWORD:-}
+      SBER_CERT_ALIAS: ${SBER_CERT_ALIAS:-}
+      SBER_CERT_THUMBPRINT: ${SBER_CERT_THUMBPRINT:-}
+      SBER_SIGN_COMMAND: ${SBER_SIGN_COMMAND:-}
+      SBER_SIGN_URL: ${SBER_SIGN_URL:-}
+      SBER_SIGN_SECRET: ${SBER_SIGN_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - uploads_data:/app/uploads
+      - ${SBER_CERT_HOST_PATH:-./certs}:/certs:ro
     ports:
       - "8080:8080"
     depends_on:
@@ -96,7 +142,7 @@ services:
       args:
         # Пусто: запросы /v1 идут через nginx (тот же :5173). Не подставлять LAN:8080 из .env — ломает CORS.
         VITE_API_BASE_URL: ""
-        VITE_2GIS_MAPS_API_KEY: ${VITE_2GIS_MAPS_API_KEY:-85df4b5c-4aa6-413d-ac70-64c2fb36b776}
+        VITE_2GIS_MAPS_API_KEY: ${VITE_2GIS_MAPS_API_KEY:-225a2cb8-d2d6-4867-b1fa-ad545a110f9f}
         VITE_2GIS_STYLE_ID: ${VITE_2GIS_STYLE_ID:-a3cb171e-51b8-40a6-94e2-1bfcaf918aed}
     ports:
       - "3000:80"

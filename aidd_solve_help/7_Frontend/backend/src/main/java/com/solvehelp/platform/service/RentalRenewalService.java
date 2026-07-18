@@ -27,7 +27,7 @@ public class RentalRenewalService {
     private final DealRepository dealRepository;
     private final RentalListingRepository rentalListingRepository;
     private final UserRepository userRepository;
-    private final DemoWalletService demoWalletService;
+    private final WalletService walletService;
     private final NotificationService notificationService;
 
     private static BigDecimal nz(BigDecimal b) {
@@ -83,7 +83,7 @@ public class RentalRenewalService {
             dealRepository.save(d);
             return;
         }
-        boolean ok = demoWalletService.transferRentRenewalFromBalance(
+        boolean ok = walletService.transferRentRenewalFromBalance(
                 d.getTenantId(), d.getLandlordId(), amount, d.getId(), d.getRentalListingId(),
                 periodLabel, shortTitle);
         if (!ok) {

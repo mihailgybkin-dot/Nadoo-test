@@ -271,7 +271,7 @@ export default function ChildCabinet() {
   const myTasks = tasks.filter((t) => meId && t.child_id === meId)
 
   return (
-    <div className="px-container-padding pt-4 pb-8 max-w-md mx-auto space-y-lg">
+    <div className="px-container-padding pt-4 pb-8 max-w-2xl mx-auto space-y-lg">
       <div className="glass-panel glow-purple rounded-card p-md space-y-3 overflow-visible">
         <ChildHero3DScene
           mascot={profile?.child_mascot ?? 'fox'}

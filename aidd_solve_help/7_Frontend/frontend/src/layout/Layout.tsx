@@ -1,13 +1,19 @@
+import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { registerPushIfEnabled } from '../lib/pushNotifications'
+import { warmupHeroBase } from '../lib/heroAssetPreloader'
+import { cancelAllHeroGlbLoads, releaseAccessoryGlbs } from '../lib/heroGlbLoader'
 import AppHeader from './AppHeader'
 import BottomNav from './BottomNav'
 import ChildBottomNav from './ChildBottomNav'
 import ChildRouteGuard from './ChildRouteGuard'
 import { useMeProfile } from '../hooks/useMeProfile'
 import { useAuth } from '../auth'
+import { VkidFloatingOneTap } from '../components/VkidFloatingOneTap'
+import { shouldShowVkidFloating } from '../lib/vkidPlacement'
 
 const HIDE_BOTTOM_NAV_ON = ['/app/auth/', '/app/offers/sign', '/app/child/onboarding']
-const HIDE_APP_HEADER_ON = ['/app/offers/sign', '/app/child/onboarding']
+const HIDE_APP_HEADER_ON = ['/app/offers/sign']
 
 function isOfferSignPage(pathname: string): boolean {
   return pathname.startsWith('/app/offers/sign')
@@ -24,7 +30,7 @@ const FULLSCREEN_PAGES = ['/app']
 export default function Layout() {
   const location = useLocation()
   const { token } = useAuth()
-  const { isChild, loading: profileLoading } = useMeProfile()
+  const { isChild, loading: profileLoading, profile } = useMeProfile()
   const isLegalDoc = isLegalDocumentPage(location.pathname)
   const isOfferSign = isOfferSignPage(location.pathname)
   const hideBottom = HIDE_BOTTOM_NAV_ON.some((p) => location.pathname.startsWith(p)) || isLegalDoc || isOfferSign
@@ -32,9 +38,34 @@ export default function Layout() {
   const isFullscreen = FULLSCREEN_PAGES.some((p) => location.pathname === p)
   const showChildNav = !!token && !profileLoading && isChild && !hideBottom
   const isFullHeightPage = isLegalDoc || isOfferSign
+  const prevPathRef = useRef(location.pathname)
+
+  useEffect(() => {
+    if (token) void registerPushIfEnabled()
+  }, [token])
+
+  useEffect(() => {
+    if (!isChild || profileLoading) return
+    const mascot = (profile?.child_mascot ?? 'fox').trim().toLowerCase()
+    warmupHeroBase(mascot)
+  }, [isChild, profileLoading, profile?.child_mascot])
+
+  useEffect(() => {
+    const prev = prevPathRef.current
+    const cur = location.pathname
+    prevPathRef.current = cur
+    if (prev.startsWith('/app/nado-market') && !cur.startsWith('/app/nado-market')) {
+      const mascot = (profile?.child_mascot ?? 'fox').trim().toLowerCase()
+      cancelAllHeroGlbLoads()
+      releaseAccessoryGlbs(mascot)
+    }
+  }, [location.pathname, profile?.child_mascot])
 
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-background text-on-background relative">
+      {!token && shouldShowVkidFloating(location.pathname) && (
+        <VkidFloatingOneTap appId={54668706} appName="Nadoo" />
+      )}
       {!hideHeader && <AppHeader />}
 
       {isFullscreen ? (

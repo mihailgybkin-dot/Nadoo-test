@@ -7,3 +7,13 @@ android/local.properties
 *.apk
 *.aab
 .DS_Store
+infra/.env
+infra/.env.vps
+tools/sber-sign-agent/.sign-secret
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+**/keystore.properties
+*.cer
+*.pem

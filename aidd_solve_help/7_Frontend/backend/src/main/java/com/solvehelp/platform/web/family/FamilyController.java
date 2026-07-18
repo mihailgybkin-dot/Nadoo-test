@@ -4,6 +4,7 @@ import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.ChildExternalTaskRequestService;
 import com.solvehelp.platform.service.FamilyLinkService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,17 +32,21 @@ public class FamilyController {
      */
     @PostMapping("/children/invite")
     public ResponseEntity<?> inviteChild(@AuthenticationPrincipal UUID parentId,
-                                         @RequestBody Map<String, Object> body) {
+                                         @RequestBody Map<String, Object> body,
+                                         HttpServletRequest request) {
         if (parentId == null) {
             return ResponseEntity.status(401).build();
         }
+        boolean parentalConsents = Boolean.TRUE.equals(body.get("parental_consents_accepted"));
+        String ip = request.getRemoteAddr();
+        String ua = request.getHeader("User-Agent");
         String childPublicId = body.get("child_public_id") != null ? body.get("child_public_id").toString() : null;
         FamilyLinkService.InviteResult r;
         if (childPublicId != null && !childPublicId.isBlank()) {
-            r = familyLinkService.inviteByChildPublicId(parentId, childPublicId);
+            r = familyLinkService.inviteByChildPublicId(parentId, childPublicId, parentalConsents, ip, ua);
         } else {
             String phone = body.get("phone") != null ? body.get("phone").toString() : null;
-            r = familyLinkService.inviteByPhone(parentId, phone != null ? phone : "");
+            r = familyLinkService.inviteByPhone(parentId, phone != null ? phone : "", parentalConsents, ip, ua);
         }
         if (!r.ok()) {
             return ResponseEntity.badRequest().body(Map.of("message", r.message()));
@@ -65,13 +70,29 @@ public class FamilyController {
 
     @PostMapping("/children/{childId}/card/approve")
     public ResponseEntity<?> approveChildCard(@AuthenticationPrincipal UUID parentId,
-                                              @PathVariable UUID childId,
-                                              @RequestBody(required = false) Map<String, Object> body) {
+                                              @PathVariable UUID childId) {
         if (parentId == null) {
             return ResponseEntity.status(401).build();
         }
-        String cardNumber = body != null && body.get("card_number") != null ? body.get("card_number").toString() : null;
-        return familyLinkService.approveChildCard(parentId, childId, cardNumber)
+        return familyLinkService.approveChildCard(parentId, childId)
+                .map(msg -> ResponseEntity.badRequest().<Object>body(Map.of("message", msg)))
+                .orElse(ResponseEntity.ok(Map.of("ok", true)));
+    }
+
+    /**
+     * Родитель привязывает карту или СБП для вывода заработков ребёнка (семейные задания).
+     * Body: payout_type=card|sbp, destination=номер карты или телефон.
+     */
+    @PostMapping("/children/{childId}/card/bind")
+    public ResponseEntity<?> bindChildCard(@AuthenticationPrincipal UUID parentId,
+                                           @PathVariable UUID childId,
+                                           @RequestBody Map<String, Object> body) {
+        if (parentId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        String type = body != null && body.get("payout_type") != null ? body.get("payout_type").toString() : "";
+        String dest = body != null && body.get("destination") != null ? body.get("destination").toString() : "";
+        return familyLinkService.bindChildPayout(parentId, childId, type, dest)
                 .map(msg -> ResponseEntity.badRequest().<Object>body(Map.of("message", msg)))
                 .orElse(ResponseEntity.ok(Map.of("ok", true)));
     }
@@ -157,7 +178,11 @@ public class FamilyController {
                     m.put("child_public_id", c.getChildPublicId() != null ? c.getChildPublicId() : "");
                     m.put("child_card_link_requested", c.isChildCardLinkRequested());
                     m.put("child_card_parent_approved", c.isChildCardParentApproved());
-                    m.put("child_demo_card_number", c.getChildDemoCardNumber() != null ? c.getChildDemoCardNumber() : "");
+                    m.put("child_payout_bound", c.getChildPayoutDestination() != null && !c.getChildPayoutDestination().isBlank());
+                    m.put("child_payout_type", c.getChildPayoutType() != null ? c.getChildPayoutType() : "");
+                    m.put("wallet_card_title", c.getWalletCardTitle() != null ? c.getWalletCardTitle() : "");
+                    m.put("wallet_card_last4", c.getWalletCardLast4() != null ? c.getWalletCardLast4() : "");
+                    m.put("balance_rub", c.getBalanceRub() != null ? c.getBalanceRub().toPlainString() : "0");
                     return m;
                 })
                 .toList();

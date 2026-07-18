@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Icon } from '../ui/Icon'
 import { GradientButton } from '../ui/GradientButton'
+import { Spinner } from '../ui/Spinner'
 
 type Props = {
   children: ReactNode
@@ -15,7 +16,14 @@ type Props = {
  * заглушку с CTA на регистрацию. Если авторизован — рендерит children.
  */
 export default function AuthGate({ children, reason }: Props) {
-  const { token } = useAuth()
+  const { token, sessionReady } = useAuth()
+  if (!sessionReady) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    )
+  }
   if (token) return <>{children}</>
 
   return (

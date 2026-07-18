@@ -1,7 +1,9 @@
 package com.solvehelp.platform.config;
 
 import com.solvehelp.platform.security.JwtAuthFilter;
+import com.solvehelp.platform.security.RateLimitFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -9,12 +11,18 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -24,14 +32,27 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final RateLimitFilter rateLimitFilter;
+
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
+    private String allowedOrigins;
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        String[] patterns = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedOriginPatterns(List.of(patterns));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("*"));
-        config.setAllowCredentials(false);
+        config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
@@ -43,12 +64,65 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> writeJsonError(
+                                response, HttpServletResponse.SC_UNAUTHORIZED, "unauthorized", "Требуется авторизация"))
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                            if (authentication == null || !authentication.isAuthenticated()
+                                    || "anonymousUser".equals(authentication.getPrincipal())) {
+                                writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                        "unauthorized", "Требуется авторизация");
+                            } else {
+                                writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                                        "forbidden", "Нет доступа");
+                            }
+                        }))
                 .authorizeHttpRequests(auth -> auth
+                        // Публичный каталог и карта
+                        .requestMatchers(HttpMethod.GET, "/rental-listings", "/rental-listings/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/task-listings", "/task-listings/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/geocode/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/legal/documents").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        // Prometheus/Grafana scrape (docker network); внешний доступ — через nginx/firewall
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/actuator/metrics", "/actuator/info").permitAll()
+                        // Регистрация и обновление токена
+                        .requestMatchers(HttpMethod.POST,
+                                "/auth/register-request", "/auth/register-confirm",
+                                "/auth/login-request", "/auth/login-confirm",
+                                "/auth/register-email-request", "/auth/register-email-confirm",
+                                "/auth/login-email-request", "/auth/login-email-confirm",
+                                "/auth/login-password", "/auth/login-pin",
+                                "/auth/forgot-password-request", "/auth/forgot-password-confirm",
+                                "/auth/refresh", "/auth/vk", "/auth/vk/exchange").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/auth/sber/callback").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/escrow/status").permitAll()
+                        // Bootstrap signup Сбера — только ADMIN (не публичный)
+                        .requestMatchers(HttpMethod.POST, "/escrow/sber/bootstrap-signup").hasRole("ADMIN")
+                        // Webhook платежей (защита — IP/подпись в контроллере)
+                        .requestMatchers(HttpMethod.POST, "/payments/yookassa-webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/payments/sber-escrow-webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/payments/modulbank-escrow-webhook").permitAll()
+                        // Верификационные документы — только через API, не напрямую
                         .requestMatchers(HttpMethod.GET, "/uploads/verification/**").denyAll()
-                        .requestMatchers("/admin/**").authenticated()
-                        .anyRequest().permitAll()
+                        // Фото объявлений в <img> без JWT
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                        // Админка — только ADMIN
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // Всё остальное — только с JWT access-токеном
+                        .anyRequest().authenticated()
                 )
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static void writeJsonError(HttpServletResponse response, int status, String error, String message)
+            throws java.io.IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        String safeMessage = message.replace("\"", "\\\"");
+        response.getWriter().write("{\"error\":\"" + error + "\",\"message\":\"" + safeMessage + "\"}");
     }
 }

@@ -5,7 +5,15 @@ import { GradientButton } from '../../ui/GradientButton'
 import { Spinner } from '../../ui/Spinner'
 import { Modal } from '../../ui/Modal'
 
-type ConfirmAction = 'cancel_full' | 'cancel_deposit' | 'cancel_none' | 'complete' | null
+type ConfirmAction =
+  | 'cancel_full'
+  | 'cancel_deposit'
+  | 'cancel_none'
+  | 'complete'
+  | 'dispute_refund'
+  | 'dispute_payout'
+  | 'dispute_reject'
+  | null
 
 export default function AdminDealDetail() {
   const { dealId } = useParams<{ dealId: string }>()
@@ -32,6 +40,15 @@ export default function AdminDealDetail() {
       if (confirm === 'complete') {
         await adminApi.completeDeal(dealId, reason.trim())
         setMessage('Сделка завершена')
+      } else if (confirm === 'dispute_refund' || confirm === 'dispute_payout' || confirm === 'dispute_reject') {
+        const resolution =
+          confirm === 'dispute_refund'
+            ? 'refund_initiator'
+            : confirm === 'dispute_payout'
+              ? 'payout_respondent'
+              : 'rejected'
+        await adminApi.resolveDispute(dealId, resolution, reason.trim())
+        setMessage('Решение по спору применено')
       } else {
         const refund =
           confirm === 'cancel_full' ? 'full' : confirm === 'cancel_deposit' ? 'deposit_only' : 'none'
@@ -100,6 +117,48 @@ export default function AdminDealDetail() {
           {data.executor_id || '—'}
         </p>
       </div>
+
+      {data.status === 'dispute' && (
+        <div className="glass-panel rounded-xl p-md space-y-2 text-sm border border-red-500/40">
+          <p className="font-semibold text-red-300">Открыт спор</p>
+          <p>
+            <span className="text-on-surface-variant">Инициатор: </span>
+            {data.dispute_opened_by || '—'}
+          </p>
+          <p>
+            <span className="text-on-surface-variant">Причина: </span>
+            {data.dispute_reason || '—'}
+          </p>
+          <p>
+            <span className="text-on-surface-variant">Открыт: </span>
+            {data.dispute_opened_at || '—'}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm"
+              onClick={() => setConfirm('dispute_refund')}
+            >
+              Вернуть плательщику
+            </button>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
+              onClick={() => setConfirm('dispute_payout')}
+            >
+              Выплатить получателю
+            </button>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm"
+              onClick={() => setConfirm('dispute_reject')}
+            >
+              Отклонить спор
+            </button>
+          </div>
+        </div>
+      )}
+
       {data.status !== 'completed' && data.status !== 'cancelled' && (
         <div className="flex flex-wrap gap-2">
           <button
@@ -143,7 +202,13 @@ export default function AdminDealDetail() {
             ? 'Завершить сделку'
             : confirm === 'cancel_deposit'
               ? 'Вернуть залог'
-              : 'Отменить сделку'
+              : confirm === 'dispute_refund'
+                ? 'Спор: возврат плательщику'
+                : confirm === 'dispute_payout'
+                  ? 'Спор: выплата получателю'
+                  : confirm === 'dispute_reject'
+                    ? 'Спор: отклонить'
+                    : 'Отменить сделку'
         }
         size="md"
       >

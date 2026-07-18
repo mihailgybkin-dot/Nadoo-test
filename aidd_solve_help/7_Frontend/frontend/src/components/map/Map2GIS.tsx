@@ -9,8 +9,7 @@ import {
   MAP2GIS_STYLE_BG,
 } from './map2gisStyle'
 
-const DG2_API_KEY =
-  import.meta.env.VITE_2GIS_MAPS_API_KEY || '85df4b5c-4aa6-413d-ac70-64c2fb36b776'
+const DG2_API_KEY = (import.meta.env.VITE_2GIS_MAPS_API_KEY as string | undefined)?.trim() || ''
 
 export type Map2GISMarker = {
   id: string
@@ -44,6 +43,24 @@ function makeCircleIcon(fill: string, stroke = 'white', strokeW = 3, r = 11, siz
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+/** Маркер задания — логотип Надлика (без «лапок»/чужих торговых знаков). */
+function makeNadlikTaskIcon(size = 32): string {
+  const c = size / 2
+  const r = size / 2 - 1
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <defs>
+      <radialGradient id="nadlikPin" cx="35%" cy="30%" r="65%">
+        <stop offset="0%" stop-color="#ffb8f8"/>
+        <stop offset="55%" stop-color="#ff51fa"/>
+        <stop offset="100%" stop-color="#a818c8"/>
+      </radialGradient>
+    </defs>
+    <circle cx="${c}" cy="${c}" r="${r}" fill="url(#nadlikPin)" stroke="#fff" stroke-width="2.5"/>
+    <text x="${c}" y="${c + size * 0.12}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${Math.round(size * 0.42)}" font-weight="800" fill="#fff">N</text>
+  </svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
 function makeUserIcon(size = 28): string {
   const c = size / 2
   const fill = NADOO.mint
@@ -56,7 +73,7 @@ function makeUserIcon(size = 28): string {
 
 const ICONS: Record<string, string> = {
   rental: makeCircleIcon(NADOO.mapRental),     // аренда — как в макете карты
-  task:   makeCircleIcon('#40c057'),           // зелёный — задание
+  task:   makeNadlikTaskIcon(),                // задание — логотип Надлика
   user:   makeUserIcon(),                      // пульсирующий — геолокация
 }
 const ICON_SIZE = 28
@@ -139,7 +156,9 @@ export function Map2GIS({
         combined.includes('mapgl.2gis.com') ||
         combined.includes('2gis.com/api') ||
         combined.includes('fetchStyleById') ||
-        combined.includes('@2gis/mapgl')
+        combined.includes('@2gis/mapgl') ||
+        combined.toLowerCase().includes('mapgl') ||
+        combined.toLowerCase().includes('2gis')
       const networkFail =
         msg.includes('Failed to fetch') ||
         msg.includes('Load failed') ||

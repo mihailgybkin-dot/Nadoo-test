@@ -25,6 +25,7 @@ public class AdminDashboardService {
     private final DealRepository dealRepository;
     private final VerificationDocumentRepository verificationDocumentRepository;
     private final WalletLedgerEntryRepository walletLedgerEntryRepository;
+    private final WalletPayoutRequestRepository walletPayoutRequestRepository;
 
     public Map<String, Object> getDashboard() {
         ZonedDateTime now = ZonedDateTime.now(MOSCOW);
@@ -38,11 +39,16 @@ public class AdminDashboardService {
         long tasks = taskListingRepository.count();
         long dealsActive = dealRepository.findAll().stream()
                 .filter(d -> "active".equals(d.getStatus()) || "draft".equals(d.getStatus())
-                        || "pending_payment".equals(d.getStatus()) || "pending_confirmation".equals(d.getStatus()))
+                        || "pending_payment".equals(d.getStatus()) || "pending_escrow".equals(d.getStatus())
+                        || "pending_confirmation".equals(d.getStatus()))
                 .count();
         long dealsCompleted = dealRepository.countByStatus("completed");
         long dealsCancelled = dealRepository.countByStatus("cancelled");
         long verificationPending = verificationDocumentRepository.countByStatus("pending");
+        long listingsPending = rentalListingRepository.countByModerationStatus("pending")
+                + taskListingRepository.countByModerationStatus("pending");
+        long payoutsPending = walletPayoutRequestRepository.findByStatusOrderByCreatedAtAsc("pending").size();
+        long usersSuspended = userRepository.countByAccountStatus("suspended");
 
         BigDecimal turnover = nz(walletLedgerEntryRepository.sumGrossTurnover());
         BigDecimal commission = nz(walletLedgerEntryRepository.sumPlatformCommission());
@@ -57,6 +63,9 @@ public class AdminDashboardService {
         m.put("completed_deals_count", (int) dealsCompleted);
         m.put("cancelled_deals_count", (int) dealsCancelled);
         m.put("verification_pending_count", (int) verificationPending);
+        m.put("listings_pending_count", (int) listingsPending);
+        m.put("payouts_pending_count", (int) payoutsPending);
+        m.put("users_suspended_count", (int) usersSuspended);
         m.put("total_turnover", turnover.setScale(0, RoundingMode.HALF_UP).intValue());
         m.put("total_platform_commission", commission.setScale(0, RoundingMode.HALF_UP).intValue());
         return m;

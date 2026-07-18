@@ -1,5 +1,7 @@
 /** Герои с 3D-сценой (фаза A: лисичка). */
 
+import { staticAssetPath } from './staticAssets'
+
 export const HEROES_3D_READY = new Set(['fox', 'bear', 'eagle'])
 
 export const FOX_ITEM_CODES = {
@@ -68,7 +70,7 @@ export function heroHas3D(mascot?: string | null): boolean {
 }
 
 export function heroGlbPath(mascot: string): string {
-  return `/models/heroes/${mascot.trim().toLowerCase()}.glb`
+  return staticAssetPath(`/models/heroes/${mascot.trim().toLowerCase()}.glb`)
 }
 
 export function heroFoxBasePath(): string {
@@ -77,15 +79,22 @@ export function heroFoxBasePath(): string {
 
 export function heroCombinedPath(code: string): string | null {
   const c = code.trim().toLowerCase() as FoxItemCode
-  return FOX_COMBINED_GLB[c] ?? null
+  const path = FOX_COMBINED_GLB[c]
+  return path ? staticAssetPath(path) : null
 }
 
 export function heroCombinedPathForMascot(mascot: string, code: string): string | null {
   const m = mascot.trim().toLowerCase()
   const c = code.trim().toLowerCase()
   if (m === 'fox') return heroCombinedPath(c)
-  if (m === 'bear') return BEAR_COMBINED_GLB[c as BearItemCode] ?? null
-  if (m === 'eagle') return EAGLE_COMBINED_GLB[c as EagleItemCode] ?? null
+  if (m === 'bear') {
+    const path = BEAR_COMBINED_GLB[c as BearItemCode]
+    return path ? staticAssetPath(path) : null
+  }
+  if (m === 'eagle') {
+    const path = EAGLE_COMBINED_GLB[c as EagleItemCode]
+    return path ? staticAssetPath(path) : null
+  }
   return null
 }
 
@@ -98,6 +107,24 @@ export function heroMarketPreviewPath(code: string): string {
   if (c === FOX_ITEM_CODES.sword) return '/market/fox-sword-preview.png'
   if (c === FOX_ITEM_CODES.backpack) return '/market/fox-backpack-preview.png'
   return '/market/fox-glasses-preview.png'
+}
+
+export function heroMarketPreviewPathForMascot(mascot: string, code: string): string {
+  const m = (mascot ?? 'fox').trim().toLowerCase()
+  const c = (code ?? '').trim().toLowerCase()
+  if (m === 'bear') {
+    if (c === BEAR_ITEM_CODES.mask) return '/market/bear-mask-preview.png'
+    if (c === BEAR_ITEM_CODES.helmet) return '/market/bear-helmet-preview.png'
+    if (c === BEAR_ITEM_CODES.backpack) return '/market/bear-backpack-preview.png'
+    if (c === BEAR_ITEM_CODES.hammer) return '/market/bear-hammer-preview.png'
+  }
+  if (m === 'eagle') {
+    if (c === EAGLE_ITEM_CODES.goggles) return '/market/eagle-goggles-preview.png'
+    if (c === EAGLE_ITEM_CODES.helmet) return '/market/eagle-helmet-preview.png'
+    if (c === EAGLE_ITEM_CODES.armor) return '/market/eagle-armor-preview.png'
+    if (c === EAGLE_ITEM_CODES.harvester) return '/market/eagle-harvester-preview.png'
+  }
+  return heroMarketPreviewPath(c)
 }
 
 function equippedCode(entry?: EquippedMap[string]): string {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { api } from '../auth'
+import { api, resolveApiBaseUrl } from '../auth'
+import { ensureValidAccessToken } from '../lib/authSession'
+import { getTokenSync } from '../lib/authStorage'
 import { Icon } from '../ui/Icon'
 import { GradientButton } from '../ui/GradientButton'
 import { Spinner } from '../ui/Spinner'
@@ -451,6 +453,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     setError(null)
     setBusy(true)
     try {
+      await ensureValidAccessToken(getTokenSync(), resolveApiBaseUrl())
       const prevMediaCount = existingMediaUrls.length
       const media_urls: string[] = [...existingMediaUrls]
       const uploadErrors: string[] = []

@@ -7,7 +7,7 @@ export type UserProfile = {
   display_name: string
   /** Публичный URL (`/v1/uploads/…`) или data URL */
   avatar_url?: string | null
-  /** not_verified | verified | oauth_google и др. */
+  /** not_verified | verified | oauth_vkid и др. */
   verification_status?: string
   verification_level?: number
   rating_avg?: number | null

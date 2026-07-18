@@ -33,6 +33,18 @@ public class User {
     @Column(unique = true, length = 255)
     private String email;
 
+    /** BCrypt-хеш пароля для входа по email (nullable — старые аккаунты / VK). */
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    /** BCrypt-хеш 4-значного PIN для быстрого входа (опционально). */
+    @Column(name = "pin_hash", length = 255)
+    private String pinHash;
+
+    /** ID пользователя в VK ID (oauth). */
+    @Column(name = "vk_user_id", length = 64, unique = true)
+    private String vkUserId;
+
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
 
@@ -99,19 +111,19 @@ public class User {
     @Builder.Default
     private boolean childCardParentApproved = false;
 
-    /** Демо-номер карты ребёнка, заданный родителем до подключения платёжного сервиса. */
-    @Column(name = "child_demo_card_number", length = 32)
-    private String childDemoCardNumber;
+    /** Тип выплаты ребёнка, заданный родителем: card | sbp. */
+    @Column(name = "child_payout_type", length = 16)
+    private String childPayoutType;
 
-    /** Демо: дата подтверждения карты родителем. */
-    @Column(name = "child_demo_card_confirmed_at")
-    private Instant childDemoCardConfirmedAt;
+    /** Реквизит выплаты ребёнка (номер карты или телефон СБП), только от родителя. */
+    @Column(name = "child_payout_destination", length = 64)
+    private String childPayoutDestination;
 
     /** Публичный URL аватара: обычно `/v1/uploads/…` после загрузки. */
     @Column(name = "avatar_url", columnDefinition = "text")
     private String avatarUrl;
 
-    /** 1 — телефон, 2 — идентификация, 3 — юрлицо с подпиской. */
+    /** 1 — телефон, 2 — идентификация, 3 — активная подписка. */
     @Column(name = "verification_level", nullable = false)
     @Builder.Default
     private Integer verificationLevel = 1;
@@ -135,6 +147,31 @@ public class User {
 
     @Column(name = "pep_consent_at")
     private Instant pepConsentAt;
+
+    /** Сохранённый способ оплаты ЮKassa (карта кошелька). */
+    @Column(name = "wallet_payment_method_id", length = 64)
+    private String walletPaymentMethodId;
+
+    @Column(name = "wallet_card_last4", length = 4)
+    private String walletCardLast4;
+
+    @Column(name = "wallet_card_type", length = 32)
+    private String walletCardType;
+
+    @Column(name = "wallet_card_title", length = 64)
+    private String walletCardTitle;
+
+    /** active | suspended | deleted */
+    @Column(name = "account_status", nullable = false, length = 20)
+    @Builder.Default
+    private String accountStatus = "active";
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    public boolean isAccountActive() {
+        return accountStatus == null || "active".equals(accountStatus);
+    }
 
     @PrePersist
     public void prePersist() {
@@ -164,6 +201,9 @@ public class User {
         }
         if (accountType == null) {
             accountType = "individual";
+        }
+        if (accountStatus == null) {
+            accountStatus = "active";
         }
     }
 }

@@ -10,7 +10,7 @@ RUN for i in 1 2 3; do \
     done || true
 COPY src ./src
 RUN for i in 1 2 3 4 5 6 7 8 9 10; do \
-      mvn package -DskipTests -B -Dhttps.protocols=TLSv1.2 \
+      mvn package -B -Dhttps.protocols=TLSv1.2 \
         -Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true \
         -Dmaven.wagon.http.retryHandler.count=8 -Dmaven.wagon.http.retryHandler.requestSentEnabled=true \
         -Dmaven.wagon.http.pool=false && break; \

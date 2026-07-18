@@ -31,9 +31,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class NadoMarketService {
 
-    /** Демо-баланс для теста маркета (детский кабинет). */
-    public static final int CHILD_DEMO_NADLIKS = 5000;
-
     private final NadoMarketItemRepository itemRepository;
     private final UserNadoPurchaseRepository purchaseRepository;
     private final UserMascotEquipmentRepository equipmentRepository;
@@ -81,25 +78,6 @@ public class NadoMarketService {
         m.put("mascot", it.getMascot() != null ? it.getMascot() : "");
         m.put("price_nadliks", it.getPriceNadliks());
         return m;
-    }
-
-    /** Для теста покупок: у ребёнка не меньше {@link #CHILD_DEMO_NADLIKS} надликов. */
-    @Transactional
-    public void ensureChildDemoNadliks(UUID userId) {
-        User u = userRepository.findById(userId).orElse(null);
-        if (u == null || !ChildProfilePolicy.isMinor(u)) {
-            return;
-        }
-        String mascot = u.getChildMascot() != null ? u.getChildMascot().trim().toLowerCase(Locale.ROOT) : "";
-        if (mascot.isBlank()) {
-            return;
-        }
-        UserMascotProgress p = getOrCreateProgress(userId, mascot);
-        int bal = p.getNadlikBalance() != null ? p.getNadlikBalance() : 0;
-        if (bal < CHILD_DEMO_NADLIKS) {
-            p.setNadlikBalance(CHILD_DEMO_NADLIKS);
-            progressRepository.save(p);
-        }
     }
 
     @Transactional

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, Modal, Text, Textarea } from '@mantine/core'
+import { Alert, Box, Button, Checkbox, Modal, Text, Textarea } from '@mantine/core'
 import { api } from '../auth'
 import { useAppTheme } from '../hooks/useAppTheme'
 import { usePoll } from '../hooks/usePoll'
 
-const MAX_TRAVEL_EXTENSION_MINUTES = 180
+const IDENTITY_CONFIRM_TEXT =
+  'Подтверждаю, что приступает к выполнению зарегистрированный исполнитель (владелец аккаунта NADOO), достигший 18 лет. Иное лицо, в том числе несовершеннолетний, без моего явного согласия в переписке на платформе не допускается.'
+
+const EXECUTOR_IDENTITY_TEXT =
+  'Я лично выполняю задание, являюсь владельцем аккаунта, мне исполнилось 18 лет. Не передаю выполнение третьим лицам.'
 
 const TASK_EXECUTOR_GRACE_MS = 10 * 60 * 1000
+const MAX_TRAVEL_EXTENSION_MINUTES = 180
 
 export type TaskDeal = {
   id: string
@@ -80,6 +85,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
   const [mismatchOpen, setMismatchOpen] = useState(false)
   const [mismatchComment, setMismatchComment] = useState('')
   const [mismatchMediaUrls, setMismatchMediaUrls] = useState<string[]>([])
+  const [customerIdentityOpen, setCustomerIdentityOpen] = useState(false)
+  const [executorIdentityOpen, setExecutorIdentityOpen] = useState(false)
+  const [executorEarlyArrival, setExecutorEarlyArrival] = useState(false)
+  const [customerIdentityOk, setCustomerIdentityOk] = useState(false)
+  const [executorIdentityOk, setExecutorIdentityOk] = useState(false)
   const photoRef = useRef<HTMLInputElement | null>(null)
   const mismatchMediaRef = useRef<HTMLInputElement | null>(null)
 
@@ -181,11 +191,24 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     }
   }
 
+  const openExecutorIdentityModal = (earlyArrival: boolean) => {
+    setExecutorEarlyArrival(earlyArrival)
+    setExecutorIdentityOpen(true)
+  }
+
   const doBeginExecution = async (earlyArrival: boolean) => {
+    if (!executorIdentityOk) {
+      openExecutorIdentityModal(earlyArrival)
+      return
+    }
     setErr('')
     setBusy('start')
     try {
-      await api.post(`/v1/deals/${deal.id}/task-start`, earlyArrival ? { early_arrival: true } : {})
+      await api.post(`/v1/deals/${deal.id}/task-start`, {
+        early_arrival: earlyArrival,
+        identity_confirmed: true,
+      })
+      setExecutorIdentityOpen(false)
       await onRefresh()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Не удалось сообщить о прибытии')
@@ -195,13 +218,35 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
   }
 
   const doCustomerConfirmArrival = async () => {
+    if (!customerIdentityOk) {
+      setCustomerIdentityOpen(true)
+      return
+    }
     setErr('')
     setBusy('arrival')
     try {
-      await api.post(`/v1/deals/${deal.id}/task-customer-confirm-arrival`, {})
+      await api.post(`/v1/deals/${deal.id}/task-customer-confirm-arrival`, { identity_confirmed: true })
+      setCustomerIdentityOpen(false)
       await onRefresh()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Не удалось подтвердить прибытие')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doPayEscrow = async () => {
+    setErr('')
+    setBusy('pay')
+    try {
+      const res = await api.post<{ confirmation_url?: string }>(`/v1/deals/${deal.id}/escrow/pay`, {})
+      if (res.confirmation_url) {
+        window.location.href = res.confirmation_url
+        return
+      }
+      await onRefresh()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Не удалось оплатить через номинальный счёт')
     } finally {
       setBusy(null)
     }
@@ -495,8 +540,10 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       : deal.status === 'pending_confirmation'
         ? 'Шаг 2: заказчик подтверждает приёмку.'
         : deal.status === 'pending_payment'
-          ? 'Шаг 3: заказчик оплачивает, сделка завершится у всех.'
-          : 'Статус сделки.'
+          ? 'Шаг 3: заказчик подтверждает выплату исполнителю, сделка завершится.'
+          : deal.status === 'pending_escrow'
+            ? 'Оплатите сделку через номинальный счёт — после зачисления эскроу исполнитель сможет приступить.'
+            : 'Статус сделки.'
 
   return (
     <Box
@@ -794,7 +841,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             loading={busy === 'start'}
             onClick={(e) => {
               e.stopPropagation()
-              void doBeginExecution(true)
+              openExecutorIdentityModal(true)
             }}
             style={{ fontWeight: 700 }}
           >
@@ -810,7 +857,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             loading={busy === 'start'}
             onClick={(e) => {
               e.stopPropagation()
-              void doBeginExecution(false)
+              openExecutorIdentityModal(false)
             }}
             style={{ fontWeight: 900 }}
           >
@@ -1004,6 +1051,22 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           </Button>
         )}
 
+        {iAmCustomer && deal.status === 'pending_escrow' && (
+          <Button styles={cardBtnStyles}
+            color="green"
+            size={btnSize}
+            radius="md"
+            loading={busy === 'pay'}
+            onClick={(e) => {
+              e.stopPropagation()
+              void doPayEscrow()
+            }}
+            style={{ fontWeight: 900 }}
+          >
+            Оплатить через ЮKassa
+          </Button>
+        )}
+
         {iAmCustomer && deal.status === 'pending_payment' && (
           <Button styles={cardBtnStyles}
             color="green"
@@ -1059,6 +1122,42 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           </Text>
         )}
       </Box>
+
+      <Modal opened={customerIdentityOpen} onClose={() => setCustomerIdentityOpen(false)} title="Подтверждение личности исполнителя" centered>
+        <Checkbox
+          checked={customerIdentityOk}
+          onChange={(e) => setCustomerIdentityOk(e.currentTarget.checked)}
+          label={IDENTITY_CONFIRM_TEXT}
+          mb="md"
+        />
+        <Button
+          fullWidth
+          color="green"
+          disabled={!customerIdentityOk}
+          loading={busy === 'arrival'}
+          onClick={() => void doCustomerConfirmArrival()}
+        >
+          Подтвердить прибытие
+        </Button>
+      </Modal>
+
+      <Modal opened={executorIdentityOpen} onClose={() => setExecutorIdentityOpen(false)} title="Подтверждение личного выполнения" centered>
+        <Checkbox
+          checked={executorIdentityOk}
+          onChange={(e) => setExecutorIdentityOk(e.currentTarget.checked)}
+          label={EXECUTOR_IDENTITY_TEXT}
+          mb="md"
+        />
+        <Button
+          fullWidth
+          color="green"
+          disabled={!executorIdentityOk}
+          loading={busy === 'start'}
+          onClick={() => void doBeginExecution(executorEarlyArrival)}
+        >
+          {executorEarlyArrival ? 'Подтвердить: я у заказчика' : 'Приступить к выполнению'}
+        </Button>
+      </Modal>
     </Box>
   )
 }

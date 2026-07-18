@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!--
+        Удаление демо-денег перед продакшеном.
+
+        Логика: все рублёвые балансы до этого момента происходили из демо-начислений
+        (стартовые 5000 ₽ при регистрации и массовое начисление в changeset 014),
+        реальных пополнений в системе ещё не было. Обнуляем доступный и замороженный
+        баланс у всех пользователей, у которых НЕТ реального пополнения в журнале
+        кошелька (категория WALLET_TOPUP — будет использоваться платёжным модулем).
+        Пользователи с реальными пополнениями (после подключения ЮKassa) не затрагиваются.
+
+        Changeset 014 НЕ удаляем и не изменяем — иначе Liquibase сломается на checksum.
+    -->
+    <changeSet id="053-zero-demo-rub-balances" author="platform">
+        <sql>
+            UPDATE users u
+            SET balance_rub = 0,
+                frozen_balance_rub = 0
+            WHERE NOT EXISTS (
+                SELECT 1 FROM wallet_ledger_entries w
+                WHERE w.user_id = u.id
+                  AND w.category = 'WALLET_TOPUP'
+                  AND w.direction = 'CREDIT'
+            )
+        </sql>
+    </changeSet>
+
+    <!--
+        Обнуление демо-надликов: «кран» в NadoMarketService доливал баланс героя до 5000
+        при каждом GET, поэтому накопленные значения недостоверны. После этого надлики
+        начисляются ТОЛЬКО за реально выполненные семейные задания.
+    -->
+    <changeSet id="053-zero-demo-nadliks" author="platform">
+        <sql>UPDATE user_mascot_progress SET nadlik_balance = 0</sql>
+        <sql>UPDATE users SET nadlik_balance = 0 WHERE nadlik_balance IS NOT NULL</sql>
+    </changeSet>
+
+    <!--
+        Удаление демо-карты ребёнка: номер карты не хранится до подключения реального
+        платёжного сервиса. Статус привязки (child_card_parent_approved) сохраняется,
+        UI показывает пустое состояние «карта не привязана».
+    -->
+    <changeSet id="053-drop-child-demo-card" author="platform">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="users" columnName="child_demo_card_number"/>
+        </preConditions>
+        <dropColumn tableName="users" columnName="child_demo_card_number"/>
+        <dropColumn tableName="users" columnName="child_demo_card_confirmed_at"/>
+    </changeSet>
+</databaseChangeLog>

@@ -25,9 +25,8 @@
 | `/app/listings/task/create` | Форма создания задания |
 | `/app/tasks/:id/responses` | Отклики (только заказчик) |
 | `/app/tasks/:id/selected/:executorId` | Подтверждение исполнителя + аренда инструмента |
-| `/app/auth/register-request` | Регистрация, Google + телефон |
+| `/app/auth/register-request` | Регистрация |
 | `/app/auth/register-confirm` | Код SMS |
-| `/app/auth/oauth-callback` | Техэкран OAuth |
 | `/app/profile` | Профиль, настройки, отзывы, ссылки в разделы |
 | `/app/verification` | Загрузка документа |
 | `/app/offers/sign` | Текст оферты + подпись |

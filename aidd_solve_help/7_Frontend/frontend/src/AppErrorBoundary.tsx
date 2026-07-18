@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { captureException } from './lib/observability'
 
 type Props = { children: ReactNode }
 type State = { error: Error | null }
@@ -11,7 +12,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[AppErrorBoundary]', error, info.componentStack)
+    captureException(error, { componentStack: info.componentStack ?? '' })
   }
 
   render() {

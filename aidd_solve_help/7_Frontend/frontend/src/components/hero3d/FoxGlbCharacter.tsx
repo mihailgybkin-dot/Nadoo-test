@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import type { GameEquipped } from '../GameAvatar'
-import { extractAccessoryMeshes, frameObject, prepareSceneMeshes } from '../../lib/foxAccessoryMesh'
+import { extractAccessoryMeshesFallback, frameObject, prepareSceneMeshes } from '../../lib/foxAccessoryMesh'
 import { getCachedHeroGlb } from '../../lib/heroGlbLoader'
 import {
   getFoxAccessoryLayers,
@@ -37,7 +37,7 @@ export function FoxGlbCharacter({ equipped, mood = 'idle' }: Props) {
       if (!outfitGltf) continue
       const outfit = outfitGltf.scene.clone(true)
       prepareSceneMeshes(outfit)
-      const extras = extractAccessoryMeshes(baseSource, outfit, layer.code)
+      const extras = extractAccessoryMeshesFallback(baseSource, outfit, layer.code)
       for (const mesh of extras) root.add(mesh)
     }
 

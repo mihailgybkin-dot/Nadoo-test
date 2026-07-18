@@ -312,6 +312,69 @@ public class NotificationService {
         }
     }
 
+    /** Бесплатная бронь истекла без передачи вещи — сделка автоотменена, заморозка возвращена арендатору. */
+    @Transactional
+    public void notifyRentalBookingExpired(UUID tenantId, UUID landlordId, UUID dealId, UUID rentalListingId,
+                                           String listingTitle) {
+        String title = listingTitle != null && !listingTitle.isBlank() ? listingTitle : "Объявление";
+        String payload = String.format("{\"deal_id\":\"%s\",\"rental_listing_id\":\"%s\"}", dealId, rentalListingId);
+        appNotificationRepository.save(AppNotification.builder()
+                .userId(tenantId)
+                .type("rental_booking_expired")
+                .title("Бронь отменена автоматически")
+                .body("Время брони истекло, вещь не была передана. Заморозка возвращена на баланс. " + title)
+                .payloadJson(payload)
+                .build());
+        if (landlordId != null) {
+            appNotificationRepository.save(AppNotification.builder()
+                    .userId(landlordId)
+                    .type("rental_booking_expired")
+                    .title("Бронь отменена автоматически")
+                    .body("Время брони истекло без передачи вещи. Объявление снова доступно. " + title)
+                    .payloadJson(payload)
+                    .build());
+        }
+    }
+
+    /** Открыт спор по сделке: средства заморожены до решения администратора. */
+    @Transactional
+    public void notifyDisputeOpened(UUID initiatorId, UUID respondentId, UUID dealId, String dealTitle) {
+        String title = dealTitle != null && !dealTitle.isBlank() ? dealTitle : "Сделка";
+        String payload = String.format("{\"deal_id\":\"%s\"}", dealId);
+        appNotificationRepository.save(AppNotification.builder()
+                .userId(initiatorId)
+                .type("deal_dispute_opened")
+                .title("Спор открыт")
+                .body("Средства по сделке заморожены до решения администратора. " + title)
+                .payloadJson(payload)
+                .build());
+        if (respondentId != null) {
+            appNotificationRepository.save(AppNotification.builder()
+                    .userId(respondentId)
+                    .type("deal_dispute_opened")
+                    .title("По сделке открыт спор")
+                    .body("Вторая сторона открыла спор. Средства заморожены до решения администратора. " + title)
+                    .payloadJson(payload)
+                    .build());
+        }
+    }
+
+    /** Спор решён администратором. */
+    @Transactional
+    public void notifyDisputeResolved(UUID userId, UUID dealId, String resolutionText) {
+        if (userId == null) {
+            return;
+        }
+        String payload = String.format("{\"deal_id\":\"%s\"}", dealId);
+        appNotificationRepository.save(AppNotification.builder()
+                .userId(userId)
+                .type("deal_dispute_resolved")
+                .title("Спор по сделке решён")
+                .body(resolutionText != null ? resolutionText : "Администратор принял решение по спору.")
+                .payloadJson(payload)
+                .build());
+    }
+
     /** Первый период и/или доставка перечислены арендодателю (доставка — только после передачи вещи арендатору). */
     @Transactional
     public void notifyRentalFirstPayout(UUID tenantId, UUID landlordId, UUID dealId, UUID rentalListingId,

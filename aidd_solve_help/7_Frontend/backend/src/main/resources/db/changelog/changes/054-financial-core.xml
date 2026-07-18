@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Системный счёт платформы: накопленная комиссия SERVICE_FEE. Единственная строка id=1. -->
+    <changeSet id="054-platform-account" author="platform">
+        <createTable tableName="platform_account">
+            <column name="id" type="int">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="balance_rub" type="decimal(14,2)" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>INSERT INTO platform_account (id, balance_rub, updated_at) VALUES (1, 0, now())</sql>
+        <!-- Инициализация накопленной комиссии из уже записанных проводок SERVICE_FEE. -->
+        <sql>
+            UPDATE platform_account
+            SET balance_rub = COALESCE((
+                SELECT SUM(amount_rub) FROM wallet_ledger_entries
+                WHERE category = 'SERVICE_FEE' AND direction = 'DEBIT'
+            ), 0)
+            WHERE id = 1
+        </sql>
+    </changeSet>
+
+    <!--
+        Идемпотентность одношаговых денежных операций по сделке:
+        частичный уникальный индекс (deal_id, category) для категорий, которые могут
+        записываться по сделке ровно один раз. Повторяющиеся категории (продления
+        RENTAL_RENEWAL_*, SERVICE_FEE) в индекс не входят.
+        Перед созданием индекса удаляются возможные дубликаты (оставляем самую раннюю проводку).
+    -->
+    <changeSet id="054-wallet-ledger-idempotency" author="platform">
+        <sql>
+            DELETE FROM wallet_ledger_entries e
+            USING wallet_ledger_entries keep
+            WHERE e.deal_id IS NOT NULL
+              AND e.deal_id = keep.deal_id
+              AND e.category = keep.category
+              AND e.category IN (
+                  'TASK_PAY_OUT','TASK_EARN',
+                  'RENTAL_FREEZE_DEPOSIT','RENTAL_FREEZE_RENT','RENTAL_FREEZE_DELIVERY',
+                  'RENTAL_PAYOUT_RENT','RENTAL_EARN_RENT','RENTAL_PAYOUT_DELIVERY','RENTAL_EARN_DELIVERY',
+                  'RENTAL_DEPOSIT_RELEASE','RENTAL_CANCEL_REFUND','RENTAL_BUYOUT','RENTAL_BUYOUT_IN'
+              )
+              AND keep.created_at &lt; e.created_at
+        </sql>
+        <sql>
+            CREATE UNIQUE INDEX ux_wallet_ledger_deal_category
+            ON wallet_ledger_entries (deal_id, category)
+            WHERE deal_id IS NOT NULL
+              AND category IN (
+                  'TASK_PAY_OUT','TASK_EARN',
+                  'RENTAL_FREEZE_DEPOSIT','RENTAL_FREEZE_RENT','RENTAL_FREEZE_DELIVERY',
+                  'RENTAL_PAYOUT_RENT','RENTAL_EARN_RENT','RENTAL_PAYOUT_DELIVERY','RENTAL_EARN_DELIVERY',
+                  'RENTAL_DEPOSIT_RELEASE','RENTAL_CANCEL_REFUND','RENTAL_BUYOUT','RENTAL_BUYOUT_IN'
+              )
+        </sql>
+    </changeSet>
+
+    <!-- Заявки на пополнение кошелька через платёжного провайдера. -->
+    <changeSet id="054-wallet-topup-requests" author="platform">
+        <createTable tableName="wallet_topup_requests">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(12,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(16)" defaultValue="pending">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payment_id" type="varchar(128)"/>
+            <column name="created_at" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="completed_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="wallet_topup_requests" indexName="ix_wallet_topup_user">
+            <column name="user_id"/>
+        </createIndex>
+        <createIndex tableName="wallet_topup_requests" indexName="ix_wallet_topup_payment">
+            <column name="payment_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Заявки на вывод средств (payout). -->
+    <changeSet id="054-wallet-payout-requests" author="platform">
+        <createTable tableName="wallet_payout_requests">
+            <column name="id" type="uuid" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_rub" type="decimal(12,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="destination_type" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="destination" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(16)" defaultValue="pending">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payout_id" type="varchar(128)"/>
+            <column name="comment" type="varchar(512)"/>
+            <column name="created_at" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="processed_at" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="wallet_payout_requests" indexName="ix_wallet_payout_user">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

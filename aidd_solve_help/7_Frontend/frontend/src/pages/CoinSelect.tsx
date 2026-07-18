@@ -39,6 +39,7 @@ export default function CoinSelect() {
   const [index, setIndex] = useState(0)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     api
@@ -61,21 +62,21 @@ export default function CoinSelect() {
 
   const choose = async () => {
     setBusy(true)
+    setError('')
     try {
       await api.patch('/v1/users/me', { preferred_coin: coin.id })
       setSavedId(coin.id)
       if (onboarding) navigate('/app/child/onboarding', { replace: true, state: { refresh: true } })
       else navigate(-1)
-    } catch {
-      localStorage.setItem('nadoo-coin', coin.id)
-      setSavedId(coin.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить монетку')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="flex flex-col min-h-full px-container-padding pt-4 pb-10 max-w-md mx-auto w-full">
+    <div className="flex flex-col min-h-full px-container-padding pt-4 pb-10 max-w-2xl mx-auto w-full">
       <div className="flex items-center gap-2 mb-2">
         <button
           type="button"
@@ -90,11 +91,13 @@ export default function CoinSelect() {
 
       <div className="relative w-full aspect-[3/4] glass-panel rounded-[2rem] overflow-hidden flex flex-col justify-end mt-4 shadow-[0_0_30px_rgba(255,81,250,0.18)]">
         <div className="absolute inset-0 bg-gradient-to-b from-tertiary/5 to-transparent pointer-events-none" />
-        <div className="absolute inset-0 z-0 flex items-center justify-center p-12">
+        <div className="absolute inset-0 z-0 flex items-center justify-center p-8">
           <img
+            key={coin.id}
             src={coinImg(coin.id)}
             alt={coin.name}
-            className="max-w-[min(72%,220px)] max-h-[45%] object-contain drop-shadow-[0_10px_40px_rgba(255,81,250,0.35)]"
+            className="w-full h-[min(48%,320px)] max-w-[min(88%,360px)] object-contain drop-shadow-[0_10px_40px_rgba(255,81,250,0.35)]"
+            draggable={false}
           />
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent z-10" />
@@ -154,6 +157,11 @@ export default function CoinSelect() {
         {savedId === coin.id ? 'Выбрана' : 'Выбрать монету'}
         <Icon name="arrow_forward" size={20} />
       </button>
+      {error && (
+        <p className="mt-3 text-sm text-red-300 text-center rounded-lg border border-red-500/30 bg-red-500/10 p-3">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

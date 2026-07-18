@@ -10,7 +10,7 @@ app:
   name: "Nadoo"
   commission_percent: 10
   subscription_rub: 299
-  payment_provider: "YooKassa"
+  payment_provider: "YooKassa + Sber Nominal"
   services_region: "Российская Федерация"
 limits:
   listings_per_month: 5
@@ -20,3 +20,10 @@ features:
   family_service: true
   separate_pd_consent: true
   simple_electronic_signature: true
+legal:
+  version: "v1.0"
+  effective_date: "30.05.2026"
+  # TODO(owner): после фактической подачи уведомления в Роскомнадзор указать
+  # номер и дату, например: "уведомление №ХХХХ от ДД.ММ.ГГГГ" и перегенерировать пакет.
+  rkn_notification: "уведомление направлено в Роскомнадзор (сведения подлежат уточнению после регистрации оператора)"
+  pd_responsible: "ИП Губкин Михаил Александрович"

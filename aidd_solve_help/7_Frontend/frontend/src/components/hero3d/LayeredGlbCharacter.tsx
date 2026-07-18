@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import type { GameEquipped } from '../GameAvatar'
-import { extractAccessoryMeshes, frameObject, prepareSceneMeshes } from '../../lib/foxAccessoryMesh'
+import {
+  extractAccessoryMeshesFallback,
+  frameObject,
+  prepareSceneMeshes,
+} from '../../lib/foxAccessoryMesh'
+import {
+  accessoryMeshCacheKey,
+  getCachedAccessoryMeshes,
+  setCachedAccessoryMeshes,
+} from '../../lib/heroAccessoryMeshCache'
 import { getCachedHeroGlb, loadHeroGlb } from '../../lib/heroGlbLoader'
 import { getHeroAccessoryLayers, heroGlbPath } from '../../lib/hero3d'
 
@@ -12,16 +21,12 @@ type Props = {
   mascot: string
   equipped?: GameEquipped
   mood?: Mood
+  onAccessoriesApplied?: (layerCodes: string[]) => void
 }
 
-/**
- * Рендер персонажа как "база + накладки".
- * Важно: смена аксессуаров НЕ требует перезагрузки базы; докачиваем только нужные GLB.
- */
-export function LayeredGlbCharacter({ mascot, equipped, mood = 'idle' }: Props) {
+export function LayeredGlbCharacter({ mascot, equipped, mood = 'idle', onAccessoriesApplied }: Props) {
   const m = (mascot ?? 'fox').trim().toLowerCase()
   const basePath = heroGlbPath(m)
-  const baseGltf = getCachedHeroGlb(basePath)
   const layers = getHeroAccessoryLayers(m, equipped)
   const layerKey = JSON.stringify(layers.map((l) => l.code))
   const groupRef = useRef<THREE.Group>(null)
@@ -34,33 +39,31 @@ export function LayeredGlbCharacter({ mascot, equipped, mood = 'idle' }: Props) 
   const [assetTick, setAssetTick] = useState(0)
   const [rootObj, setRootObj] = useState<THREE.Group | null>(null)
 
-  // Подгружаем базу максимально рано.
+  const baseGltf = getCachedHeroGlb(basePath)
+
   useEffect(() => {
     if (getCachedHeroGlb(basePath)) return
-    loadHeroGlb(basePath).then(() => setAssetTick((x) => x + 1)).catch(() => {})
+    loadHeroGlb(basePath, undefined, 'high')
+      .then(() => setAssetTick((x) => x + 1))
+      .catch(() => {})
   }, [basePath])
 
-  // Докачиваем аксессуары в фоне; UI при этом уже может показать базу.
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
-      for (const l of layers) {
-        if (cancelled) return
-        if (getCachedHeroGlb(l.path)) continue
-        try {
-          await loadHeroGlb(l.path)
-          if (!cancelled) setAssetTick((x) => x + 1)
-        } catch {
-          /* ignore accessory load error */
-        }
-      }
-    })()
+    const missing = layers.filter((l) => !getCachedHeroGlb(l.path))
+    if (missing.length === 0) return
+
+    void Promise.all(
+      missing.map((l) => loadHeroGlb(l.path, undefined, 'high').catch(() => undefined)),
+    ).then(() => {
+      if (!cancelled) setAssetTick((x) => x + 1)
+    })
+
     return () => {
       cancelled = true
     }
   }, [layerKey])
 
-  // Создаём базовую сцену ровно один раз на базовый GLB.
   useEffect(() => {
     if (!baseGltf) return
     if (rootRef.current && baseSourceRef.current) return
@@ -82,31 +85,44 @@ export function LayeredGlbCharacter({ mascot, equipped, mood = 'idle' }: Props) 
     rootRef.current = root
     accessoriesRef.current = accessories
     setRootObj(root)
-  }, [baseGltf])
+  }, [baseGltf, assetTick])
 
   const animations = baseGltf?.animations
 
-  // Обновляем аксессуары без пересоздания root/base (чтобы не было "перезагрузки").
   useEffect(() => {
-    const root = rootRef.current
     const accessories = accessoriesRef.current
     const baseSource = baseSourceRef.current
-    if (!root || !accessories || !baseSource) return
+    if (!accessories || !baseSource) return
 
-    // Чистим прошлые аксессуары
     while (accessories.children.length) {
       accessories.remove(accessories.children[0]!)
     }
 
+    const applied: string[] = []
+
     for (const layer of layers) {
+      const cacheKey = accessoryMeshCacheKey(m, layer.code, layer.path)
+      const cachedMeshes = getCachedAccessoryMeshes(cacheKey)
+      if (cachedMeshes?.length) {
+        for (const mesh of cachedMeshes) accessories.add(mesh)
+        applied.push(layer.code)
+        continue
+      }
+
       const outfitGltf = getCachedHeroGlb(layer.path)
       if (!outfitGltf) continue
       const outfit = outfitGltf.scene.clone(true)
       prepareSceneMeshes(outfit)
-      const extras = extractAccessoryMeshes(baseSource, outfit, layer.code)
-      for (const mesh of extras) accessories.add(mesh)
+      const extras = extractAccessoryMeshesFallback(baseSource, outfit, layer.code)
+      if (extras.length > 0) {
+        setCachedAccessoryMeshes(cacheKey, extras)
+        for (const mesh of extras) accessories.add(mesh)
+        applied.push(layer.code)
+      }
     }
-  }, [layerKey, assetTick])
+
+    onAccessoriesApplied?.(applied)
+  }, [layerKey, assetTick, m, onAccessoriesApplied])
 
   useEffect(() => {
     mixerRef.current?.stopAllAction()
@@ -175,4 +191,3 @@ export function LayeredGlbCharacter({ mascot, equipped, mood = 'idle' }: Props) 
     </group>
   )
 }
-

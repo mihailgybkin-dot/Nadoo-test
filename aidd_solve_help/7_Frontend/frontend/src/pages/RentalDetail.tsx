@@ -7,7 +7,6 @@ import { useAppTheme } from '../hooks/useAppTheme'
 import { NADOO } from '../theme/nadooTokens'
 import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
 import { listingPreviewUrl, mediaSrcForDisplay, type ListingPreviewFields } from '../lib/rentalPreviewUrl'
-import { DEMO_RENTAL_LISTINGS, DEMO_IDS, type DemoOwner } from '../data/demoRentals'
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
 import { Map2GIS } from '../components/map/Map2GIS'
@@ -262,92 +261,10 @@ class RentalDetailErrorBoundary extends Component<
   }
 }
 
-// ─── Блок «Об арендодателе» ──────────────────────────────────────
-function OwnerSection({ owner, th }: { owner: DemoOwner; th: ReturnType<typeof useAppTheme> }) {
-  const [showAll, setShowAll] = useState(false)
-  const visibleReviews = showAll ? owner.reviews : owner.reviews.slice(0, 2)
-
-  return (
-    <Box style={{ background: th.cardBg, borderRadius: 16, border: `1px solid ${th.cardBorder}`, overflow: 'hidden', marginBottom: 12, boxShadow: th.isDark ? '0 2px 12px rgba(0,0,0,0.3)' : '0 4px 16px rgba(0,0,0,0.08)' }}>
-      {/* Заголовок */}
-      <Box style={{ padding: '12px 16px', borderBottom: `1px solid ${th.divider}` }}>
-        <Text fw={700} size="sm" style={{ color: th.textMain }}>Арендодатель</Text>
-      </Box>
-
-      {/* Профиль */}
-      <Box style={{ padding: '14px 16px', borderBottom: `1px solid ${th.divider}` }}>
-        <Box style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-          <Box style={{
-            width: 52, height: 52, borderRadius: '50%',
-            background: owner.color,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 22, fontWeight: 800, color: 'white', flexShrink: 0,
-            boxShadow: `0 4px 12px ${owner.color}55`,
-          }}>
-            {owner.initial}
-          </Box>
-          <Box style={{ flex: 1 }}>
-            <Text fw={800} size="md" style={{ color: th.textMain }}>{owner.name}</Text>
-            <Box style={{ display: 'flex', gap: 12, marginTop: 2, flexWrap: 'wrap' }}>
-              <Text size="xs" style={{ color: th.textMuted }}>⭐ {owner.rating} · {owner.reviewsCount} отзывов</Text>
-              <Text size="xs" style={{ color: th.textMuted }}>📦 {owner.dealsCount} сделок</Text>
-            </Box>
-          </Box>
-        </Box>
-
-        {/* Мета-строка */}
-        <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <Box style={{ padding: '3px 10px', background: th.isDark ? 'rgba(255,255,255,0.07)' : '#f1f3f5', borderRadius: 20 }}>
-            <Text size="xs" style={{ color: th.textMuted }}>На платформе с {owner.memberSince}</Text>
-          </Box>
-          <Box style={{ padding: '3px 10px', background: th.isDark ? 'rgba(64,192,87,0.1)' : '#ebfbee', borderRadius: 20 }}>
-            <Text size="xs" c="green" fw={600}>✓ Верифицирован</Text>
-          </Box>
-        </Box>
-
-        {/* Биография */}
-        <Text size="sm" style={{ color: th.textSub, lineHeight: 1.5 }}>{owner.bio}</Text>
-      </Box>
-
-      {/* Отзывы */}
-      <Box style={{ padding: '12px 16px' }}>
-        <Text fw={700} size="xs" style={{ color: th.textMuted, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Отзывы об арендодателе
-        </Text>
-        <Box style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {visibleReviews.map((rev, i) => (
-            <Box key={i} style={{ background: th.isDark ? 'rgba(255,255,255,0.04)' : '#f8f9fa', borderRadius: 12, padding: '10px 12px' }}>
-              <Box style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                <Text fw={700} size="sm" style={{ color: th.textMain }}>{rev.author}</Text>
-                <Text size="xs" style={{ color: th.textMuted }}>{rev.date}</Text>
-              </Box>
-              <Box style={{ display: 'flex', gap: 2, marginBottom: 5 }}>
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Text key={s} style={{ fontSize: 12 }}>{s <= rev.stars ? '⭐' : '☆'}</Text>
-                ))}
-              </Box>
-              <Text size="sm" style={{ color: th.textSub, lineHeight: 1.5 }}>{rev.text}</Text>
-            </Box>
-          ))}
-        </Box>
-        {owner.reviews.length > 2 && (
-          <UnstyledButton
-            onClick={() => setShowAll((v) => !v)}
-            style={{ marginTop: 10, width: '100%', textAlign: 'center', padding: '8px', fontSize: 13, fontWeight: 600, color: NADOO.mint }}
-          >
-            {showAll ? 'Скрыть' : `Ещё ${owner.reviews.length - 2} отзыва`}
-          </UnstyledButton>
-        )}
-      </Box>
-    </Box>
-  )
-}
-
 export default function RentalDetail() {
   const { id } = useParams<{ id: string }>()
   const th = useAppTheme()
   const [rental, setRental] = useState<Rental | null>(null)
-  const [demoOwner, setDemoOwner] = useState<DemoOwner | null>(null)
   const [listingDeal, setListingDeal] = useState<RentalHandoverDeal | null>(null)
   const [rentalDeals, setRentalDeals] = useState<RentalHandoverDeal[]>([])
   const [bookingError, setBookingError] = useState('')
@@ -401,16 +318,6 @@ export default function RentalDetail() {
     setLoadSlow(false)
     setLoadError(null)
     setNotFound(false)
-    setDemoOwner(null)
-
-    // Демо-данные — без запроса к API
-    if (DEMO_IDS.has(id)) {
-      const demo = DEMO_RENTAL_LISTINGS.find((d) => d.id === id)!
-      setRental(demo)
-      setDemoOwner(demo.owner)
-      setLoading(false)
-      return
-    }
 
     try {
       const listing = await api.get<Rental>(`/v1/rental-listings/${id}`)
@@ -520,7 +427,7 @@ export default function RentalDetail() {
 
 
   useEffect(() => {
-    if (!id || DEMO_IDS.has(id) || !rental?.owner_id) {
+    if (!id || !rental?.owner_id) {
       setOwnerProfileExtra(null)
       return
     }
@@ -540,7 +447,6 @@ export default function RentalDetail() {
 
   const isPaid = listingDeal?.status === 'active' || listingDeal?.status === 'completed'
   const isBooked = listingDeal?.status === 'draft' || isPaid
-  const isDemo = id ? DEMO_IDS.has(id) : false
   const iAmOwnerEarly = !!(meId && rental?.owner_id && eqUuid(meId, rental.owner_id))
   const bookingLeft = listingDeal?.booking_free_until_at
     ? bookingCountdownRemainingMs(listingDeal.booking_free_until_at)
@@ -793,13 +699,11 @@ export default function RentalDetail() {
 
   const statusBadge = isCompletedListing
     ? { label: 'Завершено', color: th.isDark ? '#e9ecef' : '#868e96' }
-    : isDemo
-      ? { label: 'Доступно', color: '#2f9e44' }
-      : isPaid
-        ? { label: 'Занято', color: '#e03131' }
-        : isBooked
-          ? { label: 'Забронировано', color: '#e67700' }
-          : { label: 'Доступно', color: '#2f9e44' }
+    : isPaid
+      ? { label: 'Занято', color: '#e03131' }
+      : isBooked
+        ? { label: 'Забронировано', color: '#e67700' }
+        : { label: 'Доступно', color: '#2f9e44' }
 
   const rentalThumb = mediaSrcForDisplay(listingPreviewUrl(rental))
   const pricePerPeriodNum = asFiniteNumber(rental.price_per_period)
@@ -923,7 +827,7 @@ export default function RentalDetail() {
               {statusBadge.label}
             </span>
           </div>
-          {iAmOwner && !isDemo && (
+          {iAmOwner && (
             <div className="flex gap-2 pt-1 flex-wrap">
               {isCompletedListing ? (
                 <>
@@ -1115,7 +1019,7 @@ export default function RentalDetail() {
           </section>
         )}
 
-        {!isDemo && rental.owner_id && !(listingDeal && participatesInDeal) && (
+        {rental.owner_id && !(listingDeal && participatesInDeal) && (
           <section className="glass-panel rounded-card p-md flex items-center justify-between glow-cyan">
             <div className="flex items-center gap-md min-w-0">
               <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-secondary/30 relative flex items-center justify-center bg-surface-container-highest">
@@ -1168,8 +1072,6 @@ export default function RentalDetail() {
           </div>
         </section>
 
-        {/* Демо-арендодатель: оставляем старый блок */}
-        {demoOwner && <OwnerSection owner={demoOwner} th={th} />}
       </div>
 
       {!isCompletedListing && (

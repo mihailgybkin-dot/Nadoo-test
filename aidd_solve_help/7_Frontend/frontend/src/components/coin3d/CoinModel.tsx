@@ -3,13 +3,16 @@ import { Center, useGLTF } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { coinGlbPath } from '../../lib/coin3d'
+import { GlbErrorBoundary } from '../hero3d/GlbErrorBoundary'
 
 type Props = {
   coinId?: string | null
   compact?: boolean
+  onError?: () => void
+  onLoaded?: () => void
 }
 
-export function CoinModel({ coinId, compact }: Props) {
+function CoinModelInner({ coinId, compact, onLoaded }: Props) {
   const path = useMemo(() => coinGlbPath(coinId), [coinId])
   const gltf = useGLTF(path)
   const groupRef = useRef<THREE.Group>(null)
@@ -32,7 +35,8 @@ export function CoinModel({ coinId, compact }: Props) {
         }
       }
     })
-  }, [gltf])
+    onLoaded?.()
+  }, [gltf, onLoaded])
 
   useFrame((_, dt) => {
     const g = groupRef.current
@@ -41,7 +45,7 @@ export function CoinModel({ coinId, compact }: Props) {
   })
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} scale={compact ? 0.92 : 1}>
       <Center>
         <primitive object={gltf.scene} />
       </Center>
@@ -49,7 +53,17 @@ export function CoinModel({ coinId, compact }: Props) {
   )
 }
 
-useGLTF.preload('/models/coins/nadlik.glb')
-useGLTF.preload('/models/coins/nadocoin.glb')
-useGLTF.preload('/models/coins/nador.glb')
+export function CoinModel({ onError, ...props }: Props) {
+  const path = useMemo(() => coinGlbPath(props.coinId), [props.coinId])
+
+  useEffect(() => {
+    useGLTF.preload(path)
+  }, [path])
+
+  return (
+    <GlbErrorBoundary onError={onError}>
+      <CoinModelInner {...props} />
+    </GlbErrorBoundary>
+  )
+}
 

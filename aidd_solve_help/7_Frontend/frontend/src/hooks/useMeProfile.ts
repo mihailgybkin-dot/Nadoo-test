@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, useAuth } from '../auth'
 import type { MeProfile } from '../lib/childProfile'
+import { isChildOnboardingStepsDone, isChildUserProfile } from '../lib/childProfile'
 
 export function useMeProfile() {
   const { token } = useAuth()
@@ -17,7 +18,9 @@ export function useMeProfile() {
     return api
       .get<MeProfile>('/v1/users/me')
       .then((p) => setProfile(p))
-      .catch(() => setProfile(null))
+      .catch(() => {
+        /* На нестабильной сети сохраняем последний успешный профиль. */
+      })
       .finally(() => {
         if (showLoading) setLoading(false)
       })
@@ -30,5 +33,13 @@ export function useMeProfile() {
     void fetchProfile(true)
   }, [fetchProfile])
 
-  return { profile, loading, reload, reloadSilent, isChild: !!profile?.child_account_mode }
+  return {
+    profile,
+    loading,
+    reload,
+    reloadSilent,
+    isChild: isChildUserProfile(profile),
+    childOnboardingDone:
+      !!profile?.child_onboarding_complete || isChildOnboardingStepsDone(profile),
+  }
 }

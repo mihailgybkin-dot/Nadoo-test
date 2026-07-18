@@ -1,6 +1,7 @@
 package com.solvehelp.platform.web.verification;
 
 import com.solvehelp.platform.service.VerificationService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,10 +27,12 @@ public class OffersController {
 
     @PostMapping("/sign")
     public ResponseEntity<?> sign(@AuthenticationPrincipal UUID userId,
-                                  @RequestBody(required = false) Map<String, String> body) {
+                                  @RequestBody(required = false) Map<String, String> body,
+                                  HttpServletRequest request) {
         if (userId == null) return ResponseEntity.status(401).build();
         String version = body != null ? body.get("document_version") : null;
-        boolean ok = verificationService.signOffer(userId, version);
+        boolean ok = verificationService.signOffer(userId, version,
+                request.getRemoteAddr(), request.getHeader("User-Agent"));
         return ok
                 ? ResponseEntity.ok().build()
                 : ResponseEntity.badRequest().body(Map.of(

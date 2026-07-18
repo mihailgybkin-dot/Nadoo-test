@@ -6,6 +6,7 @@ import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.ChatService;
 import com.solvehelp.platform.service.DealsService;
 import com.solvehelp.platform.service.ListingsService;
+import com.solvehelp.platform.service.VerificationLevelService;
 import com.solvehelp.platform.web.user.UserDisplayName;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,7 @@ public class ListingsController {
     private final ChatService chatService;
     private final DealsService dealsService;
     private final UserRepository userRepository;
+    private final VerificationLevelService verificationLevelService;
 
     /** Каталог в bbox — доступен без авторизации (карта, поиск). */
     @GetMapping("/rental-listings")
@@ -155,9 +157,17 @@ public class ListingsController {
         if (lat == null || lon == null || price == null) {
             return ResponseEntity.badRequest().body(Map.of("error", "missing_fields", "message", "Укажите широту, долготу и цену"));
         }
+        VerificationLevelService.OptionalPublishBlock block = verificationLevelService.checkPublishBlock(userId);
+        if (block.blocked()) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "error", block.code() != null ? block.code() : "verification_required",
+                    "message", block.message() != null ? block.message() : "Публикация недоступна"));
+        }
         return listingsService.createRental(userId, title, description, address, primaryImage, mediaJson, lat, lon, price)
                 .map(r -> ResponseEntity.status(201).body(RentalListingMapper.toMap(r, true)))
-                .orElseGet(() -> ResponseEntity.status(403).body(Map.of("error", "user_not_found", "message", "Пользователь не найден. Войдите снова.")));
+                .orElseGet(() -> ResponseEntity.status(500).body(Map.of(
+                        "error", "create_failed",
+                        "message", "Не удалось опубликовать объявление. Попробуйте ещё раз.")));
     }
 
     @GetMapping("/task-listings")
@@ -318,17 +328,18 @@ public class ListingsController {
             }
         }
         String primaryImage = MediaUrlsParse.resolvePrimaryImageUrl(mediaRaw, body.get("primary_image_url"));
+        VerificationLevelService.OptionalPublishBlock block = verificationLevelService.checkPublishBlock(userId);
+        if (block.blocked()) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "error", block.code() != null ? block.code() : "verification_required",
+                    "message", block.message() != null ? block.message() : "Публикация недоступна"));
+        }
         return listingsService.createTask(userId, description, lat, lon, rewardScaled, childFriendly, minAge, dueAt, primaryImage, mediaJson)
                 .map(t -> ResponseEntity.status(201).body(TaskListingMapper.toDetailMap(t)))
-                .orElseGet(() -> {
-                    if (!listingsService.canPublishListing(userId)) {
-                        return ResponseEntity.status(403).build();
-                    }
-                    return ResponseEntity.badRequest().body(Map.of(
-                            "error", "insufficient_balance",
-                            "message", "Недостаточно средств на доступном балансе для заморозки вознаграждения. "
-                                    + "Пополните баланс в разделе «Кошелёк» или укажите меньшую сумму вознаграждения."));
-                });
+                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
+                        "error", "insufficient_balance",
+                        "message", "Недостаточно средств на доступном балансе для заморозки вознаграждения. "
+                                + "Пополните баланс в разделе «Кошелёк» или укажите меньшую сумму вознаграждения.")));
     }
 
     private static BigDecimal toDecimal(Object o) {

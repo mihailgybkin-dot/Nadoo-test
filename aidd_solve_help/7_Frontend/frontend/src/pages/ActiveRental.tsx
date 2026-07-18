@@ -28,6 +28,7 @@ import { mediaSrcForDisplay, listingPreviewUrl, type ListingPreviewFields } from
 
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
+import { DepositClaimPanel } from '../components/DepositClaimPanel'
 
 
 
@@ -647,6 +648,12 @@ export default function ActiveRental() {
         <div className="glass-panel rounded-card p-md glow-cyan">
           <RentalHandoverPanel deal={deal} meId={meId} onRefresh={refreshDeal} variant="page" />
         </div>
+        <DepositClaimPanel
+          dealId={deal.id}
+          isLandlord={Boolean(meId && meId === deal.landlord_id)}
+          isTenant={Boolean(meId && meId === deal.tenant_id)}
+          depositRub={depositRub}
+        />
       </div>
 
     </div>

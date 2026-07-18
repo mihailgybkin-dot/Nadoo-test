@@ -14,6 +14,9 @@ public interface WalletLedgerEntryRepository extends JpaRepository<WalletLedgerE
 
     List<WalletLedgerEntry> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    /** Идемпотентность одношаговых операций по сделке: проводка уже записана? */
+    boolean existsByDealIdAndCategory(UUID dealId, String category);
+
     @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.userId = :uid "
             + "AND e.direction = 'CREDIT' AND e.createdAt >= :from AND e.createdAt < :to")
     BigDecimal sumCreditInRange(@Param("uid") UUID userId, @Param("from") Instant from, @Param("to") Instant to);

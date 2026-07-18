@@ -18,7 +18,6 @@
     { "id": "task_executor_confirm", "file": "screens/task-executor-confirm.json", "route": "/app/tasks/:id/selected/:executorId", "name": "Подтверждение исполнителя" },
     { "id": "register_request", "file": "screens/register-request.json", "route": "/app/auth/register-request", "name": "Регистрация" },
     { "id": "register_confirm", "file": "screens/register-confirm.json", "route": "/app/auth/register-confirm", "name": "Код SMS" },
-    { "id": "oauth_callback", "file": "screens/oauth-callback.json", "route": "/app/auth/oauth-callback", "name": "OAuth callback" },
     { "id": "profile", "file": "screens/profile.json", "route": "/app/profile", "name": "Профиль" },
     { "id": "verification", "file": "screens/verification.json", "route": "/app/verification", "name": "Верификация" },
     { "id": "offer_sign", "file": "screens/offer-sign.json", "route": "/app/offers/sign", "name": "Оферта" },

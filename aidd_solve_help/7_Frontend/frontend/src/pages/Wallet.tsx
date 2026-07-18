@@ -33,6 +33,8 @@ function ledgerCategoryMeta(category: string): { emoji: string; iconName: string
   switch (category) {
     case 'TASK_ESCROW_FREEZE':
       return { emoji: '🔒', iconName: 'lock', subtitle: 'Заморозка под задание' }
+    case 'NOMINAL_ESCROW_HELD':
+      return { emoji: '🔒', iconName: 'lock', subtitle: 'Эскроу (номинальный счёт)' }
     case 'TASK_ESCROW_RELEASE':
       return { emoji: '🔓', iconName: 'lock_open', subtitle: 'Возврат из заморозки' }
     case 'TASK_PAY_OUT':
@@ -281,8 +283,12 @@ export default function Wallet() {
 
       {/* Quick Actions */}
       <section className="flex justify-center gap-xl py-2">
-        <QuickActionButton icon="arrow_downward" label="Пополнить" to="/app/wallet/topup" />
-        <QuickActionButton icon="account_balance" label="Вывести" to="/app/wallet/withdraw" />
+        <QuickActionButton
+          icon="arrow_downward"
+          label="Пополнить"
+          to="/app/wallet/topup"
+        />
+        <QuickActionButton icon="payments" label="Вывести" to="/app/wallet/withdraw" />
       </section>
 
       {/* Месячная статистика — две карточки */}

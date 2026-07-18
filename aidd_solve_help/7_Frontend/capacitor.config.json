@@ -3,8 +3,13 @@
   "appName": "Nadoo",
   "webDir": "frontend/dist",
   "server": {
-    "androidScheme": "http",
-    "url": "http://192.168.0.20:5173",
-    "cleartext": true
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "backgroundColor": "#1a1625",
+      "showSpinner": false
+    }
   }
 }

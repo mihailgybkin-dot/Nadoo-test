@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { adminApi } from '../../lib/adminApi'
+import { accountStatusLabel, adminApi } from '../../lib/adminApi'
 import { Spinner } from '../../ui/Spinner'
 
 type UserRow = {
@@ -11,6 +11,7 @@ type UserRow = {
   verification_level?: number
   balance_rub?: string
   role?: string
+  account_status?: string
 }
 
 export default function AdminUsers() {
@@ -58,7 +59,8 @@ export default function AdminUsers() {
               <p className="font-semibold text-on-surface">{u.display_name || u.id}</p>
               <p className="text-xs text-on-surface-variant">{u.phone}</p>
               <p className="text-xs text-on-surface-variant">
-                Ур. {u.verification_level ?? 1} · {u.balance_rub} ₽ · {u.role}
+                Ур. {u.verification_level ?? 1} · {u.balance_rub} ₽ · {u.role} ·{' '}
+                {accountStatusLabel(u.account_status)}
               </p>
             </Link>
           ))}

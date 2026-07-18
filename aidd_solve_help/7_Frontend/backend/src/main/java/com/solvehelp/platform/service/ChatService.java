@@ -161,7 +161,7 @@ public class ChatService {
         boolean openAsThisExecutor = dealRepository.findByTaskListingId(taskListingId).stream()
                 .filter(d -> "task".equals(d.getDealType()))
                 .anyMatch(d -> userId.equals(d.getExecutorId())
-                        && List.of("draft", "active", "pending_confirmation", "pending_payment").contains(d.getStatus()));
+                        && List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow").contains(d.getStatus()));
         if (openAsThisExecutor) {
             return WithdrawTaskResponseOutcome.CONFLICT;
         }
@@ -172,7 +172,7 @@ public class ChatService {
 
         long remainingChats = dealChatRepository.countByTaskListingId(taskListingId);
         boolean openPipeline = dealRepository.existsByTaskListingIdAndStatusIn(taskListingId,
-                List.of("draft", "active", "pending_confirmation", "pending_payment"));
+                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
         if (remainingChats == 0 && !openPipeline) {
             task.setListingStatus("open");
             task.setExecutorSelectionDeadlineAt(null);

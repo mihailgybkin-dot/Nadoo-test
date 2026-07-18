@@ -1,0 +1,24 @@
+# Dev-профиль: stub-режимы (платежи, SMS, email) разрешены ТОЛЬКО здесь.
+# Запуск: SPRING_PROFILES_ACTIVE=dev
+app:
+  escrow:
+    stub-enabled: true
+  payment:
+    # Имитация платежей без провайдера: createPayment возвращает stub-URL,
+    # платёж считается успешным сразу. В prod выключено.
+    stub-enabled: true
+  sms:
+    enabled: true
+    stub-mode: true
+    stub-code: "123456"
+  dev:
+    expose-codes: true
+  jwt:
+    # Dev-only: локальный секрет (в prod задайте JWT_SECRET через env).
+    secret: ${JWT_SECRET:defaultSecretKeyForDevelopmentOnlyChangeInProductionMinimum256Bits}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:31536000000}
+
+logging:
+  level:
+    com.solvehelp: DEBUG

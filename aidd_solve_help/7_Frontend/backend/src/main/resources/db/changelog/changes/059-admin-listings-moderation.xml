@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="059-listing-moderation-columns" author="platform">
+        <addColumn tableName="rental_listings">
+            <column name="moderation_status" type="varchar(32)" defaultValue="approved">
+                <constraints nullable="false"/>
+            </column>
+            <column name="moderation_note" type="varchar(500)"/>
+            <column name="moderated_at" type="timestamptz"/>
+            <column name="moderated_by" type="uuid"/>
+        </addColumn>
+        <addColumn tableName="task_listings">
+            <column name="moderation_status" type="varchar(32)" defaultValue="approved">
+                <constraints nullable="false"/>
+            </column>
+            <column name="moderation_note" type="varchar(500)"/>
+            <column name="moderated_at" type="timestamptz"/>
+            <column name="moderated_by" type="uuid"/>
+        </addColumn>
+        <sql>UPDATE rental_listings SET moderation_status = 'approved' WHERE moderation_status IS NULL</sql>
+        <sql>UPDATE task_listings SET moderation_status = 'approved' WHERE moderation_status IS NULL</sql>
+        <createIndex tableName="rental_listings" indexName="idx_rental_listings_moderation">
+            <column name="moderation_status"/>
+        </createIndex>
+        <createIndex tableName="task_listings" indexName="idx_task_listings_moderation">
+            <column name="moderation_status"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

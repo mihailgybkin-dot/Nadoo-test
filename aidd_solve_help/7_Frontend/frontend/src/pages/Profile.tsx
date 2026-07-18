@@ -10,6 +10,8 @@ import { Modal } from '../ui/Modal'
 import { GradientButton } from '../ui/GradientButton'
 import { useThemeMode } from '../theme/useThemeMode'
 import { useMantineColorScheme } from '@mantine/core'
+import { NOTIF_PREF_KEYS, readBoolPref, writeBoolPref } from '../lib/notificationPrefs'
+import { registerPushIfEnabled, unregisterPushToken } from '../lib/pushNotifications'
 
 type User = {
   id: string
@@ -127,12 +129,6 @@ function SettingRow({
   )
 }
 
-const NOTIF_KEYS = {
-  chat: 'nadoo_notif_chat',
-  deals: 'nadoo_notif_deals',
-  system: 'nadoo_notif_system',
-} as const
-
 /** Одноразовая синхронизация локального data URL аватара на сервер (видимость для других пользователей). */
 const PROFILE_AVATAR_SYNCED_KEY = 'nadoo_profile_avatar_synced_v1'
 
@@ -146,16 +142,6 @@ function dataUrlToBlob(dataUrl: string): Blob {
   const arr = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
   return new Blob([arr], { type: mime })
-}
-
-function readBoolPref(key: string, defaultVal: boolean): boolean {
-  try {
-    const v = localStorage.getItem(key)
-    if (v === null) return defaultVal
-    return v === '1' || v === 'true'
-  } catch {
-    return defaultVal
-  }
 }
 
 export default function Profile() {
@@ -178,6 +164,10 @@ export default function Profile() {
   const [currency, setCurrency] = useState('RUB')
   const [langModal, setLangModal] = useState(false)
   const [currModal, setCurrModal] = useState(false)
+  const [deleteModal, setDeleteModal] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [phoneModal, setPhoneModal] = useState(false)
   const [newPhone, setNewPhone] = useState('')
   const [phoneSaving, setPhoneSaving] = useState(false)
@@ -194,18 +184,27 @@ export default function Profile() {
   const [childMsg, setChildMsg] = useState('')
   const [subMsg, setSubMsg] = useState('')
   const [subLoading, setSubLoading] = useState(false)
+  const [reloadBusy, setReloadBusy] = useState(false)
 
-  const reloadUser = () =>
-    api
+  const reloadUser = () => {
+    setReloadBusy(true)
+    return api
       .get<User>('/v1/users/me')
       .then((u) => {
         setUser(u)
+        setError('')
         return u
       })
       .catch((e: Error) => {
-        setError(e.message)
+        const msg =
+          e.message === 'HTTP 403' || e.message === 'Unauthorized'
+            ? 'Не удалось загрузить профиль. Проверьте интернет и попробуйте снова.'
+            : e.message
+        setError(msg)
         return null
       })
+      .finally(() => setReloadBusy(false))
+  }
 
   useEffect(() => {
     void reloadUser()
@@ -219,9 +218,9 @@ export default function Profile() {
     if (savedCurrency) {
       if (PROFILE_CURRENCIES.some((c) => c.code === savedCurrency)) setCurrency(savedCurrency)
     }
-    setNotifChat(readBoolPref(NOTIF_KEYS.chat, true))
-    setNotifDeals(readBoolPref(NOTIF_KEYS.deals, true))
-    setNotifSystem(readBoolPref(NOTIF_KEYS.system, true))
+    setNotifChat(readBoolPref(NOTIF_PREF_KEYS.chat, true))
+    setNotifDeals(readBoolPref(NOTIF_PREF_KEYS.deals, true))
+    setNotifSystem(readBoolPref(NOTIF_PREF_KEYS.system, true))
   }, [])
 
   useEffect(() => {
@@ -256,7 +255,7 @@ export default function Profile() {
       try {
         await api.post('/v1/subscriptions/legal/confirm', paymentId ? { payment_id: paymentId } : {})
         await reloadUser()
-        setSubMsg('Подписка кабинета юрлица активирована. Уровень 3 включён.')
+        setSubMsg('Подписка активирована. Уровень 3 включён.')
       } catch (e) {
         setSubMsg(e instanceof Error ? e.message : 'Не удалось подтвердить оплату')
       } finally {
@@ -365,6 +364,25 @@ export default function Profile() {
     navigate('/app')
   }
 
+  const handleDeleteAccount = async () => {
+    if (deleteConfirm.trim().toUpperCase() !== 'УДАЛИТЬ') {
+      setDeleteError('Введите слово УДАЛИТЬ для подтверждения')
+      return
+    }
+    setDeleteBusy(true)
+    setDeleteError('')
+    try {
+      await api.delete<{ ok?: boolean }>('/v1/users/me')
+      setDeleteModal(false)
+      logout()
+      navigate('/app/auth/register-request', { replace: true })
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Не удалось удалить аккаунт')
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   const saveChildDob = async () => {
     setChildSaving(true)
     setChildMsg('')
@@ -433,18 +451,18 @@ export default function Profile() {
   const currentCurr = PROFILE_CURRENCIES.find((c) => c.code === currency)
 
   const openNotifModal = () => {
-    setNotifChat(readBoolPref(NOTIF_KEYS.chat, true))
-    setNotifDeals(readBoolPref(NOTIF_KEYS.deals, true))
-    setNotifSystem(readBoolPref(NOTIF_KEYS.system, true))
+    setNotifChat(readBoolPref(NOTIF_PREF_KEYS.chat, true))
+    setNotifDeals(readBoolPref(NOTIF_PREF_KEYS.deals, true))
+    setNotifSystem(readBoolPref(NOTIF_PREF_KEYS.system, true))
     setNotifModal(true)
   }
 
   const persistNotif = (key: string, val: boolean, setter: (v: boolean) => void) => {
     setter(val)
-    try {
-      localStorage.setItem(key, val ? '1' : '0')
-    } catch {
-      /* ignore */
+    writeBoolPref(key, val)
+    if (key === NOTIF_PREF_KEYS.system || key === NOTIF_PREF_KEYS.deals) {
+      if (val) void registerPushIfEnabled()
+      else void unregisterPushToken()
     }
   }
 
@@ -453,8 +471,11 @@ export default function Profile() {
 
   if (error) {
     return (
-      <div className="px-5 py-6">
+      <div className="px-5 py-6 space-y-4">
         <div className="glass-panel rounded-card p-md border border-red-500/30 text-red-300 text-sm">{error}</div>
+        <GradientButton type="button" disabled={reloadBusy} onClick={() => void reloadUser()}>
+          {reloadBusy ? 'Загружаем…' : 'Повторить'}
+        </GradientButton>
       </div>
     )
   }
@@ -698,7 +719,11 @@ export default function Profile() {
               icon="verified_user"
               label="Верификация личности"
               badge={
-                (user?.verification_level ?? 0) >= 2 ? (
+                (user?.verification_level ?? 0) >= 3 ? (
+                  <span className="text-[10px] font-bold text-tertiary uppercase bg-tertiary/10 px-2 py-1 rounded-inner">
+                    Уровень 3
+                  </span>
+                ) : (user?.verification_level ?? 0) >= 2 ? (
                   <span className="text-[10px] font-bold text-secondary uppercase bg-secondary/10 px-2 py-1 rounded-inner">
                     Уровень 2
                   </span>
@@ -757,7 +782,7 @@ export default function Profile() {
                   filled={(user?.verification_level ?? 0) >= 3}
                 />
                 <p className="text-[9px] text-on-surface-variant mt-1">
-                  {(user?.verification_level ?? 0) >= 3 ? 'Уровень 3' : '299 ₽/мес'}
+                  {(user?.verification_level ?? 0) >= 3 ? 'Уровень 3' : '199 ₽/мес'}
                 </p>
               </div>
             </div>
@@ -883,8 +908,8 @@ export default function Profile() {
       </section>
       )}
 
-      {/* Logout */}
-      <section className="mt-xl pb-lg">
+      {/* Logout & account deletion */}
+      <section className="mt-xl pb-lg space-y-3">
         <button
           type="button"
           onClick={handleLogout}
@@ -893,7 +918,62 @@ export default function Profile() {
           <Icon name="logout" size={20} className="group-hover:scale-110 transition-transform" />
           <span className="text-sm font-bold uppercase tracking-widest headline">Выйти из профиля</span>
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDeleteConfirm('')
+            setDeleteError('')
+            setDeleteModal(true)
+          }}
+          className="w-full flex items-center justify-center gap-2 py-3 px-md rounded-card border border-outline-variant/30 text-on-surface-variant hover:text-red-400 hover:border-red-500/20 transition-all text-sm"
+        >
+          <Icon name="delete_forever" size={18} />
+          Удалить аккаунт
+        </button>
+        <p className="text-[10px] text-center text-on-surface-variant px-2">
+          Также можно написать на{' '}
+          <a href="mailto:nadoohelp@mail.ru" className="text-primary underline">
+            nadoohelp@mail.ru
+          </a>
+        </p>
       </section>
+
+      <Modal
+        open={deleteModal}
+        onClose={() => !deleteBusy && setDeleteModal(false)}
+        title="Удаление аккаунта"
+      >
+        <div className="space-y-3 text-sm text-on-surface-variant">
+          <p>
+            Аккаунт и персональные данные будут удалены или обезличены. История сделок может храниться до 5 лет
+            по требованиям законодательства.
+          </p>
+          <ul className="list-disc pl-5 space-y-1 text-xs">
+            <li>Нельзя удалить при незавершённых сделках</li>
+            <li>Нельзя при зарезервированных или невыведенных средствах</li>
+            <li>Родителю — сначала отвязать детей в семейном кабинете</li>
+          </ul>
+          <label className="block text-xs text-on-surface-variant">
+            Введите <span className="font-bold text-on-surface">УДАЛИТЬ</span> для подтверждения
+          </label>
+          <input
+            value={deleteConfirm}
+            onChange={(e) => setDeleteConfirm(e.target.value)}
+            className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm"
+            placeholder="УДАЛИТЬ"
+            disabled={deleteBusy}
+          />
+          {deleteError && <p className="text-xs text-red-400">{deleteError}</p>}
+          <GradientButton
+            variant="cta"
+            fullWidth
+            disabled={deleteBusy || deleteConfirm.trim().toUpperCase() !== 'УДАЛИТЬ'}
+            onClick={() => void handleDeleteAccount()}
+          >
+            {deleteBusy ? 'Удаляем…' : 'Удалить аккаунт навсегда'}
+          </GradientButton>
+        </div>
+      </Modal>
 
       {/* Phone modal */}
       <Modal open={phoneModal} onClose={() => setPhoneModal(false)} title="Номер телефона">
@@ -964,7 +1044,7 @@ export default function Profile() {
         </div>
       </Modal>
 
-      {/* Уведомления (локальные настройки UI; интеграция push при необходимости подключится отдельно) */}
+      {/* Уведомления: локальные настройки + регистрация push-токена на бэкенде */}
       <Modal open={notifModal} onClose={() => setNotifModal(false)} title="Уведомления">
         <p className="text-xs text-on-surface-variant mb-3">
           Настройки сохраняются на этом устройстве. Отключённые типы можно снова включить здесь.
@@ -972,19 +1052,19 @@ export default function Profile() {
         <div className="space-y-3">
           {[
             {
-              key: NOTIF_KEYS.chat,
+              key: NOTIF_PREF_KEYS.chat,
               label: 'Сообщения и чаты',
               state: notifChat,
               set: setNotifChat,
             },
             {
-              key: NOTIF_KEYS.deals,
+              key: NOTIF_PREF_KEYS.deals,
               label: 'Сделки и оплата',
               state: notifDeals,
               set: setNotifDeals,
             },
             {
-              key: NOTIF_KEYS.system,
+              key: NOTIF_PREF_KEYS.system,
               label: 'Системные и акции',
               state: notifSystem,
               set: setNotifSystem,
