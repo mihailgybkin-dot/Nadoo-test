@@ -1,0 +1,205 @@
+package com.solvehelp.platform.payment.paygine;
+
+import com.solvehelp.platform.config.EscrowPaymentProperties;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class PaygineKubyshkaClientExtraTest {
+
+    @Test
+    void uniqueKeyIsApiSafe() {
+        UUID id = UUID.fromString("14040ed4-92fd-49dd-81de-69ab221b3684");
+        String key = PaygineKubyshkaClient.sanitizeUniqueKey("n" + id.toString().replace("-", "").substring(0, 12) + "out");
+        assertEquals("n14040ed492fdout", key);
+        assertTrue(key.matches("[0-9A-Za-z_-]+"));
+    }
+
+    @Test
+    void payInChargeResultTwoArgHasNoAutoPost() {
+        var r = new PaygineKubyshkaClient.PayInChargeResult(true, null);
+        org.junit.jupiter.api.Assertions.assertFalse(r.hasAutoPost());
+        org.junit.jupiter.api.Assertions.assertTrue(r.paid());
+    }
+
+    @Test
+    void officialKubyshkaPathsMatchGubkinSchema() {
+        assertEquals("/webapi/Register", PaygineApiPaths.REGISTER);
+        assertEquals("/webapi/b2puser/sd-services/SDPayIn", PaygineApiPaths.SD_PAY_IN);
+        assertEquals("/webapi/b2puser/sd-services/SDPayOut", PaygineApiPaths.SD_PAY_OUT);
+        assertEquals("/webapi/b2puser/sd-services/SDPayOutSBPPrecheck", PaygineApiPaths.SD_PAY_OUT_SBP_PRECHECK);
+        assertEquals("/webapi/b2puser/sd-services/SDPayOutSBP", PaygineApiPaths.SD_PAY_OUT_SBP);
+        assertEquals("/webapi/b2puser/sd-services/SDPurchase", PaygineApiPaths.SD_PURCHASE);
+        assertEquals("/webapi/b2puser/sd-services/SDPayInSBP", PaygineApiPaths.SD_PAY_IN_SBP);
+        // Тестовая имитация СБП живёт в корне хоста; /webapi/test/SBPTestCase Apache отдаёт 403 всем
+        assertEquals("/test/SBPTestCase", PaygineApiPaths.SBP_TEST_CASE);
+        assertEquals("/webapi/Purchase", PaygineApiPaths.PURCHASE);
+        assertEquals("/webapi/Recurring", PaygineApiPaths.RECURRING);
+    }
+
+    @Test
+    void fiscalPositionsMatchesRegisterFormat() {
+        assertEquals("1;96900;6;NADOO", PaygineKubyshkaClient.fiscalPositions(96900));
+    }
+
+    @Test
+    void duplicateErrorCodeIsRecognized() {
+        var doc = PaygineXml.parse("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <error>
+                    <duplicated_operation>
+                        <unique_key>n14040ed492fdout</unique_key>
+                        <id>449800</id>
+                    </duplicated_operation>
+                    <code>299</code>
+                    <description>unique_key is not unique</description>
+                </error>
+                """).orElseThrow();
+        assertTrue(PaygineXml.isError(doc));
+        assertEquals("299", PaygineXml.child(doc, "code"));
+        assertEquals("449800", PaygineXml.descendant(doc, "id"));
+    }
+
+    @Test
+    void silentPayInFormSignsTokenAndOmitsDummyPan() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildSilentPayInForm(
+                "14129458", "deal-sd", "payer-1", "tok_abc",
+                "2200019999000007", "14129386",
+                "https://app.nadoo.ru/ok", "https://app.nadoo.ru/fail", "sha256");
+        assertEquals("tok_abc", form.get("token"));
+        assertFalse(form.containsKey("pan"));
+        assertFalse(form.containsKey("cvc"));
+        assertFalse(form.containsKey("recurrent_id"));
+        assertEquals(
+                PaygineKubyshkaClient.signSdPayIn("sha256", "test", "9778", "14129458",
+                        "tok_abc", "payer-1", "deal-sd"),
+                form.get("signature"));
+        assertEquals(
+                PaygineSignature.signWith("sha256", "test", "9778", "14129458", "tok_abc", "payer-1", "deal-sd"),
+                form.get("signature"));
+    }
+
+    @Test
+    void registerFormIncludesReturnUrlsWithoutChangingSignatureFields() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildRegisterForm(
+                10000, "NADOO rent", "deal-1",
+                "https://app.nadoo.ru/app/rentals/active/x?escrow=done",
+                "https://app.nadoo.ru/app/rentals/active/x?escrow=fail",
+                "sd-1", true, false, "9778", "643");
+        assertEquals("https://app.nadoo.ru/app/rentals/active/x?escrow=done", form.get("url"));
+        assertEquals("https://app.nadoo.ru/app/rentals/active/x?escrow=fail", form.get("failurl"));
+        assertEquals("1", form.get("recurrent"));
+        assertTrue(form.containsKey("signature"));
+        assertFalse(form.containsKey("mode"));
+    }
+
+    @Test
+    void payInPageUrlOmitsReturnUrls() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        String card = client.payInRedirectUrl("141", "sd-1", "https://app.nadoo.ru/ok",
+                "https://app.nadoo.ru/fail", "payer-1", "https://test.best2pay.net", "sha256");
+        String sbp = client.payInSbpRedirectUrl("141", "sd-1", "https://app.nadoo.ru/ok",
+                "https://app.nadoo.ru/fail", "payer-1", "https://test.best2pay.net", "sha256");
+        assertTrue(card.contains("/webapi/b2puser/sd-services/SDPayIn?"));
+        assertTrue(sbp.contains("/webapi/b2puser/sd-services/SDPayInSBP?"));
+        assertFalse(card.contains("url="));
+        assertFalse(card.contains("failurl="));
+        assertFalse(sbp.contains("url="));
+        assertFalse(sbp.contains("failurl="));
+        assertTrue(card.contains("payer_id=payer-1"));
+        assertFalse(sbp.contains("payer_id="));
+        assertTrue(card.contains("signature="));
+        String sbpSig = PaygineSignature.signWith("sha256", "test", "9778", "141", "sd-1");
+        assertTrue(java.net.URLDecoder.decode(sbp, java.nio.charset.StandardCharsets.UTF_8).contains(sbpSig));
+        assertTrue(sbp.contains("mode=1"));
+        assertFalse(card.contains("mode="));
+    }
+
+    @Test
+    void htmlSignatureErrorIsRecognized() {
+        assertTrue(PaygineKubyshkaClient.isHtmlSignatureError(
+                "<html><title>Ошибка</title>Ошибка: неверная цифровая подпись.</html>"));
+        assertFalse(PaygineKubyshkaClient.isHtmlSignatureError("<!doctype html><form>card</form>"));
+    }
+
+    @Test
+    void describeNonXmlExplainsForbiddenTestApi() {
+        String msg = PaygineKubyshkaClient.describeNonXml("/webapi/test/SBPTestCase",
+                "<!DOCTYPE HTML><html><head><title>403 Forbidden</title></head>"
+                        + "<body><h1>Forbidden</h1><p>You don't have permission to access this resource.</p></body></html>");
+        assertTrue(msg.contains("403"));
+        assertTrue(msg.contains("SBPTestCase"));
+        assertFalse(msg.contains("non-xml response"));
+        String registerMsg = PaygineKubyshkaClient.describeNonXml("/webapi/Register",
+                "<html><head><title>403 Forbidden</title></head><body><h1>Forbidden</h1></body></html>");
+        assertTrue(registerMsg.contains("/webapi/Register"));
+        assertFalse(registerMsg.contains("SBPTestCase"));
+    }
+
+    @Test
+    void sbpPayInErrorHtmlIsDetected() {
+        assertTrue(PaygineKubyshkaClient.isSbpPayInErrorHtml(
+                "<html><title>Ошибка</title><body>Ошибка: внутренняя ошибка.</body></html>"));
+        assertFalse(PaygineKubyshkaClient.isSbpPayInErrorHtml(
+                "<html><div data-sbp=\"sbp\">nspk QRC</div></html>"));
+    }
+
+    @Test
+    void sbpPayInWithCaseKeepsPageSignature() {
+        var client = new PaygineKubyshkaClient(mock(EscrowPaymentProperties.class));
+        Map<String, String> form = client.buildSbpPayInWithCaseForm(
+                "14195312", "deal-sd", 150, "9778", "test", "page");
+        assertEquals("150", form.get("case_id"));
+        assertEquals("deal-sd", form.get("sd_ref"));
+        assertEquals(PaygineSignature.sign("test", "9778", "14195312", "deal-sd"), form.get("signature"));
+    }
+
+    @Test
+    void sbpTestCaseUrlContainsCaseId() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        when(props.paygineApiUrl()).thenReturn("https://test.best2pay.net");
+        var client = new PaygineKubyshkaClient(props);
+        String url = client.sbpTestCaseUrl("99099", 150);
+        assertTrue(url.startsWith("https://test.best2pay.net/test/SBPTestCase?"));
+        assertTrue(url.contains("case_id=150"));
+        assertTrue(url.contains("order_id=99099"));
+        assertFalse(url.contains("&id="));
+        assertTrue(url.contains("mode=1"));
+    }
+
+    /** Подобрано на test.best2pay.net 07.09.2026: order_id (не id), подпись sector + case_id + order_id. */
+    @Test
+    void sbpTestCaseFormUsesOrderIdParamAndCaseIdFirstInSignature() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildSbpTestCaseForm("99099", 150, "9778", "test");
+        assertEquals("9778", form.get("sector"));
+        assertEquals("99099", form.get("order_id"));
+        assertFalse(form.containsKey("id"));
+        assertEquals("150", form.get("case_id"));
+        assertEquals("1", form.get("mode"));
+        assertEquals(PaygineSignature.sign("test", "9778", "150", "99099"), form.get("signature"));
+        assertNotEquals(PaygineSignature.sign("test", "9778", "99099", "150"), form.get("signature"));
+    }
+}
