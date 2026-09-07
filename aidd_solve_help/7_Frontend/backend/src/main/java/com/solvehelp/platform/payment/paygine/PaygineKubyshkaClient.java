@@ -965,13 +965,30 @@ public class PaygineKubyshkaClient {
         }
         form.put("signature", signPayOut(sector, orderId.get(), tok, panDigits, amountKop, currency, sdRef, uk));
         Optional<String> first = postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
-        if (first.isPresent() || !"113".equals(lastErrorCode)) {
+        if (first.isPresent()) {
             return first;
         }
-        form.put("signature", PaygineSignature.sign(properties.payginePassword(),
-                sector, orderId.get(), panDigits.length() >= 16 ? panDigits : tok,
-                amountKop, currency, sdRef, uk));
-        return postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
+        // 113 = альтернативная раскладка подписи; 171 = битый/чужой token (часто после СБП-оплаты,
+        // когда в ЛК лежит токен другой привязки) — на том же заказе пробуем только PAN.
+        if ("113".equals(lastErrorCode)) {
+            form.put("signature", PaygineSignature.sign(properties.payginePassword(),
+                    sector, orderId.get(), panDigits.length() >= 16 ? panDigits : tok,
+                    amountKop, currency, sdRef, uk));
+            first = postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
+            if (first.isPresent()) {
+                return first;
+            }
+        }
+        if (!tok.isBlank() && panDigits.length() >= 16
+                && ("171".equals(lastErrorCode)
+                || (lastError != null && lastError.toLowerCase().contains("token")))) {
+            log.warn("Paygine SDPayOut retry PAN-only after token reject order={} code={}",
+                    orderId.get(), lastErrorCode);
+            form.remove("token");
+            form.put("signature", signPayOut(sector, orderId.get(), "", panDigits, amountKop, currency, sdRef, uk));
+            return postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
+        }
+        return Optional.empty();
     }
 
     private String signPayOut(String sector, String orderId, String token, String pan,
