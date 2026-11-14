@@ -1,5 +1,6 @@
 package com.solvehelp.platform.service;
 
+import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.domain.WalletPayoutRequest;
 import com.solvehelp.platform.domain.WalletTopUpRequest;
@@ -46,9 +47,19 @@ public class WalletPaymentsService {
     private final UserRepository userRepository;
     private final WalletLedgerService walletLedgerService;
     private final PaymentProvider paymentProvider;
+    private final InstantPayoutService instantPayoutService;
+    private final PlatformFinanceProperties financeProperties;
 
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
+
+    public BigDecimal cardPaymentMinRub() {
+        return financeProperties.cardPaymentMinRub();
+    }
+
+    public BigDecimal cardPayoutMinRub() {
+        return financeProperties.cardPayoutMinRub();
+    }
 
     private static BigDecimal nz(BigDecimal b) {
         return b != null ? b : BigDecimal.ZERO;
@@ -59,7 +70,8 @@ public class WalletPaymentsService {
     }
 
     public boolean topUpDisabled() {
-        return false;
+        // Пополнение «на будущее» отключено: оплата аренды/залога — при брони (карта / Сбер).
+        return true;
     }
 
     /** Пополнение кошелька через ЮKassa; зачисление — по webhook. */
@@ -84,6 +96,9 @@ public class WalletPaymentsService {
         meta.put("top_up_id", req.getId().toString());
         putCustomerContacts(meta, user);
         meta.put("receipt_description", "Пополнение кошелька Nadoo");
+        if (!financeProperties.cardPaymentAllowed(amount)) {
+            meta.put("sbp_only", "true");
+        }
         // Не передаём save_payment_method: у магазина нет прав на автоплатежи.
         Optional<Map<String, Object>> created = paymentProvider.createPayment(
                         amount, returnUrl, "Пополнение кошелька NADOO", meta)
@@ -95,6 +110,10 @@ public class WalletPaymentsService {
                     m.put("confirmation_url", p.confirmationUrl());
                     m.put("amount_rub", amount.toPlainString());
                     m.put("status", "pending");
+                    if (!financeProperties.cardPaymentAllowed(amount)) {
+                        m.put("sbp_only", true);
+                        m.put("card_payment_min_rub", financeProperties.cardPaymentMinRub().toPlainString());
+                    }
                     return m;
                 });
         if (created.isEmpty()) {
@@ -199,6 +218,10 @@ public class WalletPaymentsService {
         if (!"card".equals(type) && !"sbp".equals(type)) {
             return Optional.empty();
         }
+        if ("card".equals(type) && !financeProperties.cardPayoutAllowed(amount)) {
+            log.warn("Card payout blocked: {} < min {}", amount, financeProperties.cardPayoutMinRub());
+            return Optional.empty();
+        }
         User u = userRepository.findByIdForUpdate(userId).orElse(null);
         if (u == null) {
             return Optional.empty();
@@ -252,15 +275,25 @@ public class WalletPaymentsService {
         if (!"card".equals(type) && !"sbp".equals(type)) {
             return Optional.empty();
         }
+        if ("card".equals(type) && !financeProperties.cardPayoutAllowed(amount)) {
+            log.warn("Child card payout blocked: {} < min {}", amount, financeProperties.cardPayoutMinRub());
+            return Optional.empty();
+        }
+        // Карта через ЮKassa родителя: destination = yk:<payment_method_id>
         return holdAndCreatePayout(u, amount, type, dest);
     }
 
     private Optional<Map<String, Object>> holdAndCreatePayout(User u, BigDecimal amount, String type, String dest) {
+        if (u.isPayoutCurrentlyPaused()) {
+            return Optional.empty();
+        }
         UUID userId = u.getId();
         BigDecimal bal = nz(u.getBalanceRub());
         if (bal.compareTo(amount) < 0) {
             return Optional.empty();
         }
+        // Chargeback buffer: leave recent earnings (see platform.payout-hold-hours) — soft: require balance after amount still >= 0;
+        // processing delay is operational; document in tariffs. Hard block if amount > bal is already above.
         u.setBalanceRub(bal.subtract(amount));
         if ("card".equals(type) && dest.matches("\\d{13,19}")) {
             String last4 = dest.substring(dest.length() - 4);
@@ -304,29 +337,18 @@ public class WalletPaymentsService {
         return true;
     }
 
-    /** Админ: завершить выплату (после фактического перевода через провайдера/вручную). */
+    /** Админ: завершить выплату через провайдера с реальными реквизитами из профиля. */
     @Transactional
     public boolean adminCompletePayout(UUID adminId, UUID requestId) {
-        WalletPayoutRequest req = payoutRepository.findById(requestId).orElse(null);
-        if (req == null || !("pending".equals(req.getStatus()) || "processing".equals(req.getStatus()))) {
-            return false;
+        boolean ok = instantPayoutService.completePending(requestId);
+        if (ok && adminId != null) {
+            WalletPayoutRequest req = payoutRepository.findById(requestId).orElse(null);
+            if (req != null) {
+                adminAuditService.log(adminId, "payout_complete", null, req.getUserId(), req.getAmountRub(), null,
+                        req.getId().toString());
+            }
         }
-        // TODO(owner): подключить ЮKassa Выплаты — после подключения здесь вызывается
-        // paymentProvider.createPayout(...) и статус ставится по результату провайдера.
-        Optional<PaymentProvider.CreatedPayout> payout = paymentProvider.createPayout(
-                req.getAmountRub(), req.getDestinationType(), req.getDestination(),
-                "Вывод средств NADOO", Map.of("payout_request_id", req.getId().toString()));
-        payout.ifPresent(p -> req.setPayoutId(p.payoutId()));
-        req.setStatus("completed");
-        req.setProcessedAt(Instant.now());
-        payoutRepository.save(req);
-        walletLedgerService.record(req.getUserId(), req.getAmountRub(), "DEBIT", "WALLET_PAYOUT_DONE",
-                "Вывод средств выполнен", null, null);
-        if (adminId != null) {
-            adminAuditService.log(adminId, "payout_complete", null, req.getUserId(), req.getAmountRub(), null,
-                    req.getId().toString());
-        }
-        return true;
+        return ok;
     }
 
     /** Админ: отклонить заявку — возврат удержанной суммы. */
@@ -409,6 +431,11 @@ public class WalletPaymentsService {
 
     /** Реквизиты храним маскированными: только последние 4 символа. */
     private static String maskDestination(String type, String destination) {
+        if (destination != null && destination.startsWith("yk:")) {
+            String id = destination.substring(3);
+            if (id.length() <= 8) return "ЮKassa " + id;
+            return "ЮKassa …" + id.substring(id.length() - 4);
+        }
         String digits = destination.replaceAll("[^0-9+]", "");
         if (digits.length() <= 4) {
             return digits;

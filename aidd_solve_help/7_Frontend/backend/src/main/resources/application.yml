@@ -55,7 +55,7 @@ app:
     client-id: ${VKID_CLIENT_ID:}
     service-token: ${VKID_SERVICE_TOKEN:}
   # Ключ 2GIS: карта (фронт) и геокодер Catalog API (бэкенд-прокси). https://platform.2gis.ru/
-  two-gis-api-key: ${TWO_GIS_API_KEY:225a2cb8-d2d6-4867-b1fa-ad545a110f9f}
+  two-gis-api-key: ${TWO_GIS_API_KEY:}
   upload:
     dir: ${UPLOAD_DIR:./uploads}
   jwt:
@@ -64,20 +64,21 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:31536000000}
   rate-limit:
-    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:30}
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MIN:20}
+    auth-strict-per-minute: ${RATE_LIMIT_AUTH_STRICT_PER_MIN:10}
+    auth-lockout-max-failures: ${AUTH_LOCKOUT_MAX_FAILURES:8}
+    auth-lockout-minutes: ${AUTH_LOCKOUT_MINUTES:30}
+    auth-lockout-window-minutes: ${AUTH_LOCKOUT_WINDOW_MINUTES:15}
     upload-per-minute: ${RATE_LIMIT_UPLOAD_PER_MIN:20}
     webhook-per-minute: ${RATE_LIMIT_WEBHOOK_PER_MIN:120}
   cors:
     # Список паттернов/ориджинов (WebConfig — allowedOriginPatterns): LAN Wi‑Fi, Vite :5173, nginx :3000
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000}
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,https://localhost,http://localhost,capacitor://localhost,ionic://localhost,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000}
   sms:
     enabled: ${SMS_ENABLED:false}
-    stub-mode: ${SMS_STUB_MODE:false}
     api-url: ${SMS_API_URL:https://sms.ru}
     api-key: ${SMS_API_KEY:}
     sender: ${SMS_SENDER:}
-    # Фиксированный код при stub-mode (тест без SMS.ru). В prod: SMS_STUB_MODE=true SMS_STUB_CODE=1234
-    stub-code: ${SMS_STUB_CODE:}
   email:
     smtp-host: ${SMTP_HOST:}
     smtp-port: ${SMTP_PORT:587}
@@ -88,6 +89,10 @@ app:
     relay-secret: ${EMAIL_RELAY_SECRET:}
   auth:
     sms-enabled: ${AUTH_SMS_ENABLED:false}
+  push:
+    rustore:
+      project-id: ${RUSTORE_PUSH_PROJECT_ID:}
+      service-token: ${RUSTORE_PUSH_SERVICE_TOKEN:}
   dev:
     expose-codes: false
   admin:
@@ -95,45 +100,41 @@ app:
       - "+79230158888"
     bootstrap-emails:
       - "mihailgybkin@mail.ru"
+    dossier-owner-only: ${DOSSIER_OWNER_ONLY:true}
+    dossier-export-admin-ids: ${DOSSIER_EXPORT_ADMIN_IDS:}
+    dossier-export-key: ${DOSSIER_EXPORT_KEY:}
   rental:
     renewal:
       poll-ms: 60000
     # Автоотмена просроченной брони без передачи вещи (см. DealsService)
     booking-expiry:
       poll-ms: 60000
+    # Сколько ждать оплату первого шага ЮKassa, пока объявление занято (90с мало для 3DS — 10 мин)
+    pending-payment-timeout-seconds: ${RENTAL_PENDING_PAYMENT_TIMEOUT_SECONDS:600}
   escrow:
     enabled: ${ESCROW_ENABLED:true}
-    provider: ${ESCROW_PROVIDER:sber}
+    provider: ${ESCROW_PROVIDER:paygine}
     stub-enabled: ${ESCROW_STUB_ENABLED:false}
-    sber:
-      # customer = Бенефициар—Заказчик (smart-contracts); executor = Бенефициар—Исполнитель
-      scheme: ${SBER_SCHEME:customer}
-      api-url: ${SBER_API_URL:https://iftfintech.testsbi.sberbank.ru:9443}
-      token-url: ${SBER_TOKEN_URL:https://iftfintech.testsbi.sberbank.ru:9443/ic/sso/api/v2/oauth/token}
-      api-prefix: ${SBER_API_PREFIX:/fintech/api/v1}
-      client-id: ${SBER_CLIENT_ID:}
-      client-secret: ${SBER_CLIENT_SECRET:}
-      scope: ${SBER_SCOPE:openid NOMINAL_ACCOUNTS}
-      nominal-account-id: ${SBER_NOMINAL_ACCOUNT_ID:}
-      ip-account-number: ${SBER_IP_ACCOUNT_NUMBER:}
-      ip-bank-bic: ${SBER_IP_BANK_BIC:}
-      access-token: ${SBER_ACCESS_TOKEN:}
-      refresh-token: ${SBER_REFRESH_TOKEN:}
-      access-token-ttl-seconds: ${SBER_ACCESS_TOKEN_TTL_SECONDS:3300}
-      cert-path: ${SBER_CERT_PATH:}
-      cert-password: ${SBER_CERT_PASSWORD:}
-      cert-alias: ${SBER_CERT_ALIAS:}
-      cert-thumbprint: ${SBER_CERT_THUMBPRINT:}
-      # CryptoPro: /opt/cprocsp/bin/cryptcp -sign -thumbprint {thumbprint} -detached {content}
-      sign-command: ${SBER_SIGN_COMMAND:}
-      # HTTP sign-agent (Рутокен на Windows): http://host.docker.internal:18080/sign
-      sign-url: ${SBER_SIGN_URL:}
-      sign-secret: ${SBER_SIGN_SECRET:}
-      reconcile-ms: ${SBER_RECONCILE_MS:120000}
     modulbank:
       api-url: ${MODULBANK_ESCROW_API_URL:}
       api-key: ${MODULBANK_ESCROW_API_KEY:}
       account-id: ${MODULBANK_NOMINAL_ACCOUNT_ID:}
+    # Paygine / Best2Pay «Кубышка» (тест: ESCROW_PROVIDER=paygine)
+    paygine:
+      api-url: ${PAYGINE_API_URL:}
+      sector: ${PAYGINE_SECTOR:}
+      password: ${PAYGINE_PASSWORD:}
+      token: ${PAYGINE_TOKEN:}
+      webhook-secret: ${PAYGINE_WEBHOOK_SECRET:}
+      currency: ${PAYGINE_CURRENCY:643}
+      connect-host: ${PAYGINE_CONNECT_HOST:}
+      connect-port: ${PAYGINE_CONNECT_PORT:443}
+      test-payout-pan: ${PAYGINE_TEST_PAYOUT_PAN:2200019999000007}
+      sbp-bank-id: ${PAYGINE_SBP_BANK_ID:}
+      test-sbp-phone: ${PAYGINE_TEST_SBP_PHONE:70115110123}
+      # Имитация оплаты SBPTestCase. На живом сервере всегда false, даже если api-url ещё тестовый.
+      sbp-simulate-enabled: ${PAYGINE_SBP_SIMULATE_ENABLED:false}
+      platform-account: ${PAYGINE_PLATFORM_ACCOUNT:}
   payment:
     enabled: ${PAYMENT_ENABLED:true}
     # Stub-режим платежей (имитация без провайдера) — ТОЛЬКО dev-профиль (application-dev.yml).
@@ -146,6 +147,9 @@ app:
       secret-key: ${YUKASSA_SECRET_KEY:}
       webhook-secret: ${YUKASSA_WEBHOOK_SECRET:}
       api-url: ${YUKASSA_API_URL:https://api.yookassa.ru/v3}
+      # Шлюз выплат (отдельный от shop-id приёма платежей): Basic auth = gate_id:payout_secret
+      payout-gate-id: ${YUKASSA_PAYOUT_GATE_ID:}
+      payout-secret-key: ${YUKASSA_PAYOUT_SECRET_KEY:}
       # Чеки 54-ФЗ (обязательны для боевого магазина с онлайн-кассой ЮKassa).
       # vat_code: 1 = без НДС; tax_system_code: 2 = УСН доходы.
       vat-code: ${YUKASSA_VAT_CODE:1}
@@ -153,8 +157,23 @@ app:
 
 # Финансовые параметры платформы (см. PlatformFinanceProperties).
 platform:
+  # legacy alias → host-fee-percent
   commission-percent: ${PLATFORM_COMMISSION_PERCENT:10}
+  host-fee-percent: ${PLATFORM_HOST_FEE_PERCENT:${PLATFORM_COMMISSION_PERCENT:10}}
+  guest-fee-percent: ${PLATFORM_GUEST_FEE_PERCENT:5}
+  family-fee-percent: ${PLATFORM_FAMILY_FEE_PERCENT:6}
+  deposit-hold-fee-percent: ${PLATFORM_DEPOSIT_HOLD_FEE_PERCENT:4.5}
+  deposit-hold-fee-min-rub: ${PLATFORM_DEPOSIT_HOLD_FEE_MIN_RUB:49}
+  deposit-max-rub: ${PLATFORM_DEPOSIT_MAX_RUB:200000}
+  family-min-reward-rub: ${PLATFORM_FAMILY_MIN_REWARD_RUB:300}
+  vat-rate-percent: ${PLATFORM_VAT_RATE_PERCENT:0}
+  payout-hold-hours: ${PLATFORM_PAYOUT_HOLD_HOURS:72}
+  # СБП на приёме без минимума. Карта out: min 30 ₽ = 1% при 3000 ₽.
+  card-payment-min-rub: ${PLATFORM_CARD_PAYMENT_MIN_RUB:0}
+  card-payout-min-rub: ${PLATFORM_CARD_PAYOUT_MIN_RUB:3000}
   cancellation-penalty-percent: ${PLATFORM_CANCELLATION_PENALTY_PERCENT:50}
+  inbox:
+    payment-stuck-minutes: ${PLATFORM_INBOX_PAYMENT_STUCK_MINUTES:45}
 
 management:
   endpoints:

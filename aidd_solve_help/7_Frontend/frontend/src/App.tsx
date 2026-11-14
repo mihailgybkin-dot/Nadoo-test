@@ -1,70 +1,82 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
+import { MeProfileProvider } from './hooks/useMeProfile'
 import Layout from './layout/Layout'
 import AuthGate from './layout/AuthGate'
-import Home from './pages/Home'
 import RegisterRequest from './pages/RegisterRequest'
 import RegisterConfirm from './pages/RegisterConfirm'
 import LoginConfirm from './pages/LoginConfirm'
 import ForgotPassword from './pages/ForgotPassword'
 import SetPassword from './pages/SetPassword'
 import PinSetup from './pages/PinSetup'
-import Profile from './pages/Profile'
-import ProfileReviews from './pages/ProfileReviews'
-import MapPage from './pages/MapPage'
-import RentalDetail from './pages/RentalDetail'
-import TaskDetail from './pages/TaskDetail'
-import CreateRental from './pages/CreateRental'
-import EditRental from './pages/EditRental'
-import CreateTask from './pages/CreateTask'
-import EditTask from './pages/EditTask'
-import Chats from './pages/Chats'
-import ChatRoom from './pages/ChatRoom'
-import Deals from './pages/Deals'
-import DealDetail from './pages/DealDetail'
-import ActiveRental from './pages/ActiveRental'
 import AdminRouteGuard from './pages/admin/AdminRouteGuard'
 import { Spinner } from './ui/Spinner'
-
-const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
-const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboard'))
-const AdminVerification = lazy(() => import('./pages/admin/AdminVerification'))
-const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
-const AdminUserDetail = lazy(() => import('./pages/admin/AdminUserDetail'))
-const AdminDeals = lazy(() => import('./pages/admin/AdminDeals'))
-const AdminDealDetail = lazy(() => import('./pages/admin/AdminDealDetail'))
-const AdminListings = lazy(() => import('./pages/admin/AdminListings'))
-const AdminListingDetail = lazy(() => import('./pages/admin/AdminListingDetail'))
-const AdminPayouts = lazy(() => import('./pages/admin/AdminPayouts'))
-const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
-import Verification from './pages/Verification'
-import OfferSign from './pages/OfferSign'
-import Wallet from './pages/Wallet'
-import WalletTopUp from './pages/WalletTopUp'
-import WalletWithdraw from './pages/WalletWithdraw'
-import WalletBeneficiary from './pages/WalletBeneficiary'
-import Rentals from './pages/Rentals'
-import TaskListings from './pages/TaskListings'
-import CreateListingHub from './pages/CreateListingHub'
-import TaskExecutorConfirm from './pages/TaskExecutorConfirm'
-import NadoMarket from './pages/NadoMarket'
-import FamilyCabinet from './pages/FamilyCabinet'
-import CreateFamilyTask from './pages/CreateFamilyTask'
-import HeroSelect from './pages/HeroSelect'
-import LandingCaptureHome from './pages/marketing/LandingCaptureHome'
-import LandingCaptureWallet from './pages/marketing/LandingCaptureWallet'
-import LandingCaptureTasks from './pages/marketing/LandingCaptureTasks'
-import LandingCaptureRental from './pages/marketing/LandingCaptureRental'
-import LandingCaptureChild from './pages/marketing/LandingCaptureChild'
-import CoinSelect from './pages/CoinSelect'
-import ChildCabinet from './pages/ChildCabinet'
-import ChildOnboarding from './pages/ChildOnboarding'
-import Legal from './pages/Legal'
-import LegalDocumentView from './pages/LegalDocumentView'
-import ChildWallet from './pages/ChildWallet'
-
+import { lazyWithRetry } from './lib/lazyWithRetry'
+import { AnalyticsConsent } from './components/AnalyticsConsent'
 import { AppErrorBoundary } from './AppErrorBoundary'
+import BrandWelcome from './components/BrandWelcome'
+
+const Home = lazyWithRetry(() => import('./pages/Home'))
+const Profile = lazyWithRetry(() => import('./pages/Profile'))
+const ProfileReviews = lazyWithRetry(() => import('./pages/ProfileReviews'))
+const MapPage = lazyWithRetry(() => import('./pages/MapPage'))
+const RentalDetail = lazyWithRetry(() => import('./pages/RentalDetail'))
+const TaskDetail = lazyWithRetry(() => import('./pages/TaskDetail'))
+const CreateRental = lazyWithRetry(() => import('./pages/CreateRental'))
+const EditRental = lazyWithRetry(() => import('./pages/EditRental'))
+const CreateTask = lazyWithRetry(() => import('./pages/CreateTask'))
+const EditTask = lazyWithRetry(() => import('./pages/EditTask'))
+const Chats = lazyWithRetry(() => import('./pages/Chats'))
+const ChatRoom = lazyWithRetry(() => import('./pages/ChatRoom'))
+const Deals = lazyWithRetry(() => import('./pages/Deals'))
+const DealDetail = lazyWithRetry(() => import('./pages/DealDetail'))
+const ActiveRental = lazyWithRetry(() => import('./pages/ActiveRental'))
+
+const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'))
+const AdminDashboardPage = lazyWithRetry(() => import('./pages/admin/AdminDashboard'))
+const AdminVerification = lazyWithRetry(() => import('./pages/admin/AdminVerification'))
+const AdminUsers = lazyWithRetry(() => import('./pages/admin/AdminUsers'))
+const AdminUserDetail = lazyWithRetry(() => import('./pages/admin/AdminUserDetail'))
+const AdminDeals = lazyWithRetry(() => import('./pages/admin/AdminDeals'))
+const AdminDealDetail = lazyWithRetry(() => import('./pages/admin/AdminDealDetail'))
+const AdminInbox = lazyWithRetry(() => import('./pages/admin/AdminInbox'))
+const AdminInboxDetail = lazyWithRetry(() => import('./pages/admin/AdminInboxDetail'))
+const AdminErrors = lazyWithRetry(() => import('./pages/admin/AdminErrors'))
+const AdminErrorDetail = lazyWithRetry(() => import('./pages/admin/AdminErrorDetail'))
+const AdminSecurity = lazyWithRetry(() => import('./pages/admin/AdminSecurity'))
+const AdminSecurityDetail = lazyWithRetry(() => import('./pages/admin/AdminSecurityDetail'))
+const AdminListings = lazyWithRetry(() => import('./pages/admin/AdminListings'))
+const AdminListingDetail = lazyWithRetry(() => import('./pages/admin/AdminListingDetail'))
+const AdminPayouts = lazyWithRetry(() => import('./pages/admin/AdminPayouts'))
+const AdminAudit = lazyWithRetry(() => import('./pages/admin/AdminAudit'))
+const Verification = lazyWithRetry(() => import('./pages/Verification'))
+const OfferSign = lazyWithRetry(() => import('./pages/OfferSign'))
+const Wallet = lazyWithRetry(() => import('./pages/Wallet'))
+const WalletTopUp = lazyWithRetry(() => import('./pages/WalletTopUp'))
+const WalletWithdraw = lazyWithRetry(() => import('./pages/WalletWithdraw'))
+const WalletBeneficiary = lazyWithRetry(() => import('./pages/WalletBeneficiary'))
+const Rentals = lazyWithRetry(() => import('./pages/Rentals'))
+const TaskListings = lazyWithRetry(() => import('./pages/TaskListings'))
+const CreateListingHub = lazyWithRetry(() => import('./pages/CreateListingHub'))
+const TaskExecutorConfirm = lazyWithRetry(() => import('./pages/TaskExecutorConfirm'))
+const NadoMarket = lazyWithRetry(() => import('./pages/NadoMarket'))
+const FamilyCabinet = lazyWithRetry(() => import('./pages/FamilyCabinet'))
+const CreateFamilyTask = lazyWithRetry(() => import('./pages/CreateFamilyTask'))
+const HeroSelect = lazyWithRetry(() => import('./pages/HeroSelect'))
+const LandingCaptureHome = lazyWithRetry(() => import('./pages/marketing/LandingCaptureHome'))
+const LandingCaptureWallet = lazyWithRetry(() => import('./pages/marketing/LandingCaptureWallet'))
+const LandingCaptureTasks = lazyWithRetry(() => import('./pages/marketing/LandingCaptureTasks'))
+const LandingCaptureRental = lazyWithRetry(() => import('./pages/marketing/LandingCaptureRental'))
+const LandingCaptureChild = lazyWithRetry(() => import('./pages/marketing/LandingCaptureChild'))
+const CoinSelect = lazyWithRetry(() => import('./pages/CoinSelect'))
+const ChildCabinet = lazyWithRetry(() => import('./pages/ChildCabinet'))
+const ChildOnboarding = lazyWithRetry(() => import('./pages/ChildOnboarding'))
+const Legal = lazyWithRetry(() => import('./pages/Legal'))
+const LegalDocumentView = lazyWithRetry(() => import('./pages/LegalDocumentView'))
+const ChildWallet = lazyWithRetry(() => import('./pages/ChildWallet'))
+const ChildRoom = lazyWithRetry(() => import('./pages/ChildRoom'))
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const { token } = useAuth()
@@ -98,10 +110,15 @@ function AndroidBackHandler() {
 }
 
 export default function App() {
+  const { t } = useTranslation()
   return (
     <AppErrorBoundary>
+      <BrandWelcome />
       <AuthProvider>
+        <MeProfileProvider>
         <AndroidBackHandler />
+        <AnalyticsConsent />
+        <Suspense fallback={<div className="flex justify-center py-16"><Spinner size="lg" /></div>}>
         <Routes>
           <Route path="/app" element={<Layout />}>
           {/* Гость может смотреть */}
@@ -117,25 +134,25 @@ export default function App() {
           <Route path="map" element={<MapPage />} />
 
           {/* Просят зарегистрироваться: детали и сделки */}
-          <Route path="map/rental/:id" element={<AuthGate reason="Чтобы открыть аренду — зарегистрируйтесь."><RentalDetail /></AuthGate>} />
-          <Route path="map/task/:id" element={<AuthGate reason="Чтобы открыть задание — зарегистрируйтесь."><TaskDetail /></AuthGate>} />
-          <Route path="rentals/:id" element={<AuthGate reason="Чтобы открыть аренду — зарегистрируйтесь."><RentalDetail /></AuthGate>} />
-          <Route path="tasks/:id" element={<AuthGate reason="Чтобы открыть задание — зарегистрируйтесь."><TaskDetail /></AuthGate>} />
+          <Route path="map/rental/:id" element={<AuthGate reason={t('gate.openRental')}><RentalDetail /></AuthGate>} />
+          <Route path="map/task/:id" element={<AuthGate reason={t('gate.openTask')}><TaskDetail /></AuthGate>} />
+          <Route path="rentals/:id" element={<AuthGate reason={t('gate.openRental')}><RentalDetail /></AuthGate>} />
+          <Route path="tasks/:id" element={<AuthGate reason={t('gate.openTask')}><TaskDetail /></AuthGate>} />
           <Route path="tasks/:id/responses" element={<PrivateRoute><Navigate to=".." replace /></PrivateRoute>} />
           <Route path="tasks/:id/selected/:executorId" element={<PrivateRoute><TaskExecutorConfirm /></PrivateRoute>} />
 
           {/* Только после регистрации можно создавать/смотреть личные разделы */}
-          <Route path="listings/rental/create" element={<AuthGate reason="Создавать аренду могут только зарегистрированные."><CreateRental /></AuthGate>} />
-          <Route path="listings/rental/:id/edit" element={<AuthGate reason="Редактировать аренду могут только владельцы."><EditRental /></AuthGate>} />
-          <Route path="listings/task/create" element={<AuthGate reason="Создавать задания могут только зарегистрированные."><CreateTask /></AuthGate>} />
-          <Route path="listings/task/:id/edit" element={<AuthGate reason="Редактировать задания могут только заказчики."><EditTask /></AuthGate>} />
-          <Route path="create" element={<AuthGate reason="Создавать объявления могут только зарегистрированные."><CreateListingHub /></AuthGate>} />
-          <Route path="profile" element={<AuthGate reason="Вход в личный кабинет — после регистрации."><Profile /></AuthGate>} />
-          <Route path="profile/reviews" element={<AuthGate reason="Вход в личный кабинет — после регистрации."><ProfileReviews /></AuthGate>} />
-          <Route path="wallet" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><Wallet /></AuthGate>} />
-          <Route path="wallet/topup" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletTopUp /></AuthGate>} />
-          <Route path="wallet/withdraw" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletWithdraw /></AuthGate>} />
-          <Route path="wallet/beneficiary" element={<AuthGate reason="Кошелёк доступен только зарегистрированным."><WalletBeneficiary /></AuthGate>} />
+          <Route path="listings/rental/create" element={<AuthGate reason={t('gate.createRental')}><CreateRental /></AuthGate>} />
+          <Route path="listings/rental/:id/edit" element={<AuthGate reason={t('gate.editRental')}><EditRental /></AuthGate>} />
+          <Route path="listings/task/create" element={<AuthGate reason={t('gate.createTask')}><CreateTask /></AuthGate>} />
+          <Route path="listings/task/:id/edit" element={<AuthGate reason={t('gate.editTask')}><EditTask /></AuthGate>} />
+          <Route path="create" element={<AuthGate reason={t('gate.createListing')}><CreateListingHub /></AuthGate>} />
+          <Route path="profile" element={<AuthGate reason={t('gate.profile')}><Profile /></AuthGate>} />
+          <Route path="profile/reviews" element={<AuthGate reason={t('gate.profile')}><ProfileReviews /></AuthGate>} />
+          <Route path="wallet" element={<AuthGate reason={t('gate.cabinet')}><Wallet /></AuthGate>} />
+          <Route path="wallet/topup" element={<AuthGate reason={t('gate.cabinet')}><WalletTopUp /></AuthGate>} />
+          <Route path="wallet/withdraw" element={<AuthGate reason={t('gate.cabinet')}><WalletWithdraw /></AuthGate>} />
+          <Route path="wallet/beneficiary" element={<AuthGate reason={t('gate.cabinet')}><WalletBeneficiary /></AuthGate>} />
           <Route path="chats" element={<AuthGate><Chats /></AuthGate>} />
           <Route path="chats/:chatId" element={<AuthGate><ChatRoom /></AuthGate>} />
           <Route path="deals" element={<AuthGate><Deals /></AuthGate>} />
@@ -256,12 +273,73 @@ export default function App() {
                 </AdminRouteGuard>
               }
             />
+            <Route
+              path="inbox"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminInbox />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="inbox/:incidentId"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminInboxDetail />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="errors"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminErrors />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="errors/:reportId"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminErrorDetail />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="security"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminSecurity />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="security/:eventId"
+              element={
+                <AdminRouteGuard requireFullAdmin>
+                  <Suspense fallback={<Spinner />}>
+                    <AdminSecurityDetail />
+                  </Suspense>
+                </AdminRouteGuard>
+              }
+            />
           </Route>
           <Route path="nado-market" element={<AuthGate><NadoMarket /></AuthGate>} />
           <Route path="family" element={<AuthGate><FamilyCabinet /></AuthGate>} />
           <Route path="family/tasks" element={<AuthGate><FamilyCabinet /></AuthGate>} />
           <Route path="family/create-task" element={<AuthGate><CreateFamilyTask /></AuthGate>} />
           <Route path="child" element={<AuthGate><ChildCabinet /></AuthGate>} />
+          <Route path="child/room" element={<AuthGate><ChildRoom /></AuthGate>} />
           <Route path="child/onboarding" element={<AuthGate><ChildOnboarding /></AuthGate>} />
           <Route path="child/wallet" element={<AuthGate><ChildWallet /></AuthGate>} />
           <Route path="hero" element={<AuthGate><HeroSelect /></AuthGate>} />
@@ -275,6 +353,8 @@ export default function App() {
           <Route path="/" element={<Navigate to="/app" replace />} />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>
+        </Suspense>
+        </MeProfileProvider>
       </AuthProvider>
     </AppErrorBoundary>
   )

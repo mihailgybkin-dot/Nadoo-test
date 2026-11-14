@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Title, Paper, Stack, Anchor, Button, Group, Alert, Box, Text, Badge } from '@mantine/core'
 import { api } from '../auth'
 import { Map2GIS, type Map2GISMarker } from '../components/map/Map2GIS'
@@ -26,6 +27,7 @@ const ZOOM_TO_FIRST = 17
 const STORAGE_KEY = 'nadoo_map_view_v1'
 
 export default function MapPage() {
+  const { t: tr } = useTranslation()
   const location = useLocation()
   const [rentals, setRentals] = useState<RentalSummary[]>([])
   const [tasks, setTasks] = useState<TaskSummary[]>([])
@@ -38,7 +40,6 @@ export default function MapPage() {
   const didAutoFocusRef = useRef(false)
 
   useEffect(() => {
-    // Восстановить последний центр/зум (между переходами по SPA).
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY)
       if (raw) {
@@ -60,7 +61,6 @@ export default function MapPage() {
     }
   }, [mapCenter, mapZoom])
 
-  // Геолокация: центрируемся на пользователе, чтобы сразу видеть ближайшие объявления.
   useEffect(() => {
     let cancelled = false
     setGeoStatus('loading')
@@ -92,10 +92,10 @@ export default function MapPage() {
         api.get<TaskSummary[]>(`/v1/task-listings?${q}`).catch(() => []),
         api.get<DealSummary[]>('/v1/deals').catch(() => []),
       ])
-        .then(([r, t, d]) => {
+        .then(([r, taskList, d]) => {
           if (cancelled) return
           setRentals(r ?? [])
-          setTasks(t ?? [])
+          setTasks(taskList ?? [])
           setDeals(d ?? [])
         })
         .catch((e: Error) => { if (!cancelled) setError(e.message) })
@@ -127,15 +127,18 @@ export default function MapPage() {
   })
 
   const toStatusUi = (dealStatus?: string, kind: 'rental' | 'task' = 'rental') => {
-    if (dealStatus === 'draft') return { label: 'Забронировано', color: 'yellow', dimmed: true }
-    if (dealStatus === 'active' || dealStatus === 'completed') return { label: 'Оплачено', color: 'gray', dimmed: true }
+    if (dealStatus === 'draft') return { label: tr('map.status.reserved'), color: 'yellow', dimmed: true }
+    if (dealStatus === 'pending_escrow' || dealStatus === 'pending_payment') {
+      return { label: tr('map.status.payment'), color: 'yellow', dimmed: true }
+    }
+    if (dealStatus === 'active' || dealStatus === 'completed') return { label: tr('map.status.paid'), color: 'gray', dimmed: true }
     return kind === 'rental'
-      ? { label: 'Доступно', color: 'green', dimmed: false }
-      : { label: 'Открыто', color: 'blue', dimmed: false }
+      ? { label: tr('map.status.available'), color: 'green', dimmed: false }
+      : { label: tr('map.status.open'), color: 'blue', dimmed: false }
   }
 
   const selectedRental = selected?.kind === 'rental' ? rentals.find((r) => r.id === selected.id) : undefined
-  const selectedTask = selected?.kind === 'task' ? tasks.find((t) => t.id === selected.id) : undefined
+  const selectedTask = selected?.kind === 'task' ? tasks.find((task) => task.id === selected.id) : undefined
   const selectedListing = selectedRental ?? selectedTask
   const centerForMap: [number, number] = selectedListing
     ? [selectedListing.latitude, selectedListing.longitude]
@@ -144,7 +147,7 @@ export default function MapPage() {
 
   const cardsBlock = (
     <Box style={{ width: '100%', minWidth: 0 }}>
-      <Title order={4} mb="sm">Аренда</Title>
+      <Title order={4} mb="sm">{tr('map.rentalsTitle')}</Title>
       <Stack gap="sm">
         {rentals.map((r) => {
           const statusUi = toStatusUi(rentalStatusById[r.id], 'rental')
@@ -178,40 +181,40 @@ export default function MapPage() {
                     <Text fw={600} lineClamp={2}>{r.title}</Text>
                     <Badge color={statusUi.color} variant="light">{statusUi.label}</Badge>
                   </Group>
-                  <Text size="sm" c="dimmed">Цена за период: {r.price_per_period} ₽</Text>
-                  <Anchor component={Link} to={`/app/map/rental/${r.id}`}>Сделать заказ</Anchor>
+                  <Text size="sm" c="dimmed">{tr('map.pricePerPeriod', { price: r.price_per_period })}</Text>
+                  <Anchor component={Link} to={`/app/map/rental/${r.id}`}>{tr('map.orderBtn')}</Anchor>
                 </Box>
               </Group>
             </Paper>
           )
         })}
-        {rentals.length === 0 && <Text size="sm" c="dimmed">Нет объявлений аренды</Text>}
+        {rentals.length === 0 && <Text size="sm" c="dimmed">{tr('map.noRentals')}</Text>}
       </Stack>
 
-      <Title order={4} mt="lg" mb="sm">Задание</Title>
+      <Title order={4} mt="lg" mb="sm">{tr('map.tasksTitle')}</Title>
       <Stack gap="sm">
-        {tasks.map((t) => {
-          const statusUi = toStatusUi(taskStatusById[t.id], 'task')
+        {tasks.map((task) => {
+          const statusUi = toStatusUi(taskStatusById[task.id], 'task')
           return (
             <Paper
-              key={t.id}
+              key={task.id}
               p="md"
               radius="md"
               withBorder
-              onClick={() => setSelected({ kind: 'task', id: t.id })}
+              onClick={() => setSelected({ kind: 'task', id: task.id })}
               style={{ cursor: 'pointer', backgroundColor: statusUi.dimmed ? '#f3f4f6' : undefined }}
             >
               <Group justify="space-between" align="center" wrap="nowrap">
-                <Text fw={600} size="sm">Задание</Text>
+                <Text fw={600} size="sm">{tr('map.taskFallback')}</Text>
                 <Badge color={statusUi.color} variant="light">{statusUi.label}</Badge>
               </Group>
-              <Text lineClamp={2}>{t.description || '—'}</Text>
-              <Text size="sm" c="dimmed">Вознаграждение: {t.reward_amount} ₽</Text>
-              <Anchor component={Link} to={`/app/map/task/${t.id}`}>Открыть карточку задания</Anchor>
+              <Text lineClamp={2}>{task.description || '—'}</Text>
+              <Text size="sm" c="dimmed">{tr('map.reward', { amount: task.reward_amount })}</Text>
+              <Anchor component={Link} to={`/app/map/task/${task.id}`}>{tr('map.openTask')}</Anchor>
             </Paper>
           )
         })}
-        {tasks.length === 0 && <Text size="sm" c="dimmed">Нет объявлений заданий</Text>}
+        {tasks.length === 0 && <Text size="sm" c="dimmed">{tr('map.noTasks')}</Text>}
       </Stack>
     </Box>
   )
@@ -224,18 +227,18 @@ export default function MapPage() {
       kind: 'rental' as const,
       iconUrl: mediaSrcForDisplay(listingPreviewUrl(r)),
     })),
-    ...tasks.map((t) => ({ id: t.id, latitude: t.latitude, longitude: t.longitude, kind: 'task' as const })),
+    ...tasks.map((task) => ({ id: task.id, latitude: task.latitude, longitude: task.longitude, kind: 'task' as const })),
   ]
 
   return (
     <Stack gap="md">
-      <Title order={2}>Объявления</Title>
+      <Title order={2}>{tr('map.title')}</Title>
       <Group>
-        <Button component={Link} to="/app/listings/rental/create" variant="light">Создать объявление аренды</Button>
-        <Button component={Link} to="/app/listings/task/create" variant="light">Создать объявление задания</Button>
+        <Button component={Link} to="/app/listings/rental/create" variant="light">{tr('map.createRental')}</Button>
+        <Button component={Link} to="/app/listings/task/create" variant="light">{tr('map.createTask')}</Button>
         {selectedListing && (
           <Button variant="default" onClick={() => setSelected(null)}>
-            Снять выделение на карте
+            {tr('map.clearSelection')}
           </Button>
         )}
         <Button
@@ -250,17 +253,17 @@ export default function MapPage() {
             })
           }}
         >
-          Моё местоположение {geoStatus === 'denied' ? '(нет доступа)' : ''}
+          {tr('map.myLocation')} {geoStatus === 'denied' ? tr('map.noGeoAccess') : ''}
         </Button>
       </Group>
-      {error && <Alert color="red" title="Ошибка">{error}</Alert>}
+      {error && <Alert color="red" title={tr('map.errorTitle')}>{error}</Alert>}
 
       {selectedListing ? (
         <Group align="flex-start" style={{ width: '100%' }} wrap="wrap" grow>
           {cardsBlock}
           <Box style={{ width: '100%', minWidth: 280, flex: '1 1 320px' }}>
             <Text size="sm" c="dimmed" mb="xs">
-              Карта 2GIS: выберите маркер или строку в списке.
+              {tr('map.mapHint')}
             </Text>
             <Paper radius="md" withBorder style={{ overflow: 'hidden' }}>
               <Map2GIS
@@ -270,11 +273,10 @@ export default function MapPage() {
                 height={420}
                 onMarkerClick={(m) => {
                   const r = rentals.find((x) => x.id === m.id)
-                  const t = tasks.find((x) => x.id === m.id)
-                  setSelected(r ? { kind: 'rental', id: m.id } : t ? { kind: 'task', id: m.id } : null)
+                  const task = tasks.find((x) => x.id === m.id)
+                  setSelected(r ? { kind: 'rental', id: m.id } : task ? { kind: 'task', id: m.id } : null)
                 }}
                 onViewportChange={(c, z) => {
-                  // Не мешаем, если пользователь смотрит на выбранное объявление.
                   if (selectedListing) return
                   setMapCenter(c)
                   setMapZoom(z)
@@ -289,7 +291,7 @@ export default function MapPage() {
 
       {!selectedListing && (
         <Box style={{ width: '100%' }}>
-          <Title order={4} mb="sm">Карта 2GIS</Title>
+          <Title order={4} mb="sm">{tr('map.map2gisTitle')}</Title>
           <Paper radius="md" withBorder style={{ overflow: 'hidden' }}>
             <Map2GIS
               center={mapCenter}
@@ -297,8 +299,8 @@ export default function MapPage() {
               markers={dg2Markers}
               onMarkerClick={(m) => {
                 const r = rentals.find((x) => x.id === m.id)
-                const t = tasks.find((x) => x.id === m.id)
-                setSelected(r ? { kind: 'rental', id: m.id } : t ? { kind: 'task', id: m.id } : null)
+                const task = tasks.find((x) => x.id === m.id)
+                setSelected(r ? { kind: 'rental', id: m.id } : task ? { kind: 'task', id: m.id } : null)
               }}
               onViewportChange={(c, z) => {
                 setMapCenter(c)

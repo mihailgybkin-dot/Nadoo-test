@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Выбор провайдера номинального эскроу по app.escrow.provider.
+ * Выбор провайдера эскроу по app.escrow.provider: sber | modulbank | paygine.
  */
 @Component
 @RequiredArgsConstructor
@@ -14,11 +14,14 @@ public class EscrowProviderSelector {
     private final EscrowPaymentProperties properties;
     private final SberNominalEscrowProvider sberProvider;
     private final ModulbankNominalEscrowProvider modulbankProvider;
+    private final PaygineKubyshkaEscrowProvider paygineProvider;
 
     public EscrowPaymentProvider active() {
-        if ("modulbank".equalsIgnoreCase(properties.provider())) {
-            return modulbankProvider;
-        }
-        return sberProvider;
+        String p = properties.provider() == null ? "sber" : properties.provider().trim().toLowerCase();
+        return switch (p) {
+            case "modulbank" -> modulbankProvider;
+            case "paygine", "best2pay", "kubyshka" -> paygineProvider;
+            default -> sberProvider;
+        };
     }
 }

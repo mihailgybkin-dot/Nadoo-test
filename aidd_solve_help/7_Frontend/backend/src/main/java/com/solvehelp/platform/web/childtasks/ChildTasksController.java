@@ -45,11 +45,19 @@ public class ChildTasksController {
         BigDecimal reward = r != null ? BigDecimal.valueOf(((Number) r).doubleValue()) : BigDecimal.ZERO;
         UUID childId = UUID.fromString(c.toString());
         String taskMediaJson = urlsJsonFromBody(body, "task_media_urls");
-        if (childTasksService.create(userId, description, reward, childId, taskMediaJson).isPresent()) {
-            return ResponseEntity.status(201).build();
-        }
-        return ResponseEntity.badRequest().body(Map.of("message",
-                "Не удалось создать задание: проверьте привязку ребёнка и достаточный баланс родителя для заморозки вознаграждения"));
+        String payMethod = body.get("pay_method") != null ? body.get("pay_method").toString() : "sbp";
+        return childTasksService.create(userId, description, reward, childId, taskMediaJson, payMethod)
+                .<ResponseEntity<?>>map(result -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("id", result.task().getId().toString());
+                    out.put("status", result.task().getStatus());
+                    if (result.payment() != null) {
+                        out.putAll(result.payment());
+                    }
+                    return ResponseEntity.status(201).body(out);
+                })
+                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of("message",
+                        "Не удалось открыть оплату. Привяжите карту в детском кабинете и попробуйте ещё раз.")));
     }
 
     @PostMapping("/{id}/response")

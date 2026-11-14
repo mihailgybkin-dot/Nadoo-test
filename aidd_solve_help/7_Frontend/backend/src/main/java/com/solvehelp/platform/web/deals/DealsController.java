@@ -11,11 +11,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -26,6 +26,8 @@ public class DealsController {
     private final DealsService dealsService;
     private final DealReviewService dealReviewService;
     private final EscrowPaymentService escrowPaymentService;
+    private final com.solvehelp.platform.service.RentalCardPaymentService rentalCardPaymentService;
+    private final com.solvehelp.platform.service.HandoverActEmailService handoverActEmailService;
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(@AuthenticationPrincipal UUID userId,
@@ -37,7 +39,11 @@ public class DealsController {
         UUID listingId = UUID.fromString(lid.toString());
         var result = dealsService.createDealDetailed(userId, dealType, listingId, body);
         if (result.isOk()) {
-            return ResponseEntity.status(201).body(dealToMap(result.deal().orElseThrow(), userId));
+            Map<String, Object> bodyOut = dealToMap(result.deal().orElseThrow(), userId);
+            if (result.payment() != null) {
+                bodyOut.putAll(result.payment());
+            }
+            return ResponseEntity.status(201).body(bodyOut);
         }
         Map<String, Object> err = new HashMap<>();
         if (result.error() != null) {
@@ -47,7 +53,7 @@ public class DealsController {
         return ResponseEntity.badRequest().body(err);
     }
 
-    /** Отмена аренды до зачисления первого периода (самовывоз — арендатор; доставка — арендодатель). */
+    /** Отмена аренды до зачисления первого периода. Самовывоз и доставка: те же окна 10/60 мин. */
     @PostMapping("/{id}/cancel-rental")
     public ResponseEntity<Map<String, Object>> cancelRental(@AuthenticationPrincipal UUID userId,
                                                             @PathVariable UUID id) {
@@ -60,10 +66,10 @@ public class DealsController {
                 })
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "cancel_forbidden",
-                        "message", "Отмена недоступна: не ваш тип доставки, прошло более 60 минут с начала или аренда уже оплачена арендодателю.")));
+                        "message", "Отмена недоступна: прошло более 60 минут с начала брони, арендодатель может отменить только в первые 10 минут, либо аренда уже оплачена арендодателю.")));
     }
 
-    /** Арендатор просит увеличить бесплатную бронь. */
+    /** Запрос увеличить бесплатную бронь: самовывоз — арендатор, доставка — арендодатель. */
     @PostMapping("/{id}/request-booking-extension")
     public ResponseEntity<Map<String, Object>> requestBookingExtension(@AuthenticationPrincipal UUID userId,
                                                                        @PathVariable UUID id) {
@@ -72,10 +78,10 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Запрос продления доступен только арендатору в активной броне до получения вещи.")));
+                        "message", "Запрос продления: при самовывозе — арендатор, при доставке — арендодатель, пока вещь не передана.")));
     }
 
-    /** Арендодатель продлевает бесплатную бронь на 30/60/90 минут. */
+    /** Продление бесплатной брони на 30/60/90 минут: самовывоз — арендодатель, доставка — арендатор. */
     @PostMapping("/{id}/extend-booking-free")
     public ResponseEntity<Map<String, Object>> extendBookingFree(@AuthenticationPrincipal UUID userId,
                                                                  @PathVariable UUID id,
@@ -90,7 +96,7 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Продление доступно только арендодателю после запроса арендатора (30/60/90 минут) и в пределах лимита (до 180 минут суммарно).")));
+                        "message", "Продление: при самовывозе — арендодатель после запроса арендатора, при доставке — арендатор после запроса арендодателя (30/60/90 минут, суммарно до 180).")));
     }
 
     /** Арендатор: выкуп вещи по цене из объявления. */
@@ -115,12 +121,36 @@ public class DealsController {
         if (listingIdRaw == null || executorIdRaw == null) return ResponseEntity.badRequest().build();
         UUID listingId = UUID.fromString(listingIdRaw.toString());
         UUID executorId = UUID.fromString(executorIdRaw.toString());
-        return dealsService.createTaskDealWithExecutor(userId, listingId, executorId)
-                .map(d -> ResponseEntity.status(201).body(dealToMap(d, userId)))
-                .orElse(ResponseEntity.badRequest().build());
+        Optional<Deal> selected = dealsService.createTaskDealWithExecutor(userId, listingId, executorId);
+        if (selected.isPresent()) {
+            return ResponseEntity.status(201).body(dealToMap(selected.get(), userId));
+        }
+        String reason = dealsService.taskSelectionBlockReason(executorId).orElse("Не удалось назначить исполнителя");
+        Map<String, Object> err = new HashMap<>();
+        err.put("error", "executor_unavailable");
+        err.put("message", reason);
+        return ResponseEntity.badRequest().body(err);
     }
 
-    /** Оплата сделки через номинальный счёт (Сбер + ЮKassa). */
+    /** Арендатор не завершил оплату Best2Pay — снять бронь и освободить объявление. */
+    @PostMapping("/{id}/escrow/abandon")
+    public ResponseEntity<?> abandonEscrow(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return dealsService.abandonUnpaidRentalBooking(id, userId)
+                .<ResponseEntity<?>>map(d -> {
+                    Map<String, Object> m = dealToMap(d, userId);
+                    m.put("abandoned", true);
+                    if (d.getRentalListingId() != null) {
+                        m.put("listing_id", d.getRentalListingId().toString());
+                    }
+                    return ResponseEntity.ok(m);
+                })
+                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
+                        "error", "abandon_failed",
+                        "message", "Нельзя снять бронь: оплата уже прошла или это не ваша сделка.")));
+    }
+
+    /** Оплата сделки (Paygine / Сбер). */
     @PostMapping("/{id}/escrow/pay")
     public ResponseEntity<?> payEscrow(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
         if (userId == null) return ResponseEntity.status(401).build();
@@ -128,7 +158,50 @@ public class DealsController {
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
                         "error", "escrow_payment_failed",
-                        "message", "Не удалось инициировать оплату через номинальный счёт.")));
+                        "message", "Не удалось открыть оплату. Попробуйте ещё раз.")));
+    }
+
+    /** Тест: имитация СБП-оплаты через Paygine SBPTestCase. На живом сервере выключено. */
+    @PostMapping("/{id}/escrow/sbp-simulate")
+    public ResponseEntity<?> simulatePaygineSbp(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        if (!escrowPaymentService.sbpSimulateAllowed()) {
+            return ResponseEntity.notFound().build();
+        }
+        return escrowPaymentService.simulatePaygineSbpTestCase(id, userId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> {
+                    String err = escrowPaymentService.lastPaygineClientError();
+                    if (err == null || err.isBlank()
+                            || err.toLowerCase().contains("not enough money")
+                            || err.toLowerCase().contains("sdref")) {
+                        err = "Не удалось имитировать оплату СБП. Сначала откройте форму СБП, затем нажмите «Имитировать» ещё раз.";
+                    }
+                    return ResponseEntity.badRequest().body(Map.of(
+                            "error", "sbp_simulate_failed",
+                            "message", err));
+                });
+    }
+
+    /** После оплаты аренды картой — холд залога / синхронизация статусов. */
+    @PostMapping("/{id}/card-payment/continue")
+    public ResponseEntity<?> continueCardPayment(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return rentalCardPaymentService.continueCardPayment(id, userId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
+                        "error", "card_payment_continue_failed",
+                        "message", "Сначала оплатите аренду картой, затем заблокируем залог.")));
+    }
+
+    @PostMapping("/{id}/card-payment/sync")
+    public ResponseEntity<?> syncCardPayment(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return rentalCardPaymentService.syncCardPayments(id, userId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
+                        "error", "card_payment_sync_failed",
+                        "message", "Не удалось синхронизировать оплату.")));
     }
 
     @GetMapping("/{id}/escrow")
@@ -142,7 +215,6 @@ public class DealsController {
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> list(@AuthenticationPrincipal UUID userId) {
         if (userId == null) return ResponseEntity.status(401).build();
-        dealsService.processExpiredRentalBookings(Instant.now());
         List<Deal> list = dealsService.getDealsForUser(userId);
         List<Map<String, Object>> resp = list.stream().map(d -> dealToMap(d, userId)).toList();
         return ResponseEntity.ok(resp);
@@ -152,7 +224,6 @@ public class DealsController {
     public ResponseEntity<Map<String, Object>> get(@AuthenticationPrincipal UUID userId,
                                                    @PathVariable UUID id) {
         if (userId == null) return ResponseEntity.status(401).build();
-        dealsService.processExpiredRentalBookings(Instant.now());
         return dealsService.getDealForParticipant(id, userId)
                 .map(d -> dealToMap(d, userId))
                 .map(ResponseEntity::ok)
@@ -165,6 +236,58 @@ public class DealsController {
                                                 @PathVariable UUID id) {
         if (userId == null) return ResponseEntity.status(401).build();
         return dealsService.getContractDraft(id, userId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** PDF акта приёма-передачи после подписи обеих сторон. */
+    @GetMapping("/{id}/handover-act.pdf")
+    public ResponseEntity<byte[]> handoverActPdf(@AuthenticationPrincipal UUID userId,
+                                                 @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        Deal deal = dealsService.getDealForParticipant(id, userId).orElse(null);
+        if (deal == null
+                || deal.getLandlordHandoverConfirmedAt() == null
+                || deal.getTenantReceiptConfirmedAt() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        byte[] pdf = handoverActEmailService.buildPdf(deal);
+        if (pdf == null || pdf.length == 0) {
+            return ResponseEntity.status(500).build();
+        }
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"akt-priema-peredachi.pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    /** PDF закрывающего акта возврата после завершения аренды. */
+    @GetMapping("/{id}/return-act.pdf")
+    public ResponseEntity<byte[]> returnActPdf(@AuthenticationPrincipal UUID userId,
+                                               @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        Deal deal = dealsService.getDealForReturnAct(id, userId).orElse(null);
+        if (deal == null) {
+            return ResponseEntity.notFound().build();
+        }
+        byte[] pdf = handoverActEmailService.buildReturnPdf(deal);
+        if (pdf == null || pdf.length == 0) {
+            return ResponseEntity.status(500).build();
+        }
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"akt-vozvrata.pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    /** Таймлайн, расчёт и проводки сделки для арендатора и арендодателя. */
+    @GetMapping("/{id}/history")
+    public ResponseEntity<Map<String, Object>> dealHistory(@AuthenticationPrincipal UUID userId,
+                                                           @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return dealsService.getDealHistory(id, userId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -208,7 +331,7 @@ public class DealsController {
             case CONFIRMED -> ResponseEntity.ok(Map.of("ok", true));
             case NOT_PAID -> ResponseEntity.status(409).body(Map.of(
                     "error", "payment_not_confirmed",
-                    "message", "Платёж по сделке ещё не подтверждён"));
+                    "message", escrowPaymentService.unpaidConfirmHint(id)));
             case PAYMENTS_UNAVAILABLE -> ResponseEntity.status(503).body(Map.of(
                     "error", "payments_unavailable",
                     "message", "Платёжный сервис пока не подключён"));
@@ -378,18 +501,20 @@ public class DealsController {
     }
 
     /**
-     * Арендодатель: подтвердить передачу — только после подтверждения получения арендатором.
-     * Путь без префикса confirm-handover*, иначе Spring может сопоставить с confirm-handover арендатора.
+     * Арендодатель: подтвердить передачу.
+     * Самовывоз — после получения арендатором; доставка — первым (отправка).
      */
     @PostMapping("/{id}/handover/landlord-confirm")
     public ResponseEntity<Map<String, Object>> confirmHandoverLandlord(@AuthenticationPrincipal UUID userId,
-                                                                       @PathVariable UUID id) {
+                                                                       @PathVariable UUID id,
+                                                                       @RequestBody(required = false) Map<String, Object> body) {
         if (userId == null) return ResponseEntity.status(401).build();
-        return dealsService.landlordConfirmHandoverTransfer(id, userId)
+        List<String> photos = body != null ? extractPhotoUrls(body) : List.of();
+        return dealsService.landlordConfirmHandoverTransfer(id, userId, photos)
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Подтверждение передачи недоступно: сначала арендатор должен подтвердить получение после осмотра, либо передача уже подтверждена.")));
+                        "message", "Подтверждение передачи недоступно: при самовывозе сначала арендатор подтверждает получение; при доставке отправка уже подтверждена или сделка неактивна.")));
     }
 
     /** Арендатор: подтвердил получение вещи — зачисление арендодателю первого периода. */
@@ -401,7 +526,7 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Подтверждение получения недоступно: для самовывоза сначала нажмите «Я на месте», либо сделка уже завершена по передаче")));
+                        "message", "Подтверждение получения недоступно: при самовывозе сначала нажмите «Я на месте»; при доставке сначала арендодатель подтверждает отправку.")));
     }
 
     /** Арендатор: фото при передаче вещи (до подтверждения арендодателем). */
@@ -441,7 +566,7 @@ public class DealsController {
         if (!ok) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "forbidden_or_invalid_state",
-                    "message", "Доступно арендатору после «Я на месте», пока получение не подтверждено полностью"));
+                    "message", "Доступно арендатору после «Я на месте» (самовывоз) или после отправки арендодателем (доставка), пока получение не подтверждено"));
         }
         return dealsService.getDealForParticipant(id, userId)
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
@@ -513,7 +638,7 @@ public class DealsController {
         boolean ok = dealsService.requestRentalReturn(id, userId, urls, note);
         if (!ok) return ResponseEntity.badRequest().body(Map.of(
                 "error", "forbidden_or_invalid_state",
-                "message", "Доступно только арендатору при активной аренде"));
+                "message", "Завершить аренду может только арендатор после подписания акта передачи обеими сторонами"));
         return dealsService.getDealForParticipant(id, userId)
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.notFound().build());
@@ -543,6 +668,19 @@ public class DealsController {
                         "message", "Отзыв недоступен (уже оставлен, не ваша сделка или не завершена).")));
     }
 
+    /** Убрать завершённую сделку из «Завершённых» (у владельца — во «Удалённые»). */
+    @PostMapping("/{id}/hide-from-list")
+    public ResponseEntity<Map<String, Object>> hideFromList(@AuthenticationPrincipal UUID userId,
+                                                            @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        if (!dealsService.hideFinishedDealFromUserList(id, userId)) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "error", "cannot_hide",
+                    "message", "Скрыть можно только свою завершённую или отменённую сделку."));
+        }
+        return ResponseEntity.ok(Map.of("ok", true));
+    }
+
     /** Арендодатель: подтвердить возврат. */
     @PostMapping("/{id}/accept-return")
     public ResponseEntity<Map<String, Object>> acceptReturn(@AuthenticationPrincipal UUID userId,
@@ -550,11 +688,16 @@ public class DealsController {
                                                             @RequestBody(required = false) Map<String, Object> body) {
         if (userId == null) return ResponseEntity.status(401).build();
         List<String> urls = extractPhotoUrls(body);
-        return dealsService.acceptRentalReturn(id, userId, urls)
-                .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
-                .orElse(ResponseEntity.badRequest().body(Map.of(
-                        "error", "forbidden_or_invalid_state",
-                        "message", "Доступно только арендодателю при статусе «ожидает возврата»")));
+        String depositReturn = body != null && body.get("deposit_return") != null
+                ? body.get("deposit_return").toString() : null;
+        DealsService.AcceptReturnResult r = dealsService.acceptRentalReturn(id, userId, urls, depositReturn);
+        if (r.deal() != null) {
+            return ResponseEntity.ok(dealToMap(r.deal(), userId));
+        }
+        return ResponseEntity.badRequest().body(Map.of(
+                "error", r.error() != null ? r.error() : "forbidden_or_invalid_state",
+                "message", r.message() != null ? r.message()
+                        : "Доступно только арендодателю при статусе «ожидает возврата»"));
     }
 
     @SuppressWarnings("unchecked")
@@ -630,6 +773,22 @@ public class DealsController {
         m.put("dispute_resolution", d.getDisputeResolution() != null ? d.getDisputeResolution() : "");
         m.put("contract_signed_tenant_at", d.getContractSignedTenantAt() != null ? d.getContractSignedTenantAt().toString() : "");
         m.put("contract_signed_landlord_at", d.getContractSignedLandlordAt() != null ? d.getContractSignedLandlordAt().toString() : "");
+        m.put("payment_rail", d.getPaymentRail() != null ? d.getPaymentRail() : "");
+        if (escrowPaymentService.isPaygineSbpTestDeal(d)) {
+            m.put("paygine_sbp_test", true);
+        }
+        dealsService.putListingPreview(d, m);
+        m.put("rental_duration_days", d.getRentalDurationDays() != null ? d.getRentalDurationDays() : "");
+        m.put("rent_payment_status", d.getRentPaymentStatus() != null ? d.getRentPaymentStatus() : "");
+        m.put("deposit_hold_status", d.getDepositHoldStatus() != null ? d.getDepositHoldStatus() : "");
+        m.put("deposit_method", d.getDepositMethod() != null ? d.getDepositMethod() : "");
+        m.put("guest_fee_rub", d.getGuestFeeRub() != null ? d.getGuestFeeRub().toPlainString() : "");
+        m.put("host_fee_rub", d.getHostFeeRub() != null ? d.getHostFeeRub().toPlainString() : "");
+        m.put("hold_fee_rub", d.getHoldFeeRub() != null ? d.getHoldFeeRub().toPlainString() : "");
+        m.put("deposit_hold_fee_status", d.getDepositHoldFeeStatus() != null ? d.getDepositHoldFeeStatus() : "");
+        m.put("meetup_extra_docs_accepted", d.isMeetupExtraDocsAccepted());
+        m.put("hidden_from_landlord_list", d.isHiddenFromLandlordList());
+        m.put("hidden_from_tenant_list", d.isHiddenFromTenantList());
         dealReviewService.appendReviewFields(d, viewerId, m);
         return m;
     }

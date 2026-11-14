@@ -1,6 +1,8 @@
 package com.solvehelp.platform.payment;
 
+import com.solvehelp.platform.config.EscrowPaymentProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -15,6 +17,7 @@ import java.util.Optional;
  * YUKASSA_WEBHOOK_SECRET (application.yml, ключи app.payment.yookassa.*). После заполнения
  * платежи и webhook начнут работать без изменений кода.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class YooKassaPaymentProvider implements PaymentProvider {
@@ -34,6 +37,7 @@ public class YooKassaPaymentProvider implements PaymentProvider {
     private static final String YOOKASSA_IPV6_PREFIX = "2a02:5180:";
 
     private final YooKassaClient yooKassaClient;
+    private final EscrowPaymentProperties escrowPaymentProperties;
 
     @Override
     public boolean isConfigured() {
@@ -48,6 +52,10 @@ public class YooKassaPaymentProvider implements PaymentProvider {
     @Override
     public Optional<CreatedPayment> createPayment(BigDecimal amountRub, String returnUrl,
                                                   String description, Map<String, String> metadata) {
+        if (escrowPaymentProperties.isPaygineProvider()) {
+            log.info("YooKassa createPayment skipped: payments go through Paygine");
+            return Optional.empty();
+        }
         return yooKassaClient.createPayment(amountRub, returnUrl, description, metadata)
                 .map(r -> new CreatedPayment(r.paymentId(), r.confirmationUrl()));
     }
@@ -56,6 +64,10 @@ public class YooKassaPaymentProvider implements PaymentProvider {
     public Optional<CreatedPayout> createPayout(BigDecimal amountRub, String destinationType,
                                                 String destination, String description,
                                                 Map<String, String> metadata) {
+        if (escrowPaymentProperties.isPaygineProvider()) {
+            log.info("YooKassa createPayout skipped: payouts go through Paygine");
+            return Optional.empty();
+        }
         return yooKassaClient.createPayout(amountRub, destinationType, destination, description)
                 .map(r -> new CreatedPayout(r.payoutId(), r.status()));
     }
@@ -69,6 +81,16 @@ public class YooKassaPaymentProvider implements PaymentProvider {
     public Optional<SavedPaymentMethod> extractSavedPaymentMethod(String paymentId) {
         return yooKassaClient.extractSavedPaymentMethod(paymentId)
                 .map(m -> new SavedPaymentMethod(m.id(), m.type(), m.last4(), m.title()));
+    }
+
+    @Override
+    public boolean capturePayment(String paymentId, BigDecimal amountRub) {
+        return yooKassaClient.capturePayment(paymentId, amountRub);
+    }
+
+    @Override
+    public boolean cancelPayment(String paymentId) {
+        return yooKassaClient.cancelPayment(paymentId);
     }
 
     @Override

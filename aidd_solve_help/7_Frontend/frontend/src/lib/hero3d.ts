@@ -266,13 +266,16 @@ function slotCodes(equipped?: EquippedMap): string[] {
 
 export function getHeroAccessoryLayers(mascot: string, equipped?: EquippedMap): HeroAccessoryLayer[] {
   const m = mascot.trim().toLowerCase()
-  if (m === 'fox') return getFoxAccessoryLayers(equipped)
-  return slotCodes(equipped)
+  // Сначала по коду предмета (примерка/экипировка) — надёжно для всех героев.
+  const fromCodes = slotCodes(equipped)
     .map((code) => {
       const path = heroCombinedPathForMascot(m, code)
       return path ? { code, path } : null
     })
     .filter((x): x is HeroAccessoryLayer => x != null)
+  if (fromCodes.length > 0) return fromCodes
+  if (m === 'fox') return getFoxAccessoryLayers(equipped)
+  return []
 }
 
 /** Слияние купленной экипировки и примерки в маркете. */

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { isChildAgeFromDob } from '../lib/childProfile'
 import { RussianDateOfBirth } from '../components/RussianDateOfBirth'
@@ -11,8 +12,8 @@ import {
 } from '../lib/legalConsents'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
-import { VkidOAuthList } from '../components/VkidOAuthList'
-import type { OAuthName, Scheme } from '@vkid/sdk'
+import { VkidOneTap } from '../components/VkidOneTap'
+import type { Scheme } from '@vkid/sdk'
 
 const fieldClass =
   'w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-3 text-sm placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary'
@@ -20,14 +21,17 @@ const fieldClass =
 const PIN_EMAIL_KEY = 'nadoo_pin_email'
 
 function VkidAuthFooter() {
+  const { t } = useTranslation()
   return (
     <div className="space-y-3 pt-1">
       <div className="flex items-center gap-3">
         <div className="h-px flex-1 bg-white/10" />
-        <div className="text-xs text-on-surface-variant">или</div>
+        <div className="text-xs text-on-surface-variant">{t('auth.or')}</div>
         <div className="h-px flex-1 bg-white/10" />
       </div>
-      <VkidOAuthList scheme={'dark' as Scheme} oauthList={['vkid' as OAuthName]} />
+      <div className="flex justify-center">
+        <VkidOneTap scheme={'dark' as Scheme} showAlternativeLogin={false} />
+      </div>
     </div>
   )
 }
@@ -61,6 +65,7 @@ async function navigateAfterAuth(
 }
 
 export default function RegisterRequest() {
+  const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const initialMode = searchParams.get('mode') === 'login' ? 'login' : 'register'
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
@@ -98,18 +103,18 @@ export default function RegisterRequest() {
     setDevCodeHint('')
     const normalized = normalizeEmailInput(email)
     if (!normalized) {
-      setError('Введите email')
+      setError(t('auth.enterEmail'))
       return
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      setError('Некорректный email')
+      setError(t('auth.invalidEmail'))
       return
     }
     setLoading(true)
     try {
       if (loginWithPin) {
         if (!/^\d{4}$/.test(pin.trim())) {
-          setError('PIN — ровно 4 цифры')
+          setError(t('auth.pinFourDigits'))
           setLoading(false)
           return
         }
@@ -119,7 +124,7 @@ export default function RegisterRequest() {
           refresh_token?: string
         }>('/v1/auth/login-pin', { email: normalized, pin: pin.trim() })
         if (!data?.access_token) {
-          setError('Не удалось войти')
+          setError(t('auth.loginFailed'))
           return
         }
         try {
@@ -131,7 +136,7 @@ export default function RegisterRequest() {
         return
       }
       if (!password) {
-        setError('Введите пароль')
+        setError(t('auth.enterPassword'))
         return
       }
       const data = await api.post<{
@@ -141,7 +146,7 @@ export default function RegisterRequest() {
         has_pin?: boolean
       }>('/v1/auth/login-password', { email: normalized, password })
       if (!data?.access_token) {
-        setError('Не удалось войти')
+        setError(t('auth.loginFailed'))
         return
       }
       if (data.has_pin) {
@@ -153,7 +158,7 @@ export default function RegisterRequest() {
       }
       await navigateAfterAuth(navigate, setAuth, data, normalized)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось войти')
+      setError(err instanceof Error ? err.message : t('auth.loginFailed'))
     } finally {
       setLoading(false)
     }
@@ -166,37 +171,37 @@ export default function RegisterRequest() {
     setDevCodeHint('')
     const normalized = normalizeEmailInput(email)
     if (!normalized) {
-      setError('Введите email')
+      setError(t('auth.enterEmail'))
       return
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-      setError('Некорректный email')
+      setError(t('auth.invalidEmail'))
       return
     }
     if (!password || password.length < 8) {
-      setError('Пароль должен содержать не менее 8 символов')
+      setError(t('auth.passwordMinLength'))
       return
     }
     if (password !== passwordConfirm) {
-      setError('Пароли не совпадают')
+      setError(t('auth.passwordsMismatch'))
       return
     }
     if (!requiredConsentsOk) {
-      setError('Подтвердите обязательные юридические согласия')
+      setError(t('auth.confirmLegalRequired'))
       return
     }
     if (!dateOfBirth.trim()) {
-      setError('Укажите дату рождения')
+      setError(t('auth.enterDob'))
       return
     }
     const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth.trim())
     if (!dm) {
-      setError('Выберите день, месяц и год')
+      setError(t('auth.selectDayMonthYear'))
       return
     }
     const dobDate = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]))
     if (Number.isNaN(dobDate.getTime())) {
-      setError('Некорректная дата рождения')
+      setError(t('auth.invalidDob'))
       return
     }
     setLoading(true)
@@ -213,9 +218,9 @@ export default function RegisterRequest() {
         isChild: isChildAgeFromDob(dateOfBirth),
         password,
       })
-      if (res?.dev_code) setDevCodeHint(`Код для разработки: ${res.dev_code}`)
+      if (res?.dev_code) setDevCodeHint(t('auth.devCode', { code: res.dev_code }))
       if (res.already_registered) {
-        setInfo('Этот email уже зарегистрирован — войдите с паролем.')
+        setInfo(t('auth.alreadyRegistered'))
         setMode('login')
         return
       }
@@ -230,7 +235,7 @@ export default function RegisterRequest() {
         },
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка запроса')
+      setError(err instanceof Error ? err.message : t('auth.requestError'))
     } finally {
       setLoading(false)
     }
@@ -252,7 +257,7 @@ export default function RegisterRequest() {
               mode === 'login' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
             }`}
           >
-            Вход
+            {t('auth.login')}
           </button>
           <button
             type="button"
@@ -266,24 +271,22 @@ export default function RegisterRequest() {
               mode === 'register' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
             }`}
           >
-            Регистрация
+            {t('auth.register')}
           </button>
         </div>
 
         {mode === 'login' ? (
           <>
             <div className="space-y-1">
-              <h1 className="headline text-2xl font-extrabold text-on-surface">Вход</h1>
+              <h1 className="headline text-2xl font-extrabold text-on-surface">{t('auth.loginTitle')}</h1>
               <p className="text-sm text-on-surface-variant">
-                {loginWithPin
-                  ? 'Быстрый вход по email и 4-значному PIN.'
-                  : 'Для зарегистрированных пользователей — email и пароль.'}
+                {loginWithPin ? t('auth.loginHintPin') : t('auth.loginHintPassword')}
               </p>
             </div>
 
             <form onSubmit={submitLogin} className="space-y-3">
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Email</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.email')}</label>
                 <input
                   type="email"
                   required
@@ -296,7 +299,7 @@ export default function RegisterRequest() {
               </div>
               {loginWithPin ? (
                 <div>
-                  <label className="text-xs text-on-surface-variant block mb-1">PIN (4 цифры)</label>
+                  <label className="text-xs text-on-surface-variant block mb-1">{t('auth.pinLabel')}</label>
                   <input
                     required
                     className={`${fieldClass} text-center text-lg tracking-[0.5em] font-bold`}
@@ -310,14 +313,14 @@ export default function RegisterRequest() {
                 </div>
               ) : (
                 <div>
-                  <label className="text-xs text-on-surface-variant block mb-1">Пароль</label>
+                  <label className="text-xs text-on-surface-variant block mb-1">{t('auth.password')}</label>
                   <input
                     type="password"
                     required
                     className={fieldClass}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Ваш пароль"
+                    placeholder={t('auth.placeholderPassword')}
                     autoComplete="current-password"
                   />
                 </div>
@@ -333,7 +336,7 @@ export default function RegisterRequest() {
                 </div>
               )}
               <GradientButton variant="cta" fullWidth disabled={loading} type="submit">
-                {loading ? 'Входим…' : 'Войти'}
+                {loading ? t('auth.submittingLogin') : t('auth.submitLogin')}
               </GradientButton>
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <button
@@ -345,10 +348,10 @@ export default function RegisterRequest() {
                     setPin('')
                   }}
                 >
-                  {loginWithPin ? 'Войти по паролю' : 'Быстрый вход (PIN)'}
+                  {loginWithPin ? t('auth.loginWithPassword') : t('auth.quickPinLogin')}
                 </button>
                 <Link to="/app/auth/forgot-password" className="text-on-surface-variant hover:text-primary">
-                  Забыли пароль?
+                  {t('auth.forgotPassword')}
                 </Link>
               </div>
               <VkidAuthFooter />
@@ -357,35 +360,29 @@ export default function RegisterRequest() {
         ) : (
           <>
             <div className="space-y-1">
-              <h1 className="headline text-2xl font-extrabold text-on-surface">Регистрация</h1>
-              <p className="text-sm text-on-surface-variant">
-                Укажите email, имя, дату рождения и пароль. Дата рождения нужна для детского кабинета (до 14
-                лет). Gmail и Apple (iCloud) недоступны — используйте Mail.ru, Yandex и др.
-              </p>
+              <h1 className="headline text-2xl font-extrabold text-on-surface">{t('auth.registerTitle')}</h1>
             </div>
 
             <form onSubmit={submitRegister} className="space-y-3">
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Имя</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.firstName')}</label>
                 <input
                   className={fieldClass}
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Например: Алексей"
+                  placeholder={t('auth.placeholderName')}
                   autoComplete="given-name"
                 />
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Дата рождения *</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.dobRequired')}</label>
                 <RussianDateOfBirth value={dateOfBirth} onChange={setDateOfBirth} required />
                 {dateOfBirth && isChildAgeFromDob(dateOfBirth) && (
-                  <p className="text-[11px] text-secondary mt-1">
-                    До 14 лет — после регистрации откроется детский кабинет.
-                  </p>
+                  <p className="text-[11px] text-secondary mt-1">{t('auth.childCabinetHint')}</p>
                 )}
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Email *</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.emailRequired')}</label>
                 <input
                   type="email"
                   required
@@ -397,27 +394,27 @@ export default function RegisterRequest() {
                 />
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Пароль *</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordRequired')}</label>
                 <input
                   type="password"
                   required
                   className={fieldClass}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Не менее 8 символов"
+                  placeholder={t('auth.placeholderPasswordMin')}
                   autoComplete="new-password"
                   minLength={8}
                 />
               </div>
               <div>
-                <label className="text-xs text-on-surface-variant block mb-1">Повторите пароль *</label>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordConfirm')}</label>
                 <input
                   type="password"
                   required
                   className={fieldClass}
                   value={passwordConfirm}
                   onChange={(e) => setPasswordConfirm(e.target.value)}
-                  placeholder="Ещё раз"
+                  placeholder={t('auth.placeholderPasswordAgain')}
                   autoComplete="new-password"
                   minLength={8}
                 />
@@ -436,7 +433,7 @@ export default function RegisterRequest() {
                 </div>
               )}
               <GradientButton variant="cta" fullWidth disabled={loading || !requiredConsentsOk} type="submit">
-                {loading ? 'Отправляем…' : 'Получить код на email'}
+                {loading ? t('auth.submittingRegister') : t('auth.submitRegister')}
               </GradientButton>
               <VkidAuthFooter />
             </form>
@@ -445,16 +442,16 @@ export default function RegisterRequest() {
 
         {mode === 'login' ? (
           <p className="text-center text-sm text-on-surface-variant">
-            Впервые здесь?{' '}
+            {t('auth.firstTimeHere')}{' '}
             <button type="button" className="text-primary font-semibold" onClick={() => setMode('register')}>
-              Зарегистрироваться
+              {t('auth.signUp')}
             </button>
           </p>
         ) : (
           <p className="text-center text-sm text-on-surface-variant">
-            Уже есть аккаунт?{' '}
+            {t('auth.alreadyHaveAccount')}{' '}
             <Link to="/app/auth/register-request?mode=login" className="text-primary font-semibold">
-              Войти
+              {t('auth.submitLogin')}
             </Link>
           </p>
         )}

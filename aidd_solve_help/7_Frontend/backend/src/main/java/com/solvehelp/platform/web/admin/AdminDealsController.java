@@ -25,9 +25,10 @@ public class AdminDealsController {
     public ResponseEntity<Map<String, Object>> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String deal_type,
+            @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(adminDealsService.list(status, deal_type, page, size));
+        return ResponseEntity.ok(adminDealsService.list(status, deal_type, query, page, size));
     }
 
     @GetMapping("/{id}")
@@ -48,6 +49,21 @@ public class AdminDealsController {
                 .map(d -> ResponseEntity.ok(AdminDealMapper.toDetail(d)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "message", "Не удалось отменить сделку. Укажите reason; проверьте статус.")));
+    }
+
+    /**
+     * Приоритетная выплата поддержки: landlord_period | landlord_delivery | landlord_due | tenant_leftover.
+     * Обходит backoff Кубышки, не списывает залог.
+     */
+    @PostMapping("/{id}/force-payout")
+    public ResponseEntity<Map<String, Object>> forcePayout(@AuthenticationPrincipal UUID adminId,
+                                                           @PathVariable UUID id,
+                                                           @RequestBody Map<String, String> body) {
+        if (adminId == null) return ResponseEntity.status(401).build();
+        String target = body != null ? body.get("target") : null;
+        String reason = body != null ? body.get("reason") : "";
+        Map<String, Object> r = adminDealsService.forcePayout(adminId, id, target, reason);
+        return Boolean.TRUE.equals(r.get("ok")) ? ResponseEntity.ok(r) : ResponseEntity.badRequest().body(r);
     }
 
     @PostMapping("/{id}/complete")
@@ -78,6 +94,11 @@ public class AdminDealsController {
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "message", "Не удалось решить спор. Проверьте статус сделки (dispute) и resolution: "
                                 + "refund_initiator | payout_respondent | rejected.")));
+    }
+
+    @GetMapping("/{id}/deposit-claims")
+    public ResponseEntity<?> listDepositClaims(@PathVariable UUID id) {
+        return ResponseEntity.ok(Map.of("claims", depositPenaltyService.listForAdmin(id)));
     }
 
     /**

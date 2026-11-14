@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Box, Text, Button, Alert } from '@mantine/core'
 import { api } from '../auth'
-import { mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
+import { reportClientError } from '../lib/clientErrorReporter'
+import { mediaSrcForDisplay, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 import { PhotoLightbox } from './PhotoLightbox'
+import { DepositClaimPanel, type DepositReturnMode } from './DepositClaimPanel'
+import { TaskSupportLinks } from '../lib/taskSupport'
 import { useAppTheme } from '../hooks/useAppTheme'
 import { usePoll } from '../hooks/usePoll'
 import {
@@ -10,6 +14,9 @@ import {
   formatCountdownMs,
   formatHms,
   rentalActiveElapsedMs,
+  rentalBookingStartMs,
+  RENTAL_BOOKING_MS,
+  RENTAL_FREE_CANCEL_MS,
 } from '../lib/rentalElapsed'
 
 /** Поля сделки аренды для этапов «Подтвердить передачу» / «Получение» / таймера. */
@@ -44,6 +51,20 @@ export type RentalHandoverDeal = {
   escrow_deposit_rub?: string
   escrow_first_period_rub?: string
   total_amount?: string | number
+  listing_title?: string
+  listing_primary_image_url?: string
+  listing_price_per_period?: string
+  listing_status?: string
+  listing_archived_reason?: string
+  deposit_method?: string
+  rental_duration_days?: string | number
+  guest_fee_rub?: string
+  hold_fee_rub?: string
+  payment_rail?: string
+  paygine_sbp_test?: boolean
+  hidden_from_landlord_list?: boolean
+  hidden_from_tenant_list?: boolean
+  escrow?: { paygine_sbp_test?: boolean; sbp_page_url?: string }
 }
 
 function truthyFlag(v: boolean | string | undefined | null): boolean {
@@ -78,7 +99,10 @@ function canLandlordCancelDelivery(deal: RentalHandoverDeal, meId: string | null
   if (truthyFlag(deal.first_period_paid_to_landlord) && !!(deal.landlord_handover_confirmed_at?.trim())) return false
   const dc = (deal.delivery_choice || 'pickup').trim()
   if (dc !== 'delivery_city' && dc !== 'delivery_out_of_city') return false
-  return sameUser(meId, deal.landlord_id)
+  if (!sameUser(meId, deal.landlord_id)) return false
+  const started = rentalBookingStartMs(deal)
+  if (!Number.isFinite(started)) return false
+  return Date.now() - started <= RENTAL_FREE_CANCEL_MS
 }
 
 function canLandlordCancelPickup(deal: RentalHandoverDeal, meId: string | null): boolean {
@@ -87,33 +111,33 @@ function canLandlordCancelPickup(deal: RentalHandoverDeal, meId: string | null):
   const dc = (deal.delivery_choice || 'pickup').trim()
   if (dc !== 'pickup') return false
   if (!sameUser(meId, deal.landlord_id)) return false
-  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+  const started = rentalBookingStartMs(deal)
   if (!Number.isFinite(started)) return false
-  return Date.now() - started <= 10 * 60 * 1000
+  return Date.now() - started <= RENTAL_FREE_CANCEL_MS
 }
 
-function landlordCancelPickupFeeHint(): string {
-  return 'Первые 10 минут — отмена без удержаний, заморозка вернётся арендатору.'
+function landlordCancelPickupFeeHint(tr: (k: string) => string): string {
+  return tr('handover.tenantCancel10')
 }
 
 function canTenantCancelPickup(deal: RentalHandoverDeal, meId: string | null): boolean {
   if (!meId || deal.deal_type !== 'rental' || !rentalDealInBookingPhase(deal)) return false
   if (truthyFlag(deal.first_period_paid_to_landlord) && !!(deal.landlord_handover_confirmed_at?.trim())) return false
   const dc = (deal.delivery_choice || 'pickup').trim()
-  if (dc !== 'pickup') return false
+  if (dc !== 'pickup' && dc !== 'delivery_city' && dc !== 'delivery_out_of_city') return false
   if (!sameUser(meId, deal.tenant_id)) return false
-  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+  const started = rentalBookingStartMs(deal)
   if (!Number.isFinite(started)) return false
-  return Date.now() - started <= 60 * 60 * 1000
+  return Date.now() - started <= RENTAL_BOOKING_MS
 }
 
-function tenantCancelPickupFeeHint(deal: RentalHandoverDeal): string {
-  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+function tenantCancelPickupFeeHint(deal: RentalHandoverDeal, tr: (k: string) => string): string {
+  const started = rentalBookingStartMs(deal)
   if (!Number.isFinite(started)) return ''
   const elapsedMin = (Date.now() - started) / 60000
-  if (elapsedMin <= 10) return 'Первые 10 минут — отмена без удержаний с арендодателя.'
+  if (elapsedMin <= 10) return tr('deal.landlordCancelHint10')
   if (elapsedMin <= 60) {
-    return 'С 11-й по 60-ю минуту с баланса арендодателя удерживается до 50% стоимости периода.'
+    return tr('deal.landlordCancelHint50')
   }
   return ''
 }
@@ -137,15 +161,22 @@ type Props = {
 }
 
 export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }: Props) {
+  const { t } = useTranslation()
   const th = useAppTheme()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<'transfer' | 'receive' | 'arrival' | 'cancel' | 'photo' | 'return' | null>(null)
   const [returnFlowStarted, setReturnFlowStarted] = useState(false)
+  const [depositReady, setDepositReady] = useState(false)
+  const [depositMode, setDepositMode] = useState<DepositReturnMode | null>(null)
   const [lightbox, setLightbox] = useState<{ urls: string[]; index: number; alt: string } | null>(null)
+  const [pendingReturnUrls, setPendingReturnUrls] = useState<string[]>([])
+  const [pendingLandlordUrls, setPendingLandlordUrls] = useState<string[]>([])
+  const [pendingPickupUrls, setPendingPickupUrls] = useState<string[]>([])
   const [, setTick] = useState(0)
   const inspectionPhotoRef = useRef<HTMLInputElement | null>(null)
   const returnPhotoRef = useRef<HTMLInputElement | null>(null)
   const landlordReturnPhotoRef = useRef<HTMLInputElement | null>(null)
+  const landlordPickupPhotoRef = useRef<HTMLInputElement | null>(null)
 
   const isRentalDeal = deal.deal_type === 'rental'
   const dealStatus = (deal.status ?? '').trim().toLowerCase()
@@ -166,12 +197,16 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
   const isPickup = !deal.delivery_choice || deal.delivery_choice === 'pickup'
   const isReturnRequested = deal.status === 'return_requested'
   const bookingUntil = deal.booking_free_until_at?.trim()
+  const handoverStarted = isPickup ? tenantAtLocation : landlordOk
   const inInspectionPhase =
-    tenantAtLocation && !tenantReceiptOk && !rentalFullyStarted && !isReturnRequested
+    !tenantReceiptOk &&
+    !rentalFullyStarted &&
+    !isReturnRequested &&
+    (isPickup ? tenantAtLocation : landlordOk)
   const showBookingCountdown =
     !rentalFullyStarted &&
     !!bookingUntil &&
-    !tenantAtLocation &&
+    !handoverStarted &&
     !isReturnRequested &&
     rentalDealInBookingPhase(deal)
   const showInspectionCountdown =
@@ -218,30 +253,41 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
   const elapsed = rentalActiveElapsedMs(deal)
   const bookingLeft = bookingCountdownRemainingMs(bookingUntil)
   const inspectionLeft = bookingCountdownRemainingMs(deal.handover_inspection_ends_at)
-  const startedMs = deal.started_at ? Date.parse(deal.started_at) : NaN
-  const cancelLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + 10 * 60 * 1000 - Date.now()) : 0
-  const arriveLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + 60 * 60 * 1000 - Date.now()) : 0
-  const showCancelWindow = showBookingCountdown && isPickup && cancelLeft > 0
+  const startedMs = rentalBookingStartMs(deal)
+  const cancelLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_FREE_CANCEL_MS - Date.now()) : 0
+  const arriveLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_BOOKING_MS - Date.now()) : 0
+  const showCancelWindow = showBookingCountdown && cancelLeft > 0
   const showArriveWindow = showBookingCountdown && isPickup && arriveLeft > 0 && !tenantAtLocation
+  const showDeliverWindow = showBookingCountdown && !isPickup && arriveLeft > 0 && !landlordOk
   const extensionRequested = !!deal.booking_extension_requested_at?.trim()
   const totalExt = Number(deal.booking_extension_total_minutes ?? 0) || 0
   const remainingExt = Math.max(0, 180 - totalExt)
+  const canRequestExtension =
+    showBookingCountdown && bookingLeft > 0 && (isPickup ? iAmTenant : iAmLandlord)
+  const canGrantExtension =
+    showBookingCountdown && extensionRequested && (isPickup ? iAmLandlord : iAmTenant)
 
   const inspectionUrls = (deal.inspection_photo_urls ?? []).filter(Boolean)
   const showTenantInspectionActions = iAmTenant && showInspectionCountdown
   const showTenantConfirmReceipt =
-    iAmTenant && (inInspectionPhase || (!isPickup && !tenantReceiptOk && !rentalFullyStarted)) && !tenantReceiptOk
+    iAmTenant && !tenantReceiptOk && !rentalFullyStarted && (isPickup ? inInspectionPhase : landlordOk)
+  const showLandlordConfirmHandover =
+    iAmLandlord && !landlordOk && !isReturnRequested && (isPickup ? tenantReceiptOk : true)
   const returnUrls = (deal.return_photo_urls ?? []).filter(Boolean)
   const landlordReturnUrls = (deal.landlord_return_photo_urls ?? []).filter(Boolean)
+  const pickupUrls = (deal.pickup_photo_urls ?? []).filter(Boolean)
 
   const doLandlordTransfer = async () => {
     setErr('')
     setBusy('transfer')
     try {
-      await api.post(`/v1/deals/${deal.id}/handover/landlord-confirm`, {})
+      await api.post(`/v1/deals/${deal.id}/handover/landlord-confirm`, {
+        photo_urls: pendingPickupUrls,
+      })
+      setPendingPickupUrls([])
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось подтвердить передачу')
+      setErr(e instanceof Error ? e.message : t('handover.confirmHandoverFail'))
     } finally {
       setBusy(null)
     }
@@ -254,7 +300,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
       await api.post(`/v1/deals/${deal.id}/confirm-handover`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось подтвердить получение')
+      setErr(e instanceof Error ? e.message : t('handover.confirmReceiveFail'))
     } finally {
       setBusy(null)
     }
@@ -268,7 +314,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
       await api.post(`/v1/deals/${deal.id}/report-handover-arrival`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отметить прибытие')
+      setErr(e instanceof Error ? e.message : t('handover.markArrivalFail'))
     } finally {
       setBusy(null)
     }
@@ -279,15 +325,13 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     const landlordPu = canLandlordCancelPickup(deal, meId)
     const tenantPu = canTenantCancelPickup(deal, meId)
     if (!landlordDel && !landlordPu && !tenantPu) return
-    let msg = 'Отменить сделку?'
-    if (landlordDel) {
-      msg = 'Отменить сделку? Замороженные средства арендатора вернутся на его баланс.'
-    } else if (landlordPu) {
-      const h = landlordCancelPickupFeeHint()
-      msg = `Отменить бронирование? ${h}`
+    let msg = t('handover.cancelConfirm')
+    if (landlordDel || landlordPu) {
+      const h = landlordCancelPickupFeeHint(t)
+      msg = t('handover.cancelBooking', { hint: h })
     } else if (tenantPu) {
-      const h = tenantCancelPickupFeeHint(deal)
-      msg = h ? `Отменить сделку? ${h}` : 'Отменить сделку? Заморозка вернётся на ваш баланс.'
+      const h = tenantCancelPickupFeeHint(deal, t)
+      msg = h ? `${t('handover.cancelConfirm')} ${h}` : t('handover.cancelLandlord')
     }
     if (!window.confirm(msg)) return
     setErr('')
@@ -296,35 +340,35 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
       await api.post(`/v1/deals/${deal.id}/cancel-rental`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отменить сделку')
+      setErr(e instanceof Error ? e.message : t('handover.cancelFail'))
     } finally {
       setBusy(null)
     }
   }
 
   const doRequestExtension = async () => {
-    if (!iAmTenant) return
+    if (isPickup ? !iAmTenant : !iAmLandlord) return
     setErr('')
     setBusy('receive')
     try {
       await api.post(`/v1/deals/${deal.id}/request-booking-extension`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось запросить продление')
+      setErr(e instanceof Error ? e.message : t('handover.extendFail'))
     } finally {
       setBusy(null)
     }
   }
 
   const doExtend = async (minutes: 30 | 60 | 90) => {
-    if (!iAmLandlord) return
+    if (isPickup ? !iAmLandlord : !iAmTenant) return
     setErr('')
     setBusy('transfer')
     try {
       await api.post(`/v1/deals/${deal.id}/extend-booking-free`, { minutes })
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось продлить бронь')
+      setErr(e instanceof Error ? e.message : t('handover.extendBookingFail'))
     } finally {
       setBusy(null)
     }
@@ -335,15 +379,16 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     setErr('')
     setBusy('photo')
     try {
-      const urls = await uploadPhotoFiles(files)
+      const room = Math.max(0, MAX_LISTING_MEDIA - inspectionUrls.length)
+      const urls = await uploadPhotoFiles(files.slice(0, room))
       if (urls.length === 0) {
-        setErr('Не удалось загрузить фото')
+        setErr(t('handover.uploadPhotoFail'))
         return
       }
       await api.post(`/v1/deals/${deal.id}/inspection-photos`, { photo_urls: urls })
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось сохранить фото')
+      setErr(e instanceof Error ? e.message : t('handover.savePhotoFail'))
     } finally {
       setBusy(null)
     }
@@ -353,7 +398,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     if (!iAmTenant) return
     if (
       !window.confirm(
-        'Завершить аренду и подписать акт возврата? Арендодатель должен осмотреть вещь и подтвердить приём — только после этого аренда будет полностью завершена.',
+        t('handover.finishConfirm'),
       )
     ) {
       return
@@ -361,11 +406,13 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     setErr('')
     setBusy('return')
     try {
-      const urls = files.length > 0 ? await uploadPhotoFiles(files) : []
+      const extra = files.length > 0 ? await uploadPhotoFiles(files) : []
+      const urls = [...pendingReturnUrls, ...extra].slice(0, MAX_LISTING_MEDIA)
       await api.post(`/v1/deals/${deal.id}/return`, { photo_urls: urls })
+      setPendingReturnUrls([])
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось завершить аренду')
+      setErr(e instanceof Error ? e.message : t('handover.finishFail'))
     } finally {
       setBusy(null)
     }
@@ -373,9 +420,16 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
 
   const doAcceptReturn = async (files: File[]) => {
     if (!iAmLandlord) return
+    const depositRub = Number(deal.escrow_deposit_rub ?? 0)
+    const cash = (deal.deposit_method ?? '').trim().toLowerCase() === 'cash'
+      || (deal.deposit_method ?? '').trim().toLowerCase() === 'none'
+    if (depositRub > 0 && !cash && !depositReady) {
+      setErr(depositMode === 'partial' ? t('handover.depositWaitTenant') : t('handover.depositChooseFirst'))
+      return
+    }
     if (
       !window.confirm(
-        'Подтвердить передачу вещи и подписать акт? После этого аренда будет полностью завершена, залог вернётся арендатору.',
+        t('handover.acceptReturnConfirm'),
       )
     ) {
       return
@@ -383,11 +437,22 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     setErr('')
     setBusy('return')
     try {
-      const urls = files.length > 0 ? await uploadPhotoFiles(files) : []
-      await api.post(`/v1/deals/${deal.id}/accept-return`, { photo_urls: urls })
+      const extra = files.length > 0 ? await uploadPhotoFiles(files) : []
+      const urls = [...pendingLandlordUrls, ...extra].slice(0, MAX_LISTING_MEDIA)
+      await api.post(`/v1/deals/${deal.id}/accept-return`, {
+        photo_urls: urls,
+        deposit_return: depositRub > 0 && !cash ? (depositMode ?? 'full') : 'full',
+      })
+      setPendingLandlordUrls([])
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось подтвердить возврат')
+      const message = e instanceof Error ? e.message : t('handover.acceptReturnFail')
+      setErr(message)
+      reportClientError({
+        source: 'deal.accept-return',
+        message,
+        meta: { deal_id: deal.id, deposit_return: depositMode ?? 'full' },
+      })
     } finally {
       setBusy(null)
     }
@@ -458,7 +523,21 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
           if (!list) return
           const files = Array.from(list)
           e.currentTarget.value = ''
-          void doRequestReturn(files)
+          void (async () => {
+            setErr('')
+            setBusy('photo')
+            try {
+              const already = [...returnUrls, ...pendingReturnUrls]
+              const room = Math.max(0, MAX_LISTING_MEDIA - already.length)
+              const urls = await uploadPhotoFiles(files.slice(0, room))
+              if (urls.length === 0 && files.length > 0) setErr(t('handover.uploadPhotoFail'))
+              setPendingReturnUrls((prev) => [...prev, ...urls].slice(0, MAX_LISTING_MEDIA))
+            } catch (err) {
+              setErr(err instanceof Error ? err.message : t('handover.uploadPhotoFail'))
+            } finally {
+              setBusy(null)
+            }
+          })()
         }}
       />
       <input
@@ -472,21 +551,63 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
           if (!list) return
           const files = Array.from(list)
           e.currentTarget.value = ''
-          void doAcceptReturn(files)
+          void (async () => {
+            setErr('')
+            setBusy('photo')
+            try {
+              const already = [...landlordReturnUrls, ...pendingLandlordUrls]
+              const room = Math.max(0, MAX_LISTING_MEDIA - already.length)
+              const urls = await uploadPhotoFiles(files.slice(0, room))
+              if (urls.length === 0 && files.length > 0) setErr(t('handover.uploadPhotoFail'))
+              setPendingLandlordUrls((prev) => [...prev, ...urls].slice(0, MAX_LISTING_MEDIA))
+            } catch (err) {
+              setErr(err instanceof Error ? err.message : t('handover.uploadPhotoFail'))
+            } finally {
+              setBusy(null)
+            }
+          })()
+        }}
+      />
+      <input
+        ref={landlordPickupPhotoRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const list = e.currentTarget.files
+          if (!list) return
+          const files = Array.from(list)
+          e.currentTarget.value = ''
+          void (async () => {
+            setErr('')
+            setBusy('photo')
+            try {
+              const already = [...pickupUrls, ...pendingPickupUrls]
+              const room = Math.max(0, MAX_LISTING_MEDIA - already.length)
+              const urls = await uploadPhotoFiles(files.slice(0, room))
+              if (urls.length === 0 && files.length > 0) setErr(t('handover.uploadPhotoFail'))
+              setPendingPickupUrls((prev) => [...prev, ...urls].slice(0, MAX_LISTING_MEDIA))
+            } catch (err) {
+              setErr(err instanceof Error ? err.message : t('handover.uploadPhotoFail'))
+            } finally {
+              setBusy(null)
+            }
+          })()
         }}
       />
 
       {err ? (
-        <Alert color="red" mb="sm" title="Ошибка">
+        <Alert color="red" mb="sm" title={t('handover.errorTitle')}>
           {err}
         </Alert>
       ) : null}
 
       {isReturnRequested && (
-        <Alert color="orange" variant="light" mb="sm" title="Возврат вещи">
+        <Alert color="orange" variant="light" mb="sm" title={t('handover.returnTitle')}>
           {iAmTenant
-            ? 'Вы подписали акт возврата. Ожидайте, пока арендодатель осмотрит вещь и подтвердит приём — только он может полностью завершить аренду.'
-            : 'Арендатор подписал акт возврата. Осмотрите вещь, при необходимости прикрепите фото повреждений и подтвердите передачу.'}
+            ? t('handover.returnWaitLandlord')
+            : t('handover.returnLandlordHint')}
         </Alert>
       )}
 
@@ -500,22 +621,26 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
             border: `1px solid ${th.isDark ? 'rgba(250,176,5,0.25)' : '#ffec99'}`,
           }}
         >
-          <Text size="xs" style={{ color: th.textMuted }}>Бронь активна</Text>
+          <Text size="xs" style={{ color: th.textMuted }}>{t('handover.bookingActive')}</Text>
           {showCancelWindow ? (
             <Text size="sm" fw={800} style={{ color: '#e67700' }}>
-              Отмена без удержаний: {formatCountdownMs(cancelLeft)}
+              {t('handover.cancelNoHold', { time: formatCountdownMs(cancelLeft) })}
             </Text>
           ) : null}
           {showArriveWindow ? (
             <Text size="sm" fw={800} style={{ color: bookingLeft > 0 ? '#e67700' : '#c92a2a' }}>
-              Время на прибытие: {bookingLeft > 0 ? formatCountdownMs(bookingLeft) : '0:00:00'}
+              {t('handover.arrivalTime', {
+                time: bookingLeft > 0 ? formatCountdownMs(bookingLeft) : '0:00:00',
+              })}
             </Text>
-          ) : !isPickup ? (
+          ) : showDeliverWindow ? (
             <Text size="sm" fw={800} style={{ color: bookingLeft > 0 ? '#e67700' : '#c92a2a' }}>
-              Осталось: {bookingLeft > 0 ? formatCountdownMs(bookingLeft) : '0:00:00'}
+              {t('handover.deliveryTime', {
+                time: bookingLeft > 0 ? formatCountdownMs(bookingLeft) : '0:00:00',
+              })}
             </Text>
           ) : null}
-          {isPickup && iAmTenant && !rentalFullyStarted && bookingLeft > 0 && (
+          {canRequestExtension && (
             <Button
               mt={8}
               size="xs"
@@ -525,27 +650,31 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
               disabled={busy != null || extensionRequested}
               onClick={() => void doRequestExtension()}
             >
-              {extensionRequested ? 'Запрос отправлен' : 'Попросить увеличить время на прибытие'}
+              {extensionRequested
+                ? t('handover.extendRequested')
+                : isPickup
+                  ? t('handover.askExtendArrival')
+                  : t('handover.askExtendDelivery')}
             </Button>
           )}
-          {isPickup && iAmLandlord && !rentalFullyStarted && !tenantAtLocation && extensionRequested && (
+          {canGrantExtension && (
             <Box mt={8}>
-              <Alert color="yellow" variant="light" mb={8} title="Запрос от арендатора">
-                Арендатор просит увеличить время на дорогу до места передачи. Выберите минуты (суммарно до 180 минут).
+              <Alert color="yellow" variant="light" mb={8} title={isPickup ? t('handover.tenantRequest') : t('handover.landlordRequest')}>
+                {isPickup ? t('handover.tenantExtendBody') : t('handover.landlordExtendBody')}
               </Alert>
               <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Button size="xs" variant="light" styles={cardBtnStyles} disabled={busy != null || remainingExt < 30} onClick={() => void doExtend(30)}>
-                  +30 мин
+                  {t('handover.plus30')}
                 </Button>
                 <Button size="xs" variant="light" styles={cardBtnStyles} disabled={busy != null || remainingExt < 60} onClick={() => void doExtend(60)}>
-                  +60 мин
+                  {t('handover.plus60')}
                 </Button>
                 <Button size="xs" variant="light" styles={cardBtnStyles} disabled={busy != null || remainingExt < 90} onClick={() => void doExtend(90)}>
-                  +90 мин
+                  {t('handover.plus90')}
                 </Button>
               </Box>
               <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
-                Осталось {remainingExt} мин из 180
+                {t('handover.remainingOfMax', { remaining: remainingExt, max: 180 })}
               </Text>
             </Box>
           )}
@@ -562,14 +691,14 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
             border: `1px solid ${th.isDark ? 'rgba(151,117,250,0.3)' : '#d0bfff'}`,
           }}
         >
-          <Text size="xs" fw={700} style={{ color: '#5c7cfa' }}>Осмотр (10 мин)</Text>
+          <Text size="xs" fw={700} style={{ color: '#5c7cfa' }}>{t('handover.inspection10')}</Text>
           <Text size="sm" fw={800} style={{ color: inspectionLeft > 0 ? '#5c7cfa' : th.textMuted }}>
-            {inspectionLeft > 0 ? formatCountdownMs(inspectionLeft) : '0:00:00 — авто-подтверждение'}
+            {inspectionLeft > 0 ? formatCountdownMs(inspectionLeft) : t('handover.autoConfirm')}
           </Text>
           <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
             {iAmLandlord
-              ? 'Арендатор осматривает вещь. Подтверждение передачи станет доступно после его подтверждения получения.'
-              : 'При повреждениях прикрепите фото. Затем подтвердите получение — или дождитесь автоподтверждения, если бронь не отменена.'}
+              ? (isPickup ? t('handover.inspectionLandlordWait') : t('handover.inspectionLandlordWaitDelivery'))
+              : t('handover.inspectionTenantHint')}
           </Text>
         </Box>
       )}
@@ -583,7 +712,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
             padding: '8px 12px',
           }}
         >
-          <Text size="xs" style={{ color: th.textMuted }}>Аренда (платное время)</Text>
+          <Text size="xs" style={{ color: th.textMuted }}>{t('handover.paidTime')}</Text>
           <Text size="sm" fw={700} style={{ color: '#2f9e44' }}>{formatHms(elapsed)}</Text>
         </Box>
       )}
@@ -602,31 +731,65 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
               void doReportArrival()
             }}
           >
-            {tenantAtLocation ? 'Вы на месте — идёт осмотр' : 'Я на месте, начать осмотр'}
+            {tenantAtLocation ? t('handover.atLocationInspecting') : t('handover.atLocationStart')}
           </Button>
+        )}
+
+        {iAmTenant && !isPickup && !landlordOk && !tenantReceiptOk && !isReturnRequested && (
+          <Text size="xs" style={{ color: th.textMuted }}>
+            {t('handover.waitLandlordSend')}
+          </Text>
+        )}
+
+        {iAmLandlord && !isPickup && landlordOk && !tenantReceiptOk && !isReturnRequested && (
+          <Text size="xs" style={{ color: th.textMuted }}>
+            {t('handover.waitTenantReceiveDelivery')}
+          </Text>
         )}
 
         {iAmLandlord && !landlordOk && !isReturnRequested && (
           <>
-            {(inInspectionPhase || (tenantAtLocation && !tenantReceiptOk)) && (
+            {isPickup && (inInspectionPhase || (tenantAtLocation && !tenantReceiptOk)) && (
               <Text size="xs" style={{ color: th.textMuted, marginBottom: 4 }}>
-                Идёт осмотр (10 мин). «Подтвердить передачу и подписать акт» станет доступна после подтверждения получения арендатором.
+                {t('handover.inspectionWaitHandover')}
               </Text>
             )}
-            {tenantReceiptOk && (
-              <Button
-                color="green"
-                size={btnSize}
-                styles={cardBtnStyles}
-                style={btnStyle}
-                loading={busy === 'transfer'}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void doLandlordTransfer()
-                }}
-              >
-                Подтвердить передачу и подписать акт
-              </Button>
+            {showLandlordConfirmHandover && (
+              <>
+                <Button
+                  variant="light"
+                  color="blue"
+                  size={btnSize}
+                  styles={cardBtnStyles}
+                  style={btnStyle}
+                  loading={busy === 'photo'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    landlordPickupPhotoRef.current?.click()
+                  }}
+                >
+                  {t('deal.addHandoverPhotos')}
+                </Button>
+                {photoThumbs([...pickupUrls, ...pendingPickupUrls], t('deal.yourHandoverPhotos'))}
+                {(pendingPickupUrls.length > 0 || pickupUrls.length > 0) && (
+                  <Text size="xs" style={{ color: th.textMuted }}>
+                    {t('deal.photosAttachBeforeAct')}
+                  </Text>
+                )}
+                <Button
+                  color="green"
+                  size={btnSize}
+                  styles={cardBtnStyles}
+                  style={btnStyle}
+                  loading={busy === 'transfer'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void doLandlordTransfer()
+                  }}
+                >
+                  {isPickup ? t('handover.confirmHandoverAct') : t('handover.confirmSendAct')}
+                </Button>
+              </>
             )}
             {(canLandlordCancelDelivery(deal, meId) || canLandlordCancelPickup(deal, meId)) && (
               <Button
@@ -641,7 +804,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                   void doCancelRental()
                 }}
               >
-                {canLandlordCancelPickup(deal, meId) ? 'Отменить бронирование' : 'Отменить сделку'}
+                {t('handover.cancelBookingBtn')}
               </Button>
             )}
           </>
@@ -661,9 +824,9 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                 inspectionPhotoRef.current?.click()
               }}
             >
-              Фото повреждений
+              {t('handover.defectPhotosBtn')}
             </Button>
-            {photoThumbs(inspectionUrls, 'фото осмотра')}
+            {photoThumbs(inspectionUrls, t('handover.photoInspection'))}
           </>
         )}
         {showTenantConfirmReceipt && (
@@ -678,13 +841,13 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
               void doTenantReceive()
             }}
           >
-            Подтвердить получение и подписать акт
+            {t('handover.confirmReceiveAct')}
           </Button>
         )}
 
         {iAmTenant && tenantReceiptOk && !landlordOk && !isReturnRequested && (
           <Text size="xs" style={{ color: th.textMuted }}>
-            Получение подтверждено. Ожидайте подтверждение передачи от арендодателя.
+            {t('handover.receiveConfirmedWait')}
           </Text>
         )}
 
@@ -701,7 +864,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
               void doCancelRental()
             }}
           >
-            Отменить бронь
+            {t('handover.cancelBookingShort')}
           </Button>
         )}
 
@@ -719,7 +882,7 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                   setReturnFlowStarted(true)
                 }}
               >
-                Начать завершение аренды
+                {t('handover.startFinishRental')}
               </Button>
             ) : (
               <>
@@ -735,9 +898,14 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                     returnPhotoRef.current?.click()
                   }}
                 >
-                  Прикрепить фото
+                  {t('handover.addMorePhotos')}
                 </Button>
-                {photoThumbs(returnUrls, 'фото возврата')}
+                {photoThumbs([...returnUrls, ...pendingReturnUrls], t('handover.photoReturn'))}
+                {(pendingReturnUrls.length > 0 || returnUrls.length > 0) && (
+                  <Text size="xs" style={{ color: th.textMuted }}>
+                    {t('handover.photosAdded', { count: returnUrls.length + pendingReturnUrls.length })}
+                  </Text>
+                )}
                 <Button
                   color="orange"
                   size={btnSize}
@@ -749,11 +917,27 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                     void doRequestReturn([])
                   }}
                 >
-                  Завершить аренду и подписать акт
+                  {t('handover.finishRentalAct')}
                 </Button>
               </>
             )}
           </>
+        )}
+
+        {isReturnRequested && Number(deal.escrow_deposit_rub ?? 0) > 0 && (
+          <DepositClaimPanel
+            dealId={deal.id}
+            isLandlord={iAmLandlord}
+            isTenant={iAmTenant}
+            depositRub={Number(deal.escrow_deposit_rub ?? 0)}
+            depositMethod={deal.deposit_method}
+            paymentRail={deal.payment_rail}
+            rentalListingId={deal.rental_listing_id}
+            onReadyChange={(ready, nextMode) => {
+              setDepositReady(ready)
+              setDepositMode(nextMode)
+            }}
+          />
         )}
 
         {iAmLandlord && isReturnRequested && (
@@ -770,23 +954,49 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
                 landlordReturnPhotoRef.current?.click()
               }}
             >
-              Прикрепить фото
+              {t('handover.addMorePhotos')}
             </Button>
-            {photoThumbs([...returnUrls, ...landlordReturnUrls], 'фото')}
+            {photoThumbs([...returnUrls, ...landlordReturnUrls, ...pendingLandlordUrls], t('handover.photoGeneric'))}
+            {(landlordReturnUrls.length > 0 || pendingLandlordUrls.length > 0) && (
+              <Text size="xs" style={{ color: th.textMuted }}>
+                {t('handover.photosAdded', { count: landlordReturnUrls.length + pendingLandlordUrls.length })}
+              </Text>
+            )}
             <Button
               color="green"
               size={btnSize}
               styles={cardBtnStyles}
               style={btnStyle}
               loading={busy === 'return'}
+              disabled={
+                Number(deal.escrow_deposit_rub ?? 0) > 0 &&
+                (deal.deposit_method ?? '').trim().toLowerCase() !== 'cash' &&
+                (deal.deposit_method ?? '').trim().toLowerCase() !== 'none' &&
+                !depositReady
+              }
               onClick={(e) => {
                 e.stopPropagation()
                 void doAcceptReturn([])
               }}
             >
-              Подтвердить передачу и подписать акт
+              {t('handover.confirmHandoverAct')}
             </Button>
           </>
+        )}
+
+        {(iAmLandlord || iAmTenant) && (
+          <Box
+            mt={8}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <TaskSupportLinks
+              compact={variant === 'card'}
+              dealId={deal.id}
+              rentalListingId={deal.rental_listing_id}
+              hint={t('deposit.supportAlwaysHint')}
+            />
+          </Box>
         )}
       </Box>
     </Box>

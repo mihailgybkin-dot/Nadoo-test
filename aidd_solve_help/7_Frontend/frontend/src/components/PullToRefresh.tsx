@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Spinner } from '../ui/Spinner'
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
  * Работает поверх собственного scroll-контейнера. Использует Tailwind + Spinner из ui/.
  */
 export default function PullToRefresh({ children, onRefresh }: Props) {
+  const { t } = useTranslation()
   const [pullTop, setPullTop] = useState(0)
   const [pullBottom, setPullBottom] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -114,7 +116,7 @@ export default function PullToRefresh({ children, onRefresh }: Props) {
         {busy && busyFrom === 'top' ? (
           <Spinner size="sm" />
         ) : pullTop > 8 ? (
-          <span className="text-xs text-on-surface-variant">Отпустите для обновления</span>
+          <span className="text-xs text-on-surface-variant">{t('ui.pullToRefreshRelease')}</span>
         ) : null}
       </div>
       {children}
@@ -128,7 +130,7 @@ export default function PullToRefresh({ children, onRefresh }: Props) {
         {busy && busyFrom === 'bottom' ? (
           <Spinner size="sm" />
         ) : pullBottom > 8 ? (
-          <span className="text-xs text-on-surface-variant">Отпустите для обновления</span>
+          <span className="text-xs text-on-surface-variant">{t('ui.pullToRefreshRelease')}</span>
         ) : null}
       </div>
     </div>

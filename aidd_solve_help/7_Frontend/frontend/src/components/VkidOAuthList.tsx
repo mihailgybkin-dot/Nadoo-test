@@ -15,7 +15,7 @@ type Props = {
 export function VkidOAuthList({
   appId = VKID_APP_ID,
   scheme = 'dark' as Scheme,
-  oauthList = ['vkid' as OAuthName],
+  oauthList,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [error, setError] = useState('')
@@ -46,12 +46,17 @@ export function VkidOAuthList({
       await initVkidConfig(VKID, appId)
       if (cancelled) return
 
+      // SDK: OAuthName.VK === 'vk' (не 'vkid') — иначе виджет часто падает с «Ошибка загрузки».
+      const providers = oauthList?.length
+        ? oauthList
+        : ([VKID.OAuthName?.VK || 'vk'] as OAuthName[])
+
       const oAuth = new VKID.OAuthList()
       const widget = oAuth
         .render({
           container,
           scheme,
-          oauthList,
+          oauthList: providers,
         })
         .on(VKID.WidgetEvents.ERROR, (e: unknown) => {
           console.warn('VK ID OAuthList error', e)

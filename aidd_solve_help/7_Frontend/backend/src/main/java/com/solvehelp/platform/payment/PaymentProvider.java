@@ -46,6 +46,16 @@ public interface PaymentProvider {
         return Optional.empty();
     }
 
+    /** Подтвердить холд (полное или частичное списание). amountRub=null — вся сумма. */
+    default boolean capturePayment(String paymentId, BigDecimal amountRub) {
+        return false;
+    }
+
+    /** Отменить холд / платёж. */
+    default boolean cancelPayment(String paymentId) {
+        return false;
+    }
+
     /** Источник webhook-запроса доверенный (IP из официальных диапазонов провайдера). */
     boolean isTrustedWebhookSource(String remoteIp);
 

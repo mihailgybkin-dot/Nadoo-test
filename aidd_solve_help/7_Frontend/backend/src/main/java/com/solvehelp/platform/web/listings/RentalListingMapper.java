@@ -66,12 +66,25 @@ public final class RentalListingMapper {
             if (RentalDescriptionMeta.hasDepositLine(r.getDescription())) {
                 m.put("deposit_amount", RentalDescriptionMeta.depositRub(r.getDescription()).toPlainString());
             }
+            m.put("cash_deposit_allowed", RentalDescriptionMeta.cashDepositAllowed(r.getDescription()));
+            m.put("meetup_extra_docs", RentalDescriptionMeta.meetupExtraDocs(r.getDescription()));
+            String meetupNote = RentalDescriptionMeta.meetupExtraDocsNote(r.getDescription());
+            if (meetupNote != null && !meetupNote.isBlank()) {
+                m.put("meetup_extra_docs_note", meetupNote);
+            }
         }
         if (r.getAddress() != null && !r.getAddress().isBlank()) {
             m.put("address", r.getAddress());
         }
-        m.put("primary_image_url", effectivePrimaryImageUrl(r));
+        String preview = effectivePrimaryImageUrl(r);
+        m.put("primary_image_url", preview);
+        if (includeOwner) {
         m.put("media_urls", mediaUrlsList(r));
+        } else {
+            m.put("media_urls", preview != null && !preview.isBlank()
+                    ? List.of(preview) : Collections.emptyList());
+        }
+        m.put("view_count", r.getViewCount());
         m.put("listing_status", r.getListingStatus() != null ? r.getListingStatus() : "open");
         m.put("moderation_status", r.getModerationStatus() != null ? r.getModerationStatus() : "approved");
         if (r.getModerationNote() != null && !r.getModerationNote().isBlank()) {

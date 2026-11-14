@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Button, Modal, Text, Textarea } from '@mantine/core'
 import { api } from '../auth'
 
@@ -11,6 +12,7 @@ type Props = {
 }
 
 export function DealReviewModal({ dealId, targetUserId, opened, onClose, onSubmitted }: Props) {
+  const { t } = useTranslation()
   const [stars, setStars] = useState(5)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,19 +38,19 @@ export function DealReviewModal({ dealId, targetUserId, opened, onClose, onSubmi
       onSubmitted?.()
       onClose()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отправить отзыв')
+      setErr(e instanceof Error ? e.message : t('deal.reviewFail'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Оцените контрагента" centered size="md">
+    <Modal opened={opened} onClose={onClose} title={t('deal.reviewTitle')} centered size="md">
       <Text size="sm" c="dimmed" mb="md">
-        Сделка завершена. Оцените контрагента — от 1 до 5 звёзд (заказчик может оценить исполнителя, исполнитель — заказчика). Комментарий необязателен.
+        {t('deal.reviewBody')}
       </Text>
       {err ? <Alert color="red" mb="sm">{err}</Alert> : null}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }} role="group" aria-label="Оценка">
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }} role="group" aria-label={t('deal.ratingGroup')}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
@@ -63,25 +65,25 @@ export function DealReviewModal({ dealId, targetUserId, opened, onClose, onSubmi
               cursor: 'pointer',
               padding: 0,
             }}
-            aria-label={`${n} звёзд`}
+            aria-label={t('deal.starAria', { n })}
           >
             ★
           </button>
         ))}
       </div>
       <Textarea
-        label="Комментарий (необязательно)"
+        label={t('deal.reviewComment')}
         minRows={2}
         value={text}
         onChange={(e) => setText(e.currentTarget.value)}
-        placeholder="Как прошла сделка?"
+        placeholder={t('deal.reviewPlaceholder')}
       />
       <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end' }}>
         <Button variant="subtle" onClick={onClose} disabled={busy}>
-          Позже
+          {t('deal.reviewLater')}
         </Button>
         <Button loading={busy} onClick={() => void submit()}>
-          Отправить отзыв
+          {t('deal.reviewSubmit')}
         </Button>
       </div>
     </Modal>

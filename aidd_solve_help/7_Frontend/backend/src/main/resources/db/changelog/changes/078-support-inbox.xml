@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="078-support-chat-fields" author="platform">
+        <addColumn tableName="deal_chats">
+            <column name="support_requester_id" type="uuid"/>
+            <column name="support_needed" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="support_joined_at" type="timestamptz"/>
+            <column name="ai_assisted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="linked_deal_id" type="uuid"/>
+        </addColumn>
+        <createIndex tableName="deal_chats" indexName="idx_deal_chats_support_requester">
+            <column name="support_requester_id"/>
+        </createIndex>
+        <createIndex tableName="deal_chats" indexName="idx_deal_chats_support_needed">
+            <column name="support_needed"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="078-chat-message-role-metadata" author="platform">
+        <addColumn tableName="chat_messages">
+            <column name="sender_role" type="varchar(16)" defaultValue="user">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata_json" type="text"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="078-users-payout-paused" author="platform">
+        <addColumn tableName="users">
+            <column name="payout_paused" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payout_paused_until" type="timestamptz"/>
+            <column name="payout_pause_reason" type="varchar(500)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="078-support-incidents" author="platform">
+        <createTable tableName="support_incidents">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="incident_type" type="varchar(40)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)" defaultValue="open">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(300)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="chat_id" type="uuid"/>
+            <column name="deal_id" type="uuid"/>
+            <column name="deposit_claim_id" type="uuid"/>
+            <column name="opened_by_user_id" type="uuid"/>
+            <column name="assignee_admin_id" type="uuid"/>
+            <column name="amount_rub" type="numeric(14,2)"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="timestamptz"/>
+            <column name="resolution_note" type="text"/>
+        </createTable>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_status">
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_type">
+            <column name="incident_type"/>
+        </createIndex>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_chat">
+            <column name="chat_id"/>
+        </createIndex>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_deal">
+            <column name="deal_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

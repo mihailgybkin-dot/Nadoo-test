@@ -1,38 +1,38 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 
 type HubCard = {
   to: string
-  title: string
-  subtitle: string
+  titleKey: string
+  subtitleKey: string
   icon: string
   tone: 'primary' | 'secondary' | 'tertiary'
   glow: 'cyan' | 'purple' | 'pink'
-  badge?: string
+  badgeKey?: string
 }
 
 const CARDS: HubCard[] = [
   {
     to: '/app/listings/task/create',
-    title: 'Создать задание',
-    subtitle: 'Опишите задание, установите бюджет и найдите исполнителя',
+    titleKey: 'createHub.taskTitle',
+    subtitleKey: 'createHub.taskSubtitle',
     icon: 'assignment_add',
     tone: 'primary',
     glow: 'purple',
-    badge: 'Высокий спрос',
   },
   {
     to: '/app/listings/rental/create',
-    title: 'Аренда',
-    subtitle: 'Оборудование, инструменты, электроника. Разместите объявление о сдаче.',
+    titleKey: 'createHub.rentalTitle',
+    subtitleKey: 'createHub.rentalSubtitle',
     icon: 'shopping_basket',
     tone: 'secondary',
     glow: 'cyan',
   },
   {
     to: '/app/family',
-    title: 'Семейный кабинет',
-    subtitle: 'Управляйте заданиями детей, приглашениями и наградами',
+    titleKey: 'createHub.familyTitle',
+    subtitleKey: 'createHub.familySubtitle',
     icon: 'supervisor_account',
     tone: 'tertiary',
     glow: 'pink',
@@ -63,10 +63,12 @@ const TONE_CLASSES: Record<HubCard['tone'], { iconWrap: string; iconText: string
 const GLOW_CLASS: Record<HubCard['glow'], string> = {
   cyan: 'glow-cyan',
   purple: 'glow-purple',
-  pink: '', /* розовый glow можно добавить, оставляем нейтральный */
+  pink: '',
 }
 
 export default function CreateListingHub() {
+  const { t } = useTranslation()
+
   return (
     <div className="px-4 pt-4 pb-8">
       <section className="grid grid-cols-1 gap-3">
@@ -84,16 +86,16 @@ export default function CreateListingHub() {
               </div>
               <div className="flex flex-col gap-1 relative z-10">
                 <h3 className={`headline text-xl font-extrabold text-on-surface tracking-tight transition-colors ${tone.titleHover}`}>
-                  {card.title}
+                  {t(card.titleKey)}
                 </h3>
                 <p className="text-on-surface-variant text-sm line-clamp-2 leading-tight">
-                  {card.subtitle}
+                  {t(card.subtitleKey)}
                 </p>
               </div>
-              {card.badge && (
+              {card.badgeKey && (
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-highest font-semibold text-[11px] uppercase tracking-wider ${tone.chip}`}>
                   <span className={`w-1.5 h-1.5 rounded-full bg-current animate-pulse`} />
-                  {card.badge}
+                  {t(card.badgeKey)}
                 </span>
               )}
               <Icon

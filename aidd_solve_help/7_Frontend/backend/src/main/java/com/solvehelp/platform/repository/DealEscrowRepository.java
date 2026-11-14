@@ -12,5 +12,7 @@ public interface DealEscrowRepository extends JpaRepository<DealEscrow, UUID> {
 
     Optional<DealEscrow> findByExternalPaymentId(String externalPaymentId);
 
+    Optional<DealEscrow> findByExternalDealId(String externalDealId);
+
     java.util.List<DealEscrow> findByStatus(String status);
 }

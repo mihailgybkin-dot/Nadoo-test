@@ -34,7 +34,6 @@ public final class AdminDealMapper {
         m.put("delivery_fee_rub", d.getDeliveryFeeRub() != null ? d.getDeliveryFeeRub().toPlainString() : "0");
         m.put("first_period_paid_to_landlord", d.isFirstPeriodPaidToLandlord());
         m.put("completed_at", d.getCompletedAt() != null ? d.getCompletedAt().toString() : "");
-        m.put("pickup_photo_urls", d.getPickupPhotoUrls() != null ? d.getPickupPhotoUrls() : List.of());
         m.put("delivery_fee_paid_to_landlord", d.isDeliveryFeePaidToLandlord());
         m.put("dispute_opened_at", d.getDisputeOpenedAt() != null ? d.getDisputeOpenedAt().toString() : "");
         m.put("dispute_opened_by", d.getDisputeOpenedBy() != null ? d.getDisputeOpenedBy().toString() : "");
@@ -43,6 +42,25 @@ public final class AdminDealMapper {
         m.put("dispute_resolved_at", d.getDisputeResolvedAt() != null ? d.getDisputeResolvedAt().toString() : "");
         m.put("dispute_resolution", d.getDisputeResolution() != null ? d.getDisputeResolution() : "");
         m.put("dispute_resolution_comment", d.getDisputeResolutionComment() != null ? d.getDisputeResolutionComment() : "");
+        m.put("payment_rail", d.getPaymentRail() != null ? d.getPaymentRail() : "");
+        m.put("deposit_method", d.getDepositMethod() != null ? d.getDepositMethod() : "");
+        m.put("rent_payment_id", d.getRentPaymentId() != null ? d.getRentPaymentId() : "");
+        m.put("rent_payment_status", d.getRentPaymentStatus() != null ? d.getRentPaymentStatus() : "");
+        m.put("deposit_hold_payment_id", d.getDepositHoldPaymentId() != null ? d.getDepositHoldPaymentId() : "");
+        m.put("deposit_hold_status", d.getDepositHoldStatus() != null ? d.getDepositHoldStatus() : "");
+        m.put("deposit_hold_fee_payment_id",
+                d.getDepositHoldFeePaymentId() != null ? d.getDepositHoldFeePaymentId() : "");
+        m.put("deposit_hold_fee_status", d.getDepositHoldFeeStatus() != null ? d.getDepositHoldFeeStatus() : "");
+        m.put("guest_fee_rub", d.getGuestFeeRub() != null ? d.getGuestFeeRub().toPlainString() : "0");
+        m.put("host_fee_rub", d.getHostFeeRub() != null ? d.getHostFeeRub().toPlainString() : "0");
+        m.put("hold_fee_rub", d.getHoldFeeRub() != null ? d.getHoldFeeRub().toPlainString() : "0");
+        m.put("yookassa_payment_id", d.getYookassaPaymentId() != null ? d.getYookassaPaymentId() : "");
+        m.put("pickup_photo_urls", d.getPickupPhotoUrls() != null ? d.getPickupPhotoUrls() : List.of());
+        m.put("tenant_handover_photo_urls", d.getTenantHandoverPhotoUrls() != null ? d.getTenantHandoverPhotoUrls() : List.of());
+        m.put("inspection_photo_urls", d.getInspectionPhotoUrls() != null ? d.getInspectionPhotoUrls() : List.of());
+        m.put("return_photo_urls", d.getReturnPhotoUrls() != null ? d.getReturnPhotoUrls() : List.of());
+        m.put("landlord_return_photo_urls", d.getLandlordReturnPhotoUrls() != null ? d.getLandlordReturnPhotoUrls() : List.of());
+        m.put("task_completion_photo_urls", d.getTaskCompletionPhotoUrls() != null ? d.getTaskCompletionPhotoUrls() : List.of());
         return m;
     }
 }

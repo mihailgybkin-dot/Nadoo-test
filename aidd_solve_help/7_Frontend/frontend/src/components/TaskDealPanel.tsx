@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Box, Button, Checkbox, Modal, Text, Textarea } from '@mantine/core'
 import { api } from '../auth'
+import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
 import { useAppTheme } from '../hooks/useAppTheme'
 import { usePoll } from '../hooks/usePoll'
-
-const IDENTITY_CONFIRM_TEXT =
-  'Подтверждаю, что приступает к выполнению зарегистрированный исполнитель (владелец аккаунта NADOO), достигший 18 лет. Иное лицо, в том числе несовершеннолетний, без моего явного согласия в переписке на платформе не допускается.'
-
-const EXECUTOR_IDENTITY_TEXT =
-  'Я лично выполняю задание, являюсь владельцем аккаунта, мне исполнилось 18 лет. Не передаю выполнение третьим лицам.'
 
 const TASK_EXECUTOR_GRACE_MS = 10 * 60 * 1000
 const MAX_TRAVEL_EXTENSION_MINUTES = 180
@@ -65,6 +61,7 @@ export function isTaskDeal(deal: TaskDeal): boolean {
 }
 
 export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealClosed }: Props) {
+  const { t } = useTranslation()
   const reviewPromptedRef = useRef<string | null>(null)
   const th = useAppTheme()
   const [err, setErr] = useState('')
@@ -185,7 +182,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/task-travel-start`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось активировать время на дорогу')
+      setErr(e instanceof Error ? e.message : t('handover.travelActivateFail'))
     } finally {
       setBusy(null)
     }
@@ -211,7 +208,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       setExecutorIdentityOpen(false)
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось сообщить о прибытии')
+      setErr(e instanceof Error ? e.message : t('handover.arriveFail'))
     } finally {
       setBusy(null)
     }
@@ -229,7 +226,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       setCustomerIdentityOpen(false)
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось подтвердить прибытие')
+      setErr(e instanceof Error ? e.message : t('handover.confirmArriveFail'))
     } finally {
       setBusy(null)
     }
@@ -239,14 +236,21 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     setErr('')
     setBusy('pay')
     try {
-      const res = await api.post<{ confirmation_url?: string }>(`/v1/deals/${deal.id}/escrow/pay`, {})
+      const res = await api.post<{ confirmation_url?: string; charged?: boolean; paygine_auto_post?: PaygineAutoPost }>(`/v1/deals/${deal.id}/escrow/pay`, {})
+      if (res.charged) {
+        await onRefresh()
+        return
+      }
+      if (submitPaygineAutoPost(res.paygine_auto_post)) {
+        return
+      }
       if (res.confirmation_url) {
         window.location.href = res.confirmation_url
         return
       }
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось оплатить через номинальный счёт')
+      setErr(e instanceof Error ? e.message : t('handover.payNominalFail'))
     } finally {
       setBusy(null)
     }
@@ -259,7 +263,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/task-travel-extension/request`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось запросить продление')
+      setErr(e instanceof Error ? e.message : t('handover.extendTravelFail'))
     } finally {
       setBusy(null)
     }
@@ -272,7 +276,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/task-travel-extension/grant`, { minutes })
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось продлить')
+      setErr(e instanceof Error ? e.message : t('handover.extendOkFail'))
     } finally {
       setBusy(null)
     }
@@ -314,16 +318,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
   const doCustomerCancelTask = async () => {
     const lid = deal.task_listing_id?.trim()
     if (!lid || !iAmCustomer) return
-    let msg = 'Отменить задание и снять с публикации?'
+    let msg = t('handover.cancelTaskUnpublish')
     if (travelStarted && !executionStarted) {
-      msg =
-        'Отменить задание? Исполнитель уже в пути — с эскроу удержится до 50% вознаграждения в пользу исполнителя, остаток вернётся вам.'
+      msg = t('handover.cancelTaskTravel50')
     } else if (!travelStarted) {
-      msg =
-        'Отменить задание? Пока исполнитель не начал поездку, штраф не удерживается, заморозка вернётся на баланс.'
+      msg = t('handover.cancelTaskNoPenalty')
     } else {
-      msg =
-        'Отменить задание? Возможен штраф исполнителю до 50% вознаграждения, остаток эскроу вернётся вам.'
+      msg = t('handover.cancelTaskMaybe50')
     }
     if (!window.confirm(msg)) return
     setErr('')
@@ -333,7 +334,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await onRefresh()
       await promptReviewAfterTerminal()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отменить задание')
+      setErr(e instanceof Error ? e.message : t('handover.cancelTaskFail'))
     } finally {
       setBusy(null)
     }
@@ -344,13 +345,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
   const doMismatchCancel = async () => {
     const comment = mismatchComment.trim()
     if (!comment) {
-      setErr('Добавьте комментарий: что не соответствует описанию задания.')
+      setErr(t('handover.mismatchNeedComment'))
       return
     }
     if (
-      !window.confirm(
-        'Отменить задание по несоответствию описанию? Штраф не удерживается. Сделка закроется после отправки комментария.',
-      )
+      !window.confirm(t('handover.mismatchConfirm'))
     ) {
       return
     }
@@ -367,7 +366,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await onRefresh()
       await promptReviewAfterTerminal()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отменить задание')
+      setErr(e instanceof Error ? e.message : t('handover.cancelTaskFail'))
     } finally {
       setBusy(null)
     }
@@ -386,12 +385,12 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         if (up?.url) urls.push(up.url)
       }
       if (urls.length === 0) {
-        setErr('Не удалось загрузить файлы')
+        setErr(t('handover.uploadFilesFail'))
         return
       }
       setMismatchMediaUrls((prev) => [...prev, ...urls])
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось загрузить файлы')
+      setErr(e instanceof Error ? e.message : t('handover.uploadFilesFail'))
     } finally {
       setBusy(null)
     }
@@ -402,19 +401,15 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     const inFreeCancel =
       travelBootstrapPending && Number.isFinite(graceEnd) && Date.now() < graceEnd
 
-    let msg = 'Отменить задание?'
+    let msg = t('handover.cancelTask')
     if (inFreeCancel) {
-      msg =
-        'Отменить задание? Сейчас действует бесплатная отмена (10 минут после назначения): штраф с вас не удерживается.'
+      msg = t('handover.cancelFree10')
     } else if (travelStarted && !executionStarted) {
-      msg =
-        'Отменить задание? Удержится до 50% вознаграждения за задание в пользу заказчика (отмена по вашей вине).'
+      msg = t('handover.cancelExecutor50')
     } else if (executionStarted) {
-      msg =
-        'Отменить задание после начала выполнения? Удержится до 50% вознаграждения в пользу заказчика.'
+      msg = t('handover.cancelAfterWork50')
     } else if (travelBootstrapPending) {
-      msg =
-        'Отменить задание? Льготные 10 минут истекли, таймер «дорога» ещё не открыт или уже не действует: может удержаться до 50% вознаграждения в пользу заказчика.'
+      msg = t('handover.cancelAfterGrace')
     }
     if (!window.confirm(msg)) return
     setErr('')
@@ -423,7 +418,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/task-cancel-by-executor`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отменить')
+      setErr(e instanceof Error ? e.message : t('handover.cancelFailShort'))
     } finally {
       setBusy(null)
     }
@@ -443,13 +438,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         if (up?.url) urls.push(up.url)
       }
       if (urls.length === 0) {
-        setErr('Не удалось загрузить фото')
+        setErr(t('handover.uploadPhotoFail'))
         return
       }
       await api.post(`/v1/deals/${deal.id}/task-completion-photos`, { photo_urls: urls })
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось сохранить фото')
+      setErr(e instanceof Error ? e.message : t('handover.savePhotoFail'))
     } finally {
       setBusy(null)
     }
@@ -462,7 +457,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/mark-done`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось отправить отметку')
+      setErr(e instanceof Error ? e.message : t('handover.markDoneFail'))
     } finally {
       setBusy(null)
     }
@@ -475,7 +470,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await api.post(`/v1/deals/${deal.id}/customer-acknowledge`, {})
       await onRefresh()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось подтвердить выполнение')
+      setErr(e instanceof Error ? e.message : t('handover.confirmDoneFail'))
     } finally {
       setBusy(null)
     }
@@ -489,7 +484,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       await onRefresh()
       await promptReviewAfterTerminal()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Не удалось оплатить')
+      setErr(e instanceof Error ? e.message : t('handover.payFail'))
     } finally {
       setBusy(null)
     }
@@ -507,43 +502,43 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
       ? iAmExecutor
         ? travelBootstrapPending
             ? inGracePhase
-              ? 'Первые 10 минут после назначения — бесплатная отмена без штрафа. Затем автоматически откроется этап «время на дорогу»; после этого отмена по вашей вине — до 50% вознаграждения заказчику. Можно открыть «дорогу» раньше кнопкой ниже.'
-            : awaitTravelAfterGrace
-              ? 'Льготные 10 минут закончились: таймер «время на дорогу» открывается на сервере автоматически. После старта дороги отмена — до 50% вознаграждения заказчику.'
-              : preTravelNoStartedAt
-                ? 'Сделка оформляется… Если этап «дорога» не появился в течение минуты, откройте карточку задания или список сделок.'
-                : 'Ожидайте следующего этапа сделки.'
-          : onRoadPhase
-            ? 'Шаг 1: едете к заказчику. Время на дорогу уже идёт. По прибытии нажмите «Приступить к выполнению» (можно раньше таймера — «Я уже у заказчика»). Заказчик должен подтвердить прибытие — только после этого откроется «Задание выполнено».'
-            : awaitingCustomerArrivalConfirm
-              ? 'Исполнитель: вы сообщили о прибытии. Ждите, пока заказчик нажмёт «Подтвердить прибытие» — затем можно будет отметить выполнение.'
-              : workPhase
-                ? 'Шаг 2: выполните задание у заказчика и отметьте завершение. Отмена после начала работы — до 50% вознаграждения заказчику.'
-                : 'Сделка в работе.'
+              ? t('handover.hintExecGrace')
+              : awaitTravelAfterGrace
+                ? t('handover.hintExecGraceEnded')
+                : preTravelNoStartedAt
+                  ? t('handover.hintDealForming')
+                  : t('handover.hintWaitNext')
+            : onRoadPhase
+              ? t('handover.hintTravelStep')
+              : awaitingCustomerArrivalConfirm
+                ? t('handover.hintArrivedWait')
+                : workPhase
+                  ? t('handover.hintWorkStep')
+                  : t('handover.hintInProgress')
         : iAmCustomer
           ? travelBootstrapPending
             ? inGracePhase
-              ? 'Исполнитель назначен: у него 10 минут на бесплатную отмену; затем начнётся «время на дорогу». Таймер ниже.'
+              ? t('handover.hintCustGrace')
               : awaitTravelAfterGrace
-                ? 'Исполнитель назначен: льгота истекла, скоро откроется «время на дорогу».'
+                ? t('handover.hintCustGraceEnded')
                 : preTravelNoStartedAt
-                  ? 'Исполнитель назначен. Дождитесь появления этапа «время на дорогу» у исполнителя.'
-                  : 'Исполнитель назначен.'
+                  ? t('handover.hintCustWaitTravel')
+                  : t('handover.hintCustAssigned')
             : onRoadPhase
-              ? 'Исполнитель в пути к вам. Таймер «время на дорогу» виден исполнителю; при необходимости продлите окно.'
+              ? t('handover.hintCustTravel')
               : awaitingCustomerArrivalConfirm
-                ? 'Исполнитель сообщил, что прибыл к вам. Подтвердите прибытие — после этого он сможет отметить «Задание выполнено».'
+                ? t('handover.hintCustArrived')
                 : workPhase
-                  ? 'Исполнитель выполняет задание у вас.'
-                  : 'Сделка в работе.'
-          : 'Сделка в работе.'
+                  ? t('handover.hintCustWorking')
+                  : t('handover.hintInProgress')
+          : t('handover.hintInProgress')
       : deal.status === 'pending_confirmation'
-        ? 'Шаг 2: заказчик подтверждает приёмку.'
+        ? t('handover.hintPendingConfirm')
         : deal.status === 'pending_payment'
-          ? 'Шаг 3: заказчик подтверждает выплату исполнителю, сделка завершится.'
+          ? t('handover.hintPendingPay')
           : deal.status === 'pending_escrow'
-            ? 'Оплатите сделку через номинальный счёт — после зачисления эскроу исполнитель сможет приступить.'
-            : 'Статус сделки.'
+            ? t('handover.hintPayEscrow')
+            : t('handover.hintDealStatus')
 
   return (
     <Box
@@ -589,21 +584,20 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           if (busy === 'mismatch') return
           setMismatchOpen(false)
         }}
-        title="Отмена по несоответствию описанию"
+        title={t('handover.mismatchTitle')}
         centered
         size="md"
       >
         <Text size="xs" style={{ color: th.textMuted, marginBottom: 10, lineHeight: 1.45 }}>
-          Опишите, чем задание на месте не совпадает с объявлением. Можно приложить фото или видео. Без комментария
-          отмена не выполняется; штраф с исполнителя не удерживается.
+          {t('handover.mismatchBody')}
         </Text>
         <Textarea
-          label="Комментарий"
+          label={t('handover.commentLabel')}
           required
           minRows={3}
           value={mismatchComment}
           onChange={(e) => setMismatchComment(e.currentTarget.value)}
-          placeholder="Например: указан другой объём работ, нет доступа к помещению…"
+          placeholder={t('handover.mismatchPlaceholder')}
         />
         <Box mt="sm">
           <Button
@@ -612,7 +606,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             disabled={busy != null}
             onClick={() => mismatchMediaRef.current?.click()}
           >
-            Прикрепить фото или видео
+            {t('handover.attachMedia')}
           </Button>
           {mismatchMediaUrls.length > 0 && (
             <Box mt={8} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -620,7 +614,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
                 <a key={`${u}-${i}`} href={u} target="_blank" rel="noreferrer">
                   <img
                     src={u}
-                    alt={`вложение ${i + 1}`}
+                    alt={t('handover.attachmentAlt', { n: i + 1 })}
                     style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10 }}
                   />
                 </a>
@@ -636,11 +630,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           disabled={!mismatchComment.trim()}
           onClick={() => void doMismatchCancel()}
         >
-          Отменить задание без штрафа
+          {t('handover.cancelNoPenaltyBtn')}
         </Button>
       </Modal>
       {err ? (
-        <Alert color="red" mb="sm" title="Ошибка">
+        <Alert color="red" mb="sm" title={t('handover.errorTitle')}>
           {err}
         </Alert>
       ) : null}
@@ -660,14 +654,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
           >
             <Text size="xs" style={{ color: th.textMuted }}>
-              Бесплатная отмена
+              {t('rental.freeCancelTitle')}
             </Text>
             <Text size="sm" fw={900} style={{ color: graceLeftMs > 0 ? '#2f9e44' : '#c92a2a' }}>
               {graceLeftMs > 0 ? formatLeft(graceLeftMs) : '0:00:00'}
             </Text>
             <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
-              Осталось из 10 минут после назначения. Дальше включится «время на дорогу»; отмена после этого — до 50%
-              вознаграждения заказчику.
+              {t('handover.graceLeftExec')}
             </Text>
           </Box>
         )}
@@ -682,13 +675,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
           >
             <Text size="xs" style={{ color: th.textMuted }}>
-              Бесплатная отмена у исполнителя
+              {t('handover.freeCancelExecTitle')}
             </Text>
             <Text size="sm" fw={900} style={{ color: graceLeftMs > 0 ? '#2f9e44' : '#c92a2a' }}>
               {graceLeftMs > 0 ? formatLeft(graceLeftMs) : '0:00:00'}
             </Text>
             <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
-              Первые 10 минут исполнитель может отказаться без штрафа; затем начнётся «время на дорогу».
+              {t('handover.graceHintCust')}
             </Text>
           </Box>
         )}
@@ -708,7 +701,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               }}
               style={{ fontWeight: 800 }}
             >
-              Активировать время на дорогу
+              {t('handover.activateTravel')}
             </Button>
             <Button styles={cardBtnStyles}
               variant="outline"
@@ -722,7 +715,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               }}
               style={{ fontWeight: 700 }}
             >
-              Отменить без штрафа
+              {t('handover.cancelFreeBtn')}
             </Button>
           </>
         )}
@@ -730,9 +723,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         {iAmExecutor && (awaitTravelAfterGrace || preTravelNoStartedAt) && (
           <>
             <Text size="sm" style={{ color: th.textMuted }}>
-              {awaitTravelAfterGrace
-                ? 'Ожидайте автоматический старт «времени на дорогу» (до минуты после окончания льготы) или обновите статус.'
-                : 'Ожидайте старт окна «время на дорогу». Если прошло больше минуты — обновите статус.'}
+              {awaitTravelAfterGrace ? t('handover.waitAutoTravel') : t('handover.waitTravelStart')}
             </Text>
             <Button styles={cardBtnStyles}
               variant="light"
@@ -745,7 +736,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               }}
               style={{ fontWeight: 700 }}
             >
-              Обновить статус
+              {t('handover.refreshStatus')}
             </Button>
           </>
         )}
@@ -763,7 +754,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Отменить задание
+            {t('handover.cancelTaskBtn')}
           </Button>
         )}
 
@@ -776,14 +767,14 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               border: `1px solid ${th.isDark ? 'rgba(250,176,5,0.25)' : '#ffec99'}`,
             }}
           >
-            <Text size="xs" style={{ color: th.textMuted }}>Время на дорогу</Text>
+            <Text size="xs" style={{ color: th.textMuted }}>{t('handover.travelTime')}</Text>
             <Text size="sm" fw={900} style={{ color: travelLeftMs > 0 ? '#e67700' : '#c92a2a' }}>
               {travelLeftMs > 0 ? formatLeft(travelLeftMs) : '0:00:00'}
             </Text>
             <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
               {extensionLimitReached
-                ? `Продление исчерпано (максимум ${MAX_TRAVEL_EXTENSION_MINUTES} мин суммарно).`
-                : 'Можно попросить продлить у заказчика (до 180 минут суммарно).'}
+                ? t('handover.extendExhausted', { max: MAX_TRAVEL_EXTENSION_MINUTES })
+                : t('handover.extendHint')}
             </Text>
           </Box>
         )}
@@ -802,16 +793,16 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {extensionLimitReached
-              ? 'Лимит продления (180 мин)'
+              ? t('handover.extendLimit')
               : extRequested
-                ? 'Запрос на продление отправлен'
-                : 'Попросить увеличить время на дорогу'}
+                ? t('handover.extendSent')
+                : t('handover.askExtendTravel')}
           </Button>
         )}
 
         {iAmExecutor && onRoadPhase && extensionLimitReached && (
           <Text size="xs" style={{ color: th.textMuted, lineHeight: 1.45 }}>
-            Максимально можно увеличить время на дорогу до {MAX_TRAVEL_EXTENSION_MINUTES} минут — лимит исчерпан.
+            {t('handover.travelMaxReached', { max: MAX_TRAVEL_EXTENSION_MINUTES })}
           </Text>
         )}
 
@@ -828,7 +819,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Отменить задание
+            {t('handover.cancelTaskBtn')}
           </Button>
         )}
 
@@ -845,7 +836,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Я уже у заказчика
+            {t('handover.alreadyAtCustomer')}
           </Button>
         )}
 
@@ -861,13 +852,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 900 }}
           >
-            Приступить к выполнению
+            {t('handover.startWork')}
           </Button>
         )}
 
         {iAmExecutor && awaitingCustomerArrivalConfirm && (
           <Text size="xs" style={{ color: th.textMuted, lineHeight: 1.45, textAlign: 'center' }}>
-            Ожидайте подтверждения прибытия заказчиком.
+            {t('handover.hintArrivedWait')}
           </Text>
         )}
 
@@ -884,7 +875,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Отменить задание
+            {t('handover.cancelTaskBtn')}
           </Button>
         )}
 
@@ -902,7 +893,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Отмена задания по несоответствию описанию
+            {t('handover.mismatchTitle')}
           </Button>
         )}
 
@@ -918,7 +909,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 800 }}
           >
-            Задание выполнено
+            {t('deal.taskDone')}
           </Button>
         )}
 
@@ -935,7 +926,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Отменить задание
+            {t('handover.cancelTaskBtn')}
           </Button>
         )}
 
@@ -953,7 +944,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 700 }}
           >
-            Прикрепить фото выполнения
+            {t('handover.attachDonePhotos')}
           </Button>
         )}
 
@@ -963,7 +954,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               <a key={`${u}-${i}`} href={u} target="_blank" rel="noreferrer">
                 <img
                   src={u}
-                  alt={`фото выполнения ${i + 1}`}
+                  alt={t('handover.donePhotoAlt', { n: i + 1 })}
                   style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)' }}
                 />
               </a>
@@ -973,7 +964,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
 
         {iAmExecutor && (deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && (
           <Text size="xs" style={{ color: th.textMuted, lineHeight: 1.45, textAlign: 'center' }}>
-            Ожидайте действий заказчика.
+            {t('deal.waitCustomerTitle')}
           </Text>
         )}
 
@@ -986,33 +977,33 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               border: `1px solid ${th.isDark ? 'rgba(250,176,5,0.25)' : '#ffec99'}`,
             }}
           >
-            <Text size="xs" style={{ color: th.textMuted }}>Время на дорогу</Text>
+            <Text size="xs" style={{ color: th.textMuted }}>{t('handover.travelTime')}</Text>
             <Text size="sm" fw={900} style={{ color: travelLeftMs != null && travelLeftMs > 0 ? '#e67700' : '#c92a2a' }}>
               {travelLeftMs != null && travelLeftMs > 0 ? formatLeft(travelLeftMs) : '0:00:00'}
             </Text>
             <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
-              При необходимости продлите окно кнопками выше.
+              {t('handover.extendHintCust')}
             </Text>
           </Box>
         )}
 
         {iAmCustomer && (deal.status === 'draft' || deal.status === 'active') && extRequested && onRoadPhase && (
           <Box style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Alert color="yellow" variant="light" title="Запрос от исполнителя">
-              Исполнитель просит увеличить время на дорогу. Выберите, на сколько минут продлить окно (суммарно не больше {MAX_TRAVEL_EXTENSION_MINUTES} мин).
+            <Alert color="yellow" variant="light" title={t('handover.executorRequest')}>
+              {t('handover.extendRequestBody', { max: MAX_TRAVEL_EXTENSION_MINUTES })}
             </Alert>
             <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 30} onClick={(e) => { e.stopPropagation(); void doGrant(30) }}>
-              +30 мин
+              {t('handover.plus30min')}
             </Button>
             <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 60} onClick={(e) => { e.stopPropagation(); void doGrant(60) }}>
-              +60 мин
+              {t('handover.plus60min')}
             </Button>
             <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 90} onClick={(e) => { e.stopPropagation(); void doGrant(90) }}>
-              +90 мин
+              {t('handover.plus90min')}
             </Button>
             <Text size="xs" style={{ color: th.textMuted, width: '100%', marginTop: 2 }}>
-              Лимит продлений: осталось {remainingExt} мин из {MAX_TRAVEL_EXTENSION_MINUTES}
+              {t('handover.extendRemaining', { remaining: remainingExt, max: MAX_TRAVEL_EXTENSION_MINUTES })}
             </Text>
             </Box>
           </Box>
@@ -1031,7 +1022,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 800 }}
           >
-            Подтвердить прибытие
+            {t('handover.confirmArrival')}
           </Button>
         )}
 
@@ -1047,7 +1038,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 800 }}
           >
-            Задание выполнено (принять)
+            {t('handover.acceptDone')}
           </Button>
         )}
 
@@ -1063,7 +1054,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 900 }}
           >
-            Оплатить через ЮKassa
+            {t('deal.payYooKassa')}
           </Button>
         )}
 
@@ -1079,7 +1070,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             }}
             style={{ fontWeight: 900 }}
           >
-            Оплатить задание
+            {t('deal.payTask')}
           </Button>
         )}
 
@@ -1099,35 +1090,35 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {travelStarted || onRoadPhase
-              ? 'Отменить задание (штраф до 50% исполнителю)'
-              : 'Отменить задание'}
+              ? t('handover.cancelWithPenalty')
+              : t('handover.cancelTaskBtn')}
           </Button>
         )}
 
         {iAmCustomer && (deal.status === 'draft' || deal.status === 'active') && (
           <Text size="xs" style={{ color: th.textMuted, lineHeight: 1.45, textAlign: 'center' }}>
             {workPhase
-              ? 'Исполнитель выполняет задание. После завершения он отправит отметку на проверку.'
+              ? t('handover.hintCustWorkingLong')
               : awaitingCustomerArrivalConfirm
-                ? 'Исполнитель у вас. Подтвердите прибытие кнопкой выше — затем он сможет отметить «Задание выполнено».'
+                ? t('handover.hintCustConfirmArrive')
                 : onRoadPhase
-                  ? 'Исполнитель едет к вам. После прибытия он сообщит о прибытии; затем нажмите «Подтвердить прибытие», и только после этого откроется отправка «выполнено».'
+                  ? t('handover.hintCustTravelLong')
                   : travelBootstrapPending
                     ? inGracePhase
-                      ? 'Исполнитель назначен: первые 10 минут он может отменить без штрафа, затем начнётся «время на дорогу».'
+                      ? t('handover.hintCustGraceLong')
                       : awaitTravelAfterGrace
-                        ? 'Исполнитель назначен: льгота закончилась, скоро начнётся «время на дорогу».'
-                        : 'Исполнитель назначен: сначала у него откроется «время на дорогу», затем он сможет приступить к работе у вас.'
-                    : 'Ожидайте действий исполнителя.'}
+                        ? t('handover.hintCustGraceEndedLong')
+                        : t('handover.hintCustAssignedTravel')
+                    : t('handover.hintWaitExecutor')}
           </Text>
         )}
       </Box>
 
-      <Modal opened={customerIdentityOpen} onClose={() => setCustomerIdentityOpen(false)} title="Подтверждение личности исполнителя" centered>
+      <Modal opened={customerIdentityOpen} onClose={() => setCustomerIdentityOpen(false)} title={t('handover.identityCustomerTitle')} centered>
         <Checkbox
           checked={customerIdentityOk}
           onChange={(e) => setCustomerIdentityOk(e.currentTarget.checked)}
-          label={IDENTITY_CONFIRM_TEXT}
+          label={t('handover.identityCustomerAck')}
           mb="md"
         />
         <Button
@@ -1137,15 +1128,15 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           loading={busy === 'arrival'}
           onClick={() => void doCustomerConfirmArrival()}
         >
-          Подтвердить прибытие
+          {t('handover.confirmArrival')}
         </Button>
       </Modal>
 
-      <Modal opened={executorIdentityOpen} onClose={() => setExecutorIdentityOpen(false)} title="Подтверждение личного выполнения" centered>
+      <Modal opened={executorIdentityOpen} onClose={() => setExecutorIdentityOpen(false)} title={t('handover.identityExecutorTitle')} centered>
         <Checkbox
           checked={executorIdentityOk}
           onChange={(e) => setExecutorIdentityOk(e.currentTarget.checked)}
-          label={EXECUTOR_IDENTITY_TEXT}
+          label={t('handover.identityExecutorAck')}
           mb="md"
         />
         <Button
@@ -1155,7 +1146,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           loading={busy === 'start'}
           onClick={() => void doBeginExecution(executorEarlyArrival)}
         >
-          {executorEarlyArrival ? 'Подтвердить: я у заказчика' : 'Приступить к выполнению'}
+          {executorEarlyArrival ? t('handover.confirmAtCustomer') : t('handover.startWork')}
         </Button>
       </Modal>
     </Box>

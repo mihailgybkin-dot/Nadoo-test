@@ -1,7 +1,8 @@
 # Установка через VNC, когда SSH с ПК не подключается
 #
 # 1. VDSina → Мои серверы → ваш сервер → вкладка «Доступ» → VNC
-# 2. Войдите как root (пароль из письма VDSina)
+# 2. Войдите как root или nadoo. Пароли лежат в landing/deploy/deploy.env (VPS_PASSWORD и VPS_ADMIN_PASSWORD).
+#    По SSH снова можно войти паролем из VPS_PASSWORD, логин root. Ключ landing/deploy/keys/nadoo_deploy тоже подходит.
 # 3. Сначала проверьте сеть и SSH (вставьте блок ниже):
 
 ```bash

@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 import { landingAppUrl } from '../lib/landingAppUrl'
 import { landingScreenshots, type LandingScreenshotKey } from '../lib/landingScreenshots'
@@ -8,39 +9,6 @@ const storeLinks = {
   ruStore: '#',
 }
 
-const scenarios = [
-  {
-    icon: 'construction',
-    title: 'Задание → инструмент → деньги',
-    text: 'Нашли задачу рядом? Возьмите дрель или лестницу в аренду в Nadoo — не покупайте на один раз. Сделали — заработали.',
-  },
-  {
-    icon: 'inventory_2',
-    title: 'Сдайте вещи в аренду',
-    text: 'Велосипед, инструмент, техника — пусть приносят деньги, пока лежат без дела.',
-  },
-  {
-    icon: 'school',
-    title: 'Задания для ребёнка',
-    text: 'Уроки, дом, ответственность — ребёнок отчитывается, вы подтверждаете, он получает надлики и награду.',
-  },
-]
-
-const steps = [
-  ['Регистрация', 'Быстрый вход по телефону и понятный профиль для каждого сценария.'],
-  ['Объявление или задание', 'Создайте аренду вещи, задачу рядом или семейное поручение ребёнку.'],
-  ['Чат и сделка', 'Договоритесь внутри приложения: карта, чат, детали и подтверждения под рукой.'],
-  ['Награда', 'Выполнили работу, сдали вещь или подтвердили детское задание — получили результат.'],
-]
-
-const showcaseScreens: { title: string; tag: string; shot: LandingScreenshotKey }[] = [
-  { title: 'Карта', tag: 'рядом', shot: 'map' },
-  { title: 'Аренда', tag: 'дрель · 500 ₽', shot: 'rental' },
-  { title: 'Задание', tag: '+2 000 ₽', shot: 'tasks' },
-  { title: 'Семья', tag: '+500 надликов', shot: 'family' },
-  { title: 'Маркет', tag: 'герои и монетки', shot: 'market' },
-]
-
 function StoreBadge({
   type,
   href,
@@ -48,16 +16,17 @@ function StoreBadge({
   type: 'apple' | 'rustore'
   href: string
 }) {
+  const { t } = useTranslation()
   return (
     <a
       href={href}
-      aria-label={type === 'apple' ? 'Скачать в App Store' : 'Скачать в RuStore'}
+      aria-label={type === 'apple' ? t('landing.download.appStoreAria') : t('landing.download.ruStoreAria')}
       className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/10 bg-black px-4 py-3 shadow-cta transition hover:-translate-y-0.5 hover:border-white/25"
     >
       <Icon name={type === 'apple' ? 'phone_iphone' : 'store'} size={28} filled className="text-white" />
       <span className="leading-tight">
         <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">
-          {type === 'apple' ? 'Download on the' : 'Get it on'}
+          {type === 'apple' ? t('landing.download.downloadOn') : t('landing.download.getItOn')}
         </span>
         <span className="headline block text-lg font-extrabold text-white">
           {type === 'apple' ? 'App Store' : 'RuStore'}
@@ -145,15 +114,78 @@ function SectionTitle({
 }
 
 export default function Landing() {
+  const { t } = useTranslation()
+
+  const scenarios = useMemo(
+    () => [
+      {
+        icon: 'construction',
+        title: t('landing.features.scenario1Title'),
+        text: t('landing.features.scenario1Text'),
+      },
+      {
+        icon: 'inventory_2',
+        title: t('landing.features.scenario2Title'),
+        text: t('landing.features.scenario2Text'),
+      },
+      {
+        icon: 'school',
+        title: t('landing.features.scenario3Title'),
+        text: t('landing.features.scenario3Text'),
+      },
+    ],
+    [t],
+  )
+
+  const steps = useMemo(
+    () => [
+      [t('landing.how.step1Title'), t('landing.how.step1Text')],
+      [t('landing.how.step2Title'), t('landing.how.step2Text')],
+      [t('landing.how.step3Title'), t('landing.how.step3Text')],
+      [t('landing.how.step4Title'), t('landing.how.step4Text')],
+    ],
+    [t],
+  )
+
+  const showcaseScreens: { title: string; tag: string; shot: LandingScreenshotKey }[] = useMemo(
+    () => [
+      { title: t('landing.showcase.map'), tag: t('landing.showcase.mapTag'), shot: 'map' },
+      { title: t('landing.showcase.rental'), tag: t('landing.showcase.rentalTag'), shot: 'rental' },
+      { title: t('landing.showcase.task'), tag: t('landing.showcase.taskTag'), shot: 'tasks' },
+      { title: t('landing.showcase.family'), tag: t('landing.showcase.familyTag'), shot: 'family' },
+      { title: t('landing.showcase.market'), tag: t('landing.showcase.marketTag'), shot: 'market' },
+    ],
+    [t],
+  )
+
+  const heroStats = useMemo(
+    () => [
+      [t('landing.hero.stats.tasks'), t('landing.hero.stats.tasksSub')],
+      [t('landing.hero.stats.rental'), t('landing.hero.stats.rentalSub')],
+      [t('landing.hero.stats.nadliks'), t('landing.hero.stats.nadliksSub')],
+    ],
+    [t],
+  )
+
+  const highlights = useMemo(
+    () => [
+      ['verified_user', t('landing.highlights.verification')],
+      ['chat', t('landing.highlights.chats')],
+      ['map', t('landing.highlights.map')],
+      ['account_balance_wallet', t('landing.highlights.wallet')],
+    ],
+    [t],
+  )
+
+  const familyTags = useMemo(
+    () => [t('landing.family.tagStudy'), t('landing.family.tagMedia'), t('landing.family.tagMarket')],
+    [t],
+  )
+
   useEffect(() => {
-    document.title = 'Nadoo — аренда, задания и семейные награды'
-    document
-      .querySelector('meta[name="description"]')
-      ?.setAttribute(
-        'content',
-        'Задания с оплатой, аренда вещей у соседей и семейные задания для детей. Выполните задачу, арендуйте инструмент или сдайте ненужное в аренду — nadoo.ru',
-      )
-  }, [])
+    document.title = t('landing.documentTitle')
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t('landing.metaDescription'))
+  }, [t])
 
   return (
     <main className="min-h-dvh overflow-hidden bg-[#0c0e17] text-on-surface">
@@ -172,16 +204,16 @@ export default function Landing() {
             <span className="headline text-xl font-black tracking-tight">Nadoo</span>
           </a>
           <nav className="hidden items-center gap-6 text-sm font-bold text-on-surface-variant md:flex">
-            <a className="transition hover:text-on-surface" href="#features">Возможности</a>
-            <a className="transition hover:text-on-surface" href="#how">Как работает</a>
-            <a className="transition hover:text-on-surface" href="#family">Семья</a>
-            <a className="transition hover:text-on-surface" href="#download">Скачать</a>
+            <a className="transition hover:text-on-surface" href="#features">{t('landing.nav.features')}</a>
+            <a className="transition hover:text-on-surface" href="#how">{t('landing.nav.how')}</a>
+            <a className="transition hover:text-on-surface" href="#family">{t('landing.nav.family')}</a>
+            <a className="transition hover:text-on-surface" href="#download">{t('landing.nav.download')}</a>
           </nav>
           <a
             href={landingAppUrl('/app')}
             className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-2 text-sm font-black transition hover:bg-white/[0.1]"
           >
-            Открыть приложение
+            {t('landing.nav.openApp')}
           </a>
         </div>
       </header>
@@ -190,37 +222,32 @@ export default function Landing() {
         <div className="relative z-10">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-secondary/20 bg-secondary/10 px-4 py-2 text-xs font-black uppercase tracking-[0.16em] text-secondary">
             <Icon name="near_me" size={16} filled />
-            nadoo.ru
+            {t('landing.hero.badge')}
           </div>
           <h1 className="headline max-w-4xl text-5xl font-black leading-[0.95] tracking-[-0.055em] text-on-surface md:text-7xl">
-            Зарабатывайте и помогайте рядом — в одном приложении
+            {t('landing.hero.title')}
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-on-surface-variant md:text-xl">
-            Выполните задание, арендуйте инструмент у соседа и получите оплату. Или сдайте ненужные вещи в аренду.
-            Родителям — задания детям с наградой за учёбу и дом.
+            {t('landing.hero.subtitle')}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a
               href="#download"
               className="inline-flex items-center justify-center gap-2 rounded-card bg-gradient-cta px-6 py-4 text-base font-black text-white shadow-cta transition hover:-translate-y-0.5"
             >
-              Скачать
+              {t('landing.hero.download')}
               <Icon name="arrow_downward" size={20} />
             </a>
             <a
               href={landingAppUrl('/app')}
               className="inline-flex items-center justify-center gap-2 rounded-card border border-white/10 bg-white/[0.06] px-6 py-4 text-base font-black transition hover:bg-white/[0.1]"
             >
-              Войти в приложение
+              {t('landing.hero.enterApp')}
               <Icon name="arrow_forward" size={20} />
             </a>
           </div>
           <div className="mt-10 grid grid-cols-3 gap-3 max-w-xl">
-            {[
-              ['Задания', 'и оплата'],
-              ['Аренда', 'рядом'],
-              ['Надлики', 'для детей'],
-            ].map(([top, bottom]) => (
+            {heroStats.map(([top, bottom]) => (
               <div key={top} className="glass-panel rounded-2xl p-4">
                 <p className="headline text-xl font-black">{top}</p>
                 <p className="text-xs font-bold text-on-surface-variant">{bottom}</p>
@@ -233,17 +260,17 @@ export default function Landing() {
           <div className="absolute left-1/2 top-1/2 h-[440px] w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-cta opacity-20 blur-3xl" />
           <PhoneMockup
             screenshot={landingScreenshots.map}
-            alt="Карта Nadoo"
+            alt={t('landing.hero.altMap')}
             className="absolute left-[4%] top-24 scale-90 rotate-[-10deg] opacity-80 [transform:rotateY(22deg)_rotateZ(-10deg)_scale(.9)]"
           />
           <PhoneMockup
             screenshot={landingScreenshots.rental}
-            alt="Аренда в Nadoo"
+            alt={t('landing.hero.altRental')}
             className="absolute right-[3%] top-16 scale-90 rotate-[10deg] opacity-85 [transform:rotateY(-22deg)_rotateZ(10deg)_scale(.9)]"
           />
           <PhoneMockup
             screenshot={landingScreenshots.child}
-            alt="Детский кабинет Nadoo"
+            alt={t('landing.hero.altChild')}
             className="absolute left-1/2 top-8 -translate-x-1/2 [transform:translateX(-50%)_rotateY(-6deg)_rotateZ(1deg)]"
           />
         </div>
@@ -251,9 +278,9 @@ export default function Landing() {
 
       <section id="features" className="relative mx-auto max-w-7xl px-5 py-16 md:py-24">
         <SectionTitle
-          eyebrow="Возможности"
-          title="Один сценарий может начинаться с задания, аренды или семьи"
-          text="Nadoo связывает реальные бытовые задачи: инструмент, исполнитель, вещь, чат и награда находятся в одном продукте."
+          eyebrow={t('landing.features.eyebrow')}
+          title={t('landing.features.title')}
+          text={t('landing.features.text')}
         />
         <div className="grid gap-4 md:grid-cols-3">
           {scenarios.map((item, index) => (
@@ -275,7 +302,7 @@ export default function Landing() {
       </section>
 
       <section id="how" className="relative mx-auto max-w-7xl px-5 py-16 md:py-24">
-        <SectionTitle eyebrow="Как работает" title="От идеи до результата — четыре понятных шага" />
+        <SectionTitle eyebrow={t('landing.how.eyebrow')} title={t('landing.how.title')} />
         <div className="grid gap-4 md:grid-cols-4">
           {steps.map(([title, text], index) => (
             <div key={title} className="relative rounded-[2rem] border border-white/10 bg-surface-container-low/70 p-5">
@@ -293,16 +320,15 @@ export default function Landing() {
         <div className="glass-panel relative overflow-hidden rounded-[2.4rem] p-6 md:grid md:grid-cols-[1fr_0.85fr] md:gap-10 md:p-10">
           <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-tertiary/20 blur-3xl" />
           <div className="relative z-10">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-secondary">Семейный кабинет</p>
+            <p className="text-xs font-black uppercase tracking-[0.24em] text-secondary">{t('landing.family.eyebrow')}</p>
             <h2 className="headline mt-4 text-3xl font-black tracking-tight md:text-5xl">
-              Дисциплина к учёбе без бесконечных напоминаний
+              {t('landing.family.title')}
             </h2>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-on-surface-variant">
-              Родитель создаёт задание: уроки, чтение, помощь по дому. Ребёнок отправляет текст, фото или голосовой отчёт.
-              После подтверждения он получает надлики и награду, а прогресс становится понятным и честным.
+              {t('landing.family.text')}
             </p>
             <div className="mt-7 grid gap-3 sm:grid-cols-3">
-              {['Учёба', 'Фото/голос', 'Nadoo Маркет'].map((label) => (
+              {familyTags.map((label) => (
                 <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-sm font-black">
                   {label}
                 </div>
@@ -310,20 +336,20 @@ export default function Landing() {
             </div>
           </div>
           <div className="relative z-10 mt-10 flex justify-center md:mt-0">
-            <PhoneMockup screenshot={landingScreenshots.child} alt="Детский кабинет Nadoo" className="scale-[.9] md:scale-100" />
+            <PhoneMockup screenshot={landingScreenshots.child} alt={t('landing.family.altChild')} className="scale-[.9] md:scale-100" />
           </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-16 md:py-24">
-        <SectionTitle eyebrow="Смотрите приложение" title="Пять экранов одного повседневного сценария" />
+        <SectionTitle eyebrow={t('landing.showcase.eyebrow')} title={t('landing.showcase.title')} />
         <div className="no-scrollbar flex gap-4 overflow-x-auto pb-4">
           {showcaseScreens.map((screen) => (
             <MiniPhoneMockup
               key={screen.title}
               title={screen.title}
               screenshot={landingScreenshots[screen.shot]}
-              alt={`Экран «${screen.title}» в Nadoo`}
+              alt={t('landing.showcase.screenAlt', { title: screen.title })}
             />
           ))}
         </div>
@@ -332,10 +358,10 @@ export default function Landing() {
       <section id="download" className="mx-auto max-w-7xl px-5 py-16 md:py-24">
         <div className="rounded-[2.4rem] border border-primary/20 bg-gradient-to-br from-primary/15 via-surface-container-low to-tertiary/10 p-6 md:grid md:grid-cols-[1fr_0.9fr] md:items-center md:gap-10 md:p-10">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-secondary">Скоро в магазинах</p>
-            <h2 className="headline mt-4 text-3xl font-black tracking-tight md:text-5xl">Скачайте Nadoo, когда приложение появится в сторах</h2>
+            <p className="text-xs font-black uppercase tracking-[0.24em] text-secondary">{t('landing.download.eyebrow')}</p>
+            <h2 className="headline mt-4 text-3xl font-black tracking-tight md:text-5xl">{t('landing.download.title')}</h2>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-on-surface-variant">
-              Пока QR-коды и ссылки стоят как заглушки. Позже сюда легко подставить реальные ссылки App Store и RuStore.
+              {t('landing.download.text')}
             </p>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <StoreBadge type="apple" href={storeLinks.appStore} />
@@ -343,20 +369,15 @@ export default function Landing() {
             </div>
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-4 md:mt-0">
-            <QrPlaceholder label="QR — App Store" />
-            <QrPlaceholder label="QR — RuStore" />
+            <QrPlaceholder label={t('landing.download.qrAppStore')} />
+            <QrPlaceholder label={t('landing.download.qrRuStore')} />
           </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-12">
         <div className="grid gap-3 md:grid-cols-4">
-          {[
-            ['verified_user', 'Верификация'],
-            ['chat', 'Чаты'],
-            ['map', 'Карта'],
-            ['account_balance_wallet', 'Кошелёк'],
-          ].map(([icon, label]) => (
+          {highlights.map(([icon, label]) => (
             <div key={label} className="glass-panel flex items-center gap-3 rounded-2xl p-4">
               <Icon name={icon} size={24} className="text-secondary" />
               <span className="font-black">{label}</span>
@@ -369,12 +390,12 @@ export default function Landing() {
         <div className="mx-auto flex max-w-7xl flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="headline text-2xl font-black">Nadoo</p>
-            <p className="mt-2 text-sm text-on-surface-variant">© 2026 Nadoo · nadoo.ru</p>
+            <p className="mt-2 text-sm text-on-surface-variant">{t('landing.footer.copyright')}</p>
           </div>
           <div className="flex flex-wrap gap-4 text-sm font-bold text-on-surface-variant">
-            <a href="/legal" className="hover:text-on-surface">Политика и оферта</a>
-            <a href="mailto:nadoohelp@mail.ru" className="hover:text-on-surface">nadoohelp@mail.ru</a>
-            <a href="#download" className="hover:text-on-surface">Скачать</a>
+            <a href="/legal" className="hover:text-on-surface">{t('landing.footer.legal')}</a>
+            <a href="mailto:nadoohelp@mail.ru" className="hover:text-on-surface">{t('landing.footer.email')}</a>
+            <a href="#download" className="hover:text-on-surface">{t('landing.footer.download')}</a>
           </div>
         </div>
       </footer>

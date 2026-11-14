@@ -45,7 +45,27 @@ export function mediaSrcForDisplay(url: string | undefined | null): string | und
   return u
 }
 
-/** Ключ для сопоставления загрузок: `…/v1/uploads/id.ext` независимо от origin. */
+/** Максимум фото/видео в объявлении и на актах сделки. */
+export const MAX_LISTING_MEDIA = 10
+
+/**
+ * Текст для карточки: настоящее описание, а не служебная строка «Категория: …».
+ */
+export function listingPublicBlurb(description?: string | null): string {
+  if (!description) return ''
+  const blocks = description.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
+  const last = blocks[blocks.length - 1] ?? ''
+  if (last && !/^Категория:\s/i.test(last)) {
+    const line = last.split('\n').find((l) => l.trim() && !/^\S+:\s/.test(l.trim()))
+    if (line?.trim()) return line.trim()
+    if (!last.includes(':')) return last.split('\n')[0].trim()
+  }
+  const line = description.split('\n').find((l) => {
+    const t = l.trim()
+    return t && !/^\S+:\s/.test(t)
+  })
+  return line?.trim() ?? ''
+}
 function uploadStorageKey(u: string): string {
   const t = u.trim()
   const i = t.indexOf('/v1/uploads/')

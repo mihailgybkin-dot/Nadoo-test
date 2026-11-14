@@ -1,449 +1,392 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useEffect, useCallback } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
+import { GradientButton } from '../ui/GradientButton'
+import { WalletMethodIcon, walletMethodTitle, type WalletPayoutRow } from '../components/PayoutMethodPicker'
+import { isSbpWalletRow } from '../lib/sbpBanks'
 
-type TxKind = 'income' | 'expense' | 'frozen'
-type Tx = {
-  id: string
-  kind: TxKind
-  emoji: string
-  iconName: string
-  title: string
-  subtitle: string
-  date: string
-  amount: number
-  isFrozen?: boolean
-}
+type CardRow = WalletPayoutRow
 
-type LedgerRow = {
-  id: string
-  direction: string
-  category: string
-  title: string
-  amount_rub: string
-  created_at: string
-  deal_id?: string
-  task_listing_id?: string
-  rental_listing_id?: string
-}
-
-function ledgerCategoryMeta(category: string): { emoji: string; iconName: string; subtitle: string } {
-  switch (category) {
-    case 'TASK_ESCROW_FREEZE':
-      return { emoji: '🔒', iconName: 'lock', subtitle: 'Заморозка под задание' }
-    case 'NOMINAL_ESCROW_HELD':
-      return { emoji: '🔒', iconName: 'lock', subtitle: 'Эскроу (номинальный счёт)' }
-    case 'TASK_ESCROW_RELEASE':
-      return { emoji: '🔓', iconName: 'lock_open', subtitle: 'Возврат из заморозки' }
-    case 'TASK_PAY_OUT':
-      return { emoji: '💸', iconName: 'payments', subtitle: 'Оплата по заданию' }
-    case 'TASK_EARN':
-      return { emoji: '💰', iconName: 'savings', subtitle: 'Вознаграждение' }
-    case 'RENTAL_ESCROW_FREEZE':
-      return { emoji: '🔒', iconName: 'lock', subtitle: 'Заморозка под аренду' }
-    case 'RENTAL_FIRST_PERIOD_PAYOUT':
-      return { emoji: '📤', iconName: 'outbox', subtitle: 'Аренда: первый период' }
-    case 'RENTAL_EARN':
-      return { emoji: '💰', iconName: 'savings', subtitle: 'Доход от аренды' }
-    case 'RENTAL_DEPOSIT_RELEASE':
-      return { emoji: '🔓', iconName: 'lock_open', subtitle: 'Возврат залога' }
-    case 'RENTAL_ESCROW_RELEASE':
-      return { emoji: '🔓', iconName: 'lock_open', subtitle: 'Разморозка (аренда)' }
-    case 'RENTAL_BUYOUT':
-      return { emoji: '🏷️', iconName: 'sell', subtitle: 'Выкуп' }
-    case 'RENTAL_BUYOUT_IN':
-      return { emoji: '💵', iconName: 'attach_money', subtitle: 'Оплата выкупа' }
-    case 'SERVICE_FEE':
-      return { emoji: '📋', iconName: 'receipt_long', subtitle: 'Сервисный сбор' }
-    default:
-      return { emoji: '💳', iconName: 'wallet', subtitle: 'Операция' }
-  }
-}
-
-function ledgerRowToTx(row: LedgerRow): Tx {
-  const isCredit = row.direction === 'CREDIT'
-  const meta = ledgerCategoryMeta(row.category)
-  const amt = parseFloat(String(row.amount_rub).replace(',', '.'))
-  const d = new Date(row.created_at)
-  const dateStr = Number.isFinite(d.getTime())
-    ? d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : row.created_at
-  return {
-    id: row.id,
-    kind: isCredit ? 'income' : 'expense',
-    emoji: meta.emoji,
-    iconName: meta.iconName,
-    title: row.title?.trim() || meta.subtitle,
-    subtitle: meta.subtitle,
-    date: dateStr,
-    amount: Number.isFinite(amt) ? Math.abs(amt) : 0,
-  }
-}
-
-type FrozenHold = {
-  kind: string
-  task_listing_id?: string
-  amount_rub: string
-  title: string
-  deal_id?: string
-  rental_listing_id?: string
-  deposit_rub?: string
-  first_period_rub?: string
-  delivery_rub?: string
-  first_period_paid?: boolean
-  delivery_fee_paid?: boolean
+type Earnings = {
+  earned_today_rub?: string
+  earned_week_rub?: string
+  earned_month_rub?: string
+  earned_all_time_rub?: string
+  payout_destination_ok?: boolean
+  hint?: string
 }
 
 function fmt(n: number): string {
   return Math.abs(n).toLocaleString('ru-RU')
 }
 
-/** Название объявления без служебных полей (режим, город и т.д.) — для старых ответов API. */
-function frozenHoldListingTitle(h: FrozenHold): string {
-  const raw = (h.title ?? '').trim()
-  if (!raw) return h.kind === 'rental_escrow' ? 'Аренда' : 'Задание'
-  const fromLine = raw.match(/(?:^|\n)\s*Название:\s*(.+?)(?:\n|$)/i)
-  if (fromLine?.[1]) return fromLine[1].trim() || 'Задание'
-  const fromFlat = raw.match(/^Название:\s*(.+?)(?:\s+Категория:|\s+Режим:|\s+Город:|$)/i)
-  if (fromFlat?.[1]) return fromFlat[1].trim() || 'Задание'
-  if (h.kind === 'task_escrow') {
-    const stripped = raw
-      .replace(/^Название:\s*/i, '')
-      .split(/\s+(?:Категория|Режим|Город):/i)[0]
-      .trim()
-    return stripped || 'Задание'
-  }
-  return raw
-}
-
-function QuickActionButton({
-  icon,
-  label,
-  to,
-  onClick,
-}: {
-  icon: string
-  label: string
-  to?: string
-  onClick?: () => void
-}) {
-  const inner = (
-    <>
-      <span className="w-14 h-14 rounded-full glass-panel flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-surface transition-all shadow-lg border border-primary/20">
-        <Icon name={icon} size={26} weight={300} />
-      </span>
-      <span className="text-[10px] uppercase font-bold tracking-widest text-on-surface-variant">{label}</span>
-    </>
-  )
-  if (to) {
-    return (
-      <Link to={to} onClick={onClick} className="flex flex-col items-center gap-2 group">
-        {inner}
-      </Link>
-    )
-  }
-  return (
-    <button type="button" onClick={onClick} className="flex flex-col items-center gap-2 group">
-      {inner}
-    </button>
-  )
+function parseRub(s?: string): number {
+  const n = parseFloat(String(s ?? '0').replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
 }
 
 export default function Wallet() {
+  const { t } = useTranslation()
   const { token } = useAuth()
-  const [balanceRub, setBalanceRub] = useState(0)
-  const [frozenRub, setFrozenRub] = useState(0)
-  const [portfolioTotalRub, setPortfolioTotalRub] = useState(0)
-  const [frozenHolds, setFrozenHolds] = useState<FrozenHold[]>([])
-  const [txFilter, setTxFilter] = useState<'all' | 'income' | 'expense'>('all')
-  const [frozenOpen, setFrozenOpen] = useState(false)
-  const [monthIncomeRub, setMonthIncomeRub] = useState(0)
-  const [monthExpenseRub, setMonthExpenseRub] = useState(0)
-  const [ledgerRaw, setLedgerRaw] = useState<LedgerRow[]>([])
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [earnings, setEarnings] = useState<Earnings | null>(null)
+  const [cards, setCards] = useState<CardRow[]>([])
+  const [demoCards, setDemoCards] = useState<CardRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [bindLoading, setBindLoading] = useState(false)
+  const [bindError, setBindError] = useState('')
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [sbpOpen, setSbpOpen] = useState(false)
+  const [sbpPhone, setSbpPhone] = useState('')
+  const [sbpBankId, setSbpBankId] = useState('')
+  const [sbpBanks, setSbpBanks] = useState<Array<{ id: string; name: string }>>([])
 
-  const loadWallet = useCallback(() => {
+  const DEMO_CARD: CardRow = {
+    id: 'demo-card',
+    attached: true,
+    last4: '4444',
+    title: t('wallet.cardTitle', { last4: '4444' }),
+    is_primary: true,
+  }
+
+  const demoMode = searchParams.get('demo_card') === '1'
+  const visibleCards = cards.length > 0 ? cards : demoCards
+
+  const load = useCallback(() => {
     if (!token) {
       setLoading(false)
       return
     }
-    api
-      .get<{
-        balance_rub?: string
-        frozen_balance_rub?: string
-        portfolio_total_rub?: string
-        frozen_holds?: FrozenHold[]
-        wallet_month_income_rub?: string
-        wallet_month_expense_rub?: string
-      }>('/v1/users/me')
-      .then((m) => {
-        const raw = m.balance_rub != null ? String(m.balance_rub).replace(',', '.') : '0'
-        const n = parseFloat(raw)
-        setBalanceRub(Number.isFinite(n) ? n : 0)
-        const fr = m.frozen_balance_rub != null ? String(m.frozen_balance_rub).replace(',', '.') : '0'
-        const fn = parseFloat(fr)
-        setFrozenRub(Number.isFinite(fn) ? fn : 0)
-        const ptRaw = m.portfolio_total_rub != null ? String(m.portfolio_total_rub).replace(',', '.') : ''
-        const pt = parseFloat(ptRaw)
-        setPortfolioTotalRub(
-          Number.isFinite(pt) ? pt : (Number.isFinite(n) ? n : 0) + (Number.isFinite(fn) ? fn : 0),
-        )
-        setFrozenHolds(Array.isArray(m.frozen_holds) ? m.frozen_holds : [])
-        const inc = m.wallet_month_income_rub != null ? parseFloat(String(m.wallet_month_income_rub).replace(',', '.')) : 0
-        const exp = m.wallet_month_expense_rub != null ? parseFloat(String(m.wallet_month_expense_rub).replace(',', '.')) : 0
-        setMonthIncomeRub(Number.isFinite(inc) ? inc : 0)
-        setMonthExpenseRub(Number.isFinite(exp) ? exp : 0)
-      })
-      .catch(() => {
-        setBalanceRub(0)
-        setFrozenRub(0)
-        setPortfolioTotalRub(0)
-        setFrozenHolds([])
-        setMonthIncomeRub(0)
-        setMonthExpenseRub(0)
+    setLoading(true)
+    Promise.all([
+      api.get<Earnings>('/v1/wallet/earnings').catch(() => null),
+      api.get<{ cards?: CardRow[] }>('/v1/wallet/cards').catch(() => ({ cards: [] })),
+      api.get<{ banks?: Array<{ id: string; name: string }> }>('/v1/wallet/sbp-banks').catch(() => ({ banks: [] })),
+    ])
+      .then(([earn, cardsRes, banksRes]) => {
+        setEarnings(earn)
+        setCards(Array.isArray(cardsRes?.cards) ? cardsRes.cards : [])
+        const banks = Array.isArray(banksRes?.banks) ? banksRes.banks : []
+        setSbpBanks(banks)
+        if (banks[0]?.id) setSbpBankId((prev) => prev || banks[0].id)
       })
       .finally(() => setLoading(false))
   }, [token])
 
-  const loadLedger = useCallback(() => {
-    if (!token) return
-    api
-      .get<LedgerRow[]>('/v1/users/me/wallet-ledger?limit=120')
-      .then((rows) => setLedgerRaw(Array.isArray(rows) ? rows : []))
-      .catch(() => setLedgerRaw([]))
-  }, [token])
+  useEffect(() => {
+    load()
+  }, [load])
 
   useEffect(() => {
-    if (!token) return
-    loadWallet()
-    loadLedger()
-  }, [token, loadWallet, loadLedger])
+    if (demoMode && cards.length === 0) {
+      setDemoCards([DEMO_CARD])
+    }
+  }, [demoMode, cards.length])
 
   useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible' && token) {
-        loadWallet()
-        loadLedger()
+    const bind = searchParams.get('card_bind')
+    if (bind !== 'done' && bind !== 'fail') {
+      return
+    }
+    const orderId = searchParams.get('paygine_order') || searchParams.get('id')
+    const next = new URLSearchParams(searchParams)
+    next.delete('card_bind')
+    next.delete('paygine_order')
+    next.delete('id')
+    setSearchParams(next, { replace: true })
+
+    if (bind === 'fail') {
+      setError(t('wallet.bindFail'))
+      return
+    }
+
+    const finish = async () => {
+      if (orderId) {
+        try {
+          const res = await api.post<{ attached?: boolean; pending?: boolean; message?: string }>(
+            '/v1/wallet/card/bind/complete',
+            { order_id: orderId },
+          )
+          if (res?.attached) {
+            setInfo(t('wallet.cardBound'))
+          } else if (res?.pending) {
+            setInfo(res.message || t('wallet.cardBound'))
+          }
+        } catch (e) {
+          setError(e instanceof Error ? e.message : t('wallet.bindFail'))
+        }
+      } else {
+        setInfo(t('wallet.cardBound'))
       }
+      load()
     }
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [token, loadWallet, loadLedger])
+    void finish()
+  }, [searchParams, setSearchParams, load, t])
 
-  const ledgerTxs = useMemo(() => ledgerRaw.map(ledgerRowToTx), [ledgerRaw])
-  const filteredTx = ledgerTxs.filter((tx) => {
-    if (txFilter === 'income') return tx.kind === 'income'
-    if (txFilter === 'expense') return tx.kind === 'expense'
-    return true
-  })
+  const saveSbp = async () => {
+    setError('')
+    try {
+      await api.post('/v1/wallet/sbp', { phone: sbpPhone.replace(/\D/g, ''), bank_id: sbpBankId, make_primary: true })
+      setInfo(t('wallet.sbpSaved'))
+      setSbpOpen(false)
+      load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('wallet.sbpSaveFail'))
+    }
+  }
+
+  const bindCard = async () => {
+    setError('')
+    setBindError('')
+    setBindLoading(true)
+    try {
+      const res = await api.post<{ confirmation_url?: string; attached?: boolean; message?: string }>(
+        '/v1/wallet/card/bind',
+        {},
+      )
+      const url = res?.confirmation_url?.trim()
+      if (url) {
+        window.location.assign(url)
+        return
+      }
+      if (res?.attached) {
+        setInfo(t('wallet.cardBound'))
+        load()
+        return
+      }
+      const fail = res?.message?.trim() || t('wallet.bindFail')
+      setBindError(fail)
+      setError(fail)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : t('wallet.bindError')
+      const fail =
+        msg.includes('автоплатеж') || msg.includes('forbidden') || msg.includes('permission')
+          ? msg
+          : t('wallet.bindErrorSuffix', { msg })
+      setBindError(fail)
+      setError(fail)
+    } finally {
+      setBindLoading(false)
+    }
+  }
+
+  const setPrimary = async (id: string) => {
+    if (id === DEMO_CARD.id) return
+    setError('')
+    try {
+      await api.post(`/v1/wallet/cards/${id}/primary`, {})
+      setInfo(t('wallet.cardPrimaryUpdated'))
+      load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('wallet.selectFail'))
+    }
+  }
+
+  const detach = async (id: string) => {
+    setError('')
+    if (id === DEMO_CARD.id) {
+      setDemoCards([])
+      setInfo(t('wallet.cardRemoved'))
+      return
+    }
+    try {
+      await api.delete(`/v1/wallet/cards/${id}`)
+      setInfo(t('wallet.cardRemoved'))
+      load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('wallet.removeFail'))
+    }
+  }
 
   if (!token) {
     return (
       <div className="px-5 py-10 text-center">
-        <Icon name="wallet" size={64} className="text-on-surface-variant/40 mx-auto block mb-3" />
-        <p className="text-on-surface-variant mb-4">Кошелёк доступен только авторизованным</p>
-        <Link
-          to="/app/auth/register-request"
-          className="inline-flex items-center gap-2 bg-gradient-cta shadow-cta text-white rounded-card px-5 py-3 font-bold text-sm"
-        >
-          <Icon name="login" size={18} /> Войти
+        <Icon name="account_circle" size={64} className="text-on-surface-variant/40 mx-auto block mb-3" />
+        <p className="text-on-surface font-bold mb-2">{t('wallet.title')}</p>
+        <p className="text-sm text-on-surface-variant mb-4">{t('wallet.loginToContinue')}</p>
+        <Link to="/app/login" className="text-secondary font-bold text-sm">
+          {t('wallet.loginArrow')}
         </Link>
       </div>
     )
   }
 
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner />
+      </div>
+    )
+  }
+
+  const today = parseRub(earnings?.earned_today_rub)
+  const week = parseRub(earnings?.earned_week_rub)
+  const month = parseRub(earnings?.earned_month_rub)
+  const allTime = parseRub(earnings?.earned_all_time_rub)
+
   return (
-    <div className="px-container-padding pt-4 pb-8 space-y-lg max-w-md mx-auto w-full">
-      {/* Balance Card — большая «карта» с CTA-градиентом */}
-      <section className="rounded-sheet p-lg relative overflow-hidden bg-gradient-cta shadow-cta text-white border border-white/10">
-        <div className="relative z-10">
-          <p className="text-white/80 text-sm mb-1">Доступный баланс</p>
-          <h2 className="headline text-[34px] font-extrabold leading-none mb-3">
-            {loading ? '—' : `${fmt(balanceRub)} ₽`}
-          </h2>
-          <div className="flex justify-between items-center bg-black/20 rounded-card p-gutter backdrop-blur-md border border-white/5">
-            <span className="text-white/90 text-sm">Заморожено в сделках</span>
-            <span className="text-sm font-bold">{fmt(frozenRub)} ₽</span>
-          </div>
-          {portfolioTotalRub > 0 && (
-            <p className="text-xs text-white/60 mt-2">
-              Всего на счёте: <span className="text-white font-semibold">{fmt(portfolioTotalRub)} ₽</span>
-            </p>
-          )}
-        </div>
-        <div className="absolute -top-10 -right-10 w-32 h-32 bg-secondary rounded-full blur-[60px] opacity-20" />
-        <div className="absolute -bottom-12 -left-8 w-28 h-28 bg-primary rounded-full blur-[60px] opacity-15" />
-      </section>
+    <div className="px-container-padding py-lg space-y-lg pb-28">
+      <header>
+        <h1 className="headline text-2xl font-extrabold text-on-surface uppercase tracking-tight">
+          {t('wallet.title')}
+        </h1>
+        <p className="text-xs text-on-surface-variant mt-1">{t('wallet.earningsHint')}</p>
+      </header>
 
-      {/* Quick Actions */}
-      <section className="flex justify-center gap-xl py-2">
-        <QuickActionButton
-          icon="arrow_downward"
-          label="Пополнить"
-          to="/app/wallet/topup"
-        />
-        <QuickActionButton icon="payments" label="Вывести" to="/app/wallet/withdraw" />
-      </section>
+      {info && (
+        <div className="glass-panel rounded-card p-md text-sm text-secondary border border-secondary/30">{info}</div>
+      )}
+      {error && (
+        <div className="glass-panel rounded-card p-md text-sm text-red-300 border border-red-500/30">{error}</div>
+      )}
 
-      {/* Месячная статистика — две карточки */}
-      <section className="grid grid-cols-2 gap-gutter">
-        <div className="glass-panel rounded-card p-md flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-9 h-9 rounded-inner bg-secondary/10 flex items-center justify-center text-secondary border border-secondary/20 shrink-0">
-              <Icon name="trending_up" size={18} />
-            </span>
-            <span className="text-xs font-bold text-on-surface truncate">Доход / месяц</span>
-          </div>
-          <span className="text-sm font-extrabold text-secondary whitespace-nowrap">{fmt(monthIncomeRub)} ₽</span>
+      <section className="glass-panel rounded-card p-md glow-cyan space-y-3">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+          {t('wallet.earned')}
+        </p>
+        <div className="flex items-baseline gap-1">
+          <span className="text-2xl font-black headline text-secondary">{fmt(allTime)}</span>
+          <span className="text-xs font-bold text-secondary/70">₽ · {t('wallet.periodAll')}</span>
         </div>
-        <div className="glass-panel rounded-card p-md flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-9 h-9 rounded-inner bg-tertiary/10 flex items-center justify-center text-tertiary border border-tertiary/20 shrink-0">
-              <Icon name="trending_down" size={18} />
-            </span>
-            <span className="text-xs font-bold text-on-surface truncate">Расход / месяц</span>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-surface-container-highest/60 p-3 text-center">
+            <p className="text-[10px] uppercase text-on-surface-variant mb-1">{t('wallet.periodDay')}</p>
+            <p className="text-lg font-black text-secondary">{fmt(today)} ₽</p>
           </div>
-          <span className="text-sm font-extrabold text-tertiary whitespace-nowrap">{fmt(monthExpenseRub)} ₽</span>
+          <div className="rounded-xl bg-surface-container-highest/60 p-3 text-center">
+            <p className="text-[10px] uppercase text-on-surface-variant mb-1">{t('wallet.periodWeek')}</p>
+            <p className="text-lg font-black text-secondary">{fmt(week)} ₽</p>
+          </div>
+          <div className="rounded-xl bg-surface-container-highest/60 p-3 text-center">
+            <p className="text-[10px] uppercase text-on-surface-variant mb-1">{t('wallet.periodMonth')}</p>
+            <p className="text-lg font-black text-secondary">{fmt(month)} ₽</p>
+          </div>
         </div>
-      </section>
-
-      {/* Заморозка */}
-      <section className="glass-panel rounded-card p-md">
-        <button
-          type="button"
-          onClick={() => setFrozenOpen((o) => !o)}
-          className="w-full flex items-center justify-between"
+        <p className="text-xs text-on-surface-variant leading-relaxed">
+          {earnings?.hint || t('wallet.autoPayoutHint')}
+        </p>
+        {!earnings?.payout_destination_ok && (
+          <Link
+            to="/app/wallet/beneficiary"
+            className="block text-center py-3 rounded-card border border-amber-500/40 text-amber-200 font-bold text-sm"
+          >
+            {t('wallet.fillPayoutRequisites')}
+          </Link>
+        )}
+        <Link
+          to="/app/profile"
+          className="block text-center py-3 rounded-card border border-white/10 text-on-surface font-bold text-sm"
         >
-          <div className="flex items-center gap-md">
-            <span className="w-10 h-10 rounded-inner bg-surface-container-highest flex items-center justify-center text-on-surface-variant border border-white/5">
-              <Icon name="lock" size={20} />
-            </span>
-            <div className="text-left">
-              <p className="text-sm font-bold text-on-surface">Заморожено</p>
-              <p className="text-[11px] text-on-surface-variant">
-                {frozenHolds.length > 0 ? `${frozenHolds.length} позиций` : 'Нет заморозок'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-base font-extrabold text-on-surface">{fmt(frozenRub)} ₽</span>
-            <Icon
-              name="keyboard_arrow_down"
-              size={20}
-              className={`text-on-surface-variant/60 transition-transform ${frozenOpen ? 'rotate-180' : ''}`}
-            />
-          </div>
-        </button>
+          {t('wallet.profile')}
+        </Link>
+      </section>
 
-        {frozenOpen && (
-          <div className="pt-md mt-md border-t border-white/5 space-y-2">
-            {frozenHolds.length === 0 ? (
-              <p className="text-xs text-on-surface-variant">Нет замороженных средств</p>
-            ) : (
-              frozenHolds.map((h, i) => {
-                const amt = parseFloat(String(h.amount_rub).replace(',', '.'))
-                const amount = Number.isFinite(amt) ? amt : 0
-                const to = h.deal_id
-                  ? `/app/deals/${h.deal_id}`
-                  : h.task_listing_id
-                  ? `/app/tasks/${h.task_listing_id}`
-                  : '#'
-                return (
-                  <Link
-                    key={`${h.kind}-${h.deal_id ?? h.task_listing_id ?? i}`}
-                    to={to}
-                    className="flex items-start justify-between gap-3 hover:bg-white/[0.04] rounded-inner p-2 -mx-2 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-on-surface line-clamp-2 leading-tight">
-                        {frozenHoldListingTitle(h)}
-                      </p>
-                      <p className="text-[10px] text-primary mt-0.5">
-                        {h.deal_id ? 'Открыть сделку →' : 'Открыть объявление →'}
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold text-tertiary whitespace-nowrap shrink-0">
-                      −{fmt(amount)} ₽
-                    </span>
-                  </Link>
-                )
-              })
-            )}
+      <section className="space-y-sm">
+        <div className="flex items-center justify-between px-1">
+          <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60">
+            {t('wallet.myMethods')}
+          </label>
+          <button
+            type="button"
+            onClick={() => setSbpOpen((v) => !v)}
+            className="text-xs font-bold text-secondary"
+          >
+            {t('wallet.addSbp')}
+          </button>
+        </div>
+        {bindError && (
+          <p className="px-1 text-sm text-red-300">{bindError}</p>
+        )}
+
+        {sbpOpen && (
+          <div className="glass-panel rounded-card p-md space-y-2">
+            <input
+              value={sbpPhone}
+              onChange={(e) => setSbpPhone(e.target.value)}
+              placeholder={t('wallet.sbpPhone')}
+              inputMode="tel"
+              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+            />
+            <select
+              value={sbpBankId}
+              onChange={(e) => setSbpBankId(e.target.value)}
+              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+            >
+              {sbpBanks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void saveSbp()}
+              className="w-full py-2 rounded-card bg-secondary/20 text-secondary text-xs font-bold"
+            >
+              {t('wallet.saveSbpPrimary')}
+            </button>
           </div>
         )}
-      </section>
 
-      {/* История транзакций */}
-      <section>
-        <div className="flex items-center justify-between mb-md">
-          <h3 className="headline text-2xl font-extrabold text-on-surface tracking-tight">История операций</h3>
-        </div>
-        {/* Фильтры */}
-        <div className="flex gap-2 mb-md">
-          {(['all', 'income', 'expense'] as const).map((f) => {
-            const labels = { all: 'Все', income: 'Доходы', expense: 'Расходы' }
-            const isAct = txFilter === f
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setTxFilter(f)}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all border ${
-                  isAct
-                    ? 'bg-primary text-on-primary border-primary'
-                    : 'bg-surface-container-highest text-on-surface-variant border-white/5 hover:bg-white/5'
-                }`}
-              >
-                {labels[f]}
-              </button>
-            )
-          })}
-        </div>
-
-        {loading ? (
-          <div className="flex justify-center py-6"><Spinner /></div>
-        ) : filteredTx.length === 0 ? (
-          <div className="glass-panel rounded-card p-md text-center">
-            <p className="text-sm text-on-surface-variant">Нет операций</p>
+        {visibleCards.length === 0 ? (
+          <div className="glass-panel rounded-card p-md space-y-3">
+            <p className="text-sm text-on-surface-variant">{t('wallet.noCard')}</p>
+            <GradientButton variant="cta" size="sm" fullWidth disabled={bindLoading} onClick={() => void bindCard()}>
+              {bindLoading ? t('wallet.loading') : t('wallet.addCard')}
+            </GradientButton>
           </div>
         ) : (
           <div className="space-y-2">
-            {filteredTx.map((tx) => {
-              const isIncome = tx.kind === 'income'
-              const sign = isIncome ? '+' : '−'
-              const amountColor = isIncome ? 'text-secondary' : 'text-on-surface'
-              const iconBgClass = isIncome
-                ? 'bg-secondary/10 text-secondary border-secondary/20'
-                : 'bg-surface-container-highest text-on-surface-variant border-white/5'
-              return (
-                <div
-                  key={tx.id}
-                  className={`flex items-center justify-between p-md glass-panel rounded-card ${
-                    isIncome ? 'glow-cyan' : ''
-                  }`}
-                >
-                  <div className="flex items-center gap-md min-w-0">
-                    <span className={`w-10 h-10 rounded-inner flex items-center justify-center border shrink-0 ${iconBgClass}`}>
-                      <Icon name={tx.iconName} size={20} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-on-surface line-clamp-1">{tx.title}</p>
-                      <p className="text-[10px] text-on-surface-variant uppercase tracking-wide">{tx.subtitle}</p>
-                      <p className="text-[10px] text-on-surface-variant/70 mt-0.5">{tx.date}</p>
-                    </div>
-                  </div>
-                  <span className={`text-sm font-extrabold whitespace-nowrap ${amountColor}`}>
-                    {sign} {fmt(tx.amount)} ₽
-                  </span>
+            {visibleCards.map((c) => (
+              <div
+                key={c.id}
+                className={`glass-panel rounded-card p-md flex items-center gap-3 border ${
+                  c.is_primary ? 'border-secondary/50' : 'border-transparent'
+                }`}
+              >
+                <WalletMethodIcon row={c} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-on-surface truncate">{walletMethodTitle(c, t)}</p>
+                  {c.is_primary && (
+                    <p className="text-[11px] text-on-surface-variant">{t('wallet.primary')}</p>
+                  )}
                 </div>
-              )
-            })}
+                <div className="flex flex-col gap-1.5 items-end shrink-0">
+                  {!c.is_primary && (
+                    <button
+                      type="button"
+                      onClick={() => void setPrimary(c.id)}
+                      className="text-[11px] font-bold text-secondary"
+                    >
+                      {t('wallet.makePrimary')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(isSbpWalletRow(c) ? t('wallet.unbindSbpConfirm') : t('wallet.unbindConfirm'))) {
+                        void detach(c.id)
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-red-300 border border-red-400/40 bg-red-500/10"
+                  >
+                    {t('wallet.unbind')}
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              disabled={bindLoading}
+              onClick={() => void bindCard()}
+              className="w-full glass-panel rounded-card p-md text-sm font-bold text-secondary border border-dashed border-secondary/30 disabled:opacity-50"
+            >
+              {bindLoading ? t('wallet.loading') : t('wallet.addCard')}
+            </button>
           </div>
         )}
       </section>

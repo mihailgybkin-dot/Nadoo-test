@@ -16,7 +16,13 @@ public interface AppNotificationRepository extends JpaRepository<AppNotification
     List<AppNotification> findByUserIdOrderByCreatedAtDesc(UUID userId);
     long countByUserIdAndReadAtIsNull(UUID userId);
 
+    boolean existsByUserIdAndTypeAndPayloadJson(UUID userId, String type, String payloadJson);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE AppNotification n SET n.readAt = :now WHERE n.userId = :userId AND n.readAt IS NULL")
     int markAllReadForUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM AppNotification n WHERE n.payloadJson LIKE CONCAT('%', :dealId, '%')")
+    int deleteByPayloadContainingDealId(@Param("dealId") String dealId);
 }

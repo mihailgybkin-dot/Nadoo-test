@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { registerPushIfEnabled } from '../lib/pushNotifications'
 import { warmupHeroBase } from '../lib/heroAssetPreloader'
-import { cancelAllHeroGlbLoads, releaseAccessoryGlbs } from '../lib/heroGlbLoader'
+import { cancelAccessoryHeroGlbLoads, releaseAccessoryGlbs } from '../lib/heroGlbLoader'
 import AppHeader from './AppHeader'
 import BottomNav from './BottomNav'
 import ChildBottomNav from './ChildBottomNav'
@@ -56,7 +56,7 @@ export default function Layout() {
     prevPathRef.current = cur
     if (prev.startsWith('/app/nado-market') && !cur.startsWith('/app/nado-market')) {
       const mascot = (profile?.child_mascot ?? 'fox').trim().toLowerCase()
-      cancelAllHeroGlbLoads()
+      cancelAccessoryHeroGlbLoads(mascot)
       releaseAccessoryGlbs(mascot)
     }
   }, [location.pathname, profile?.child_mascot])

@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object {
@@ -9,9 +10,9 @@ $infra = @{}; Get-Content (Join-Path (Resolve-Path (Join-Path $DeployRoot '..\..
 $secret = $infra['EMAIL_RELAY_SECRET']
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 $localConf = Join-Path $env:TEMP 'nadoo.ru.conf'
 $text = [IO.File]::ReadAllText((Join-Path $DeployRoot 'nginx\nadoo.ru.conf')) -replace "`r`n","`n" -replace "`r","`n"
 $text = $text -replace 'unix:/run/php/php-fpm.sock','unix:/run/php/php8.5-fpm.sock'
@@ -29,7 +30,7 @@ return [
 "@
 $localPhp = Join-Path $env:TEMP 'email-config.php'
 [IO.File]::WriteAllText($localPhp, $phpConfig, [Text.UTF8Encoding]::new($false))
-$sf2 = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf2 = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf2.SessionId -Path $localPhp -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf2.SessionId | Out-Null
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { Map2GIS, type Map2GISMarker } from '../components/map/Map2GIS'
 import { TaskDealPanel, isTaskDeal, type TaskDeal } from '../components/TaskDealPanel'
@@ -10,6 +11,7 @@ import { pickDealForTaskListing } from '../lib/taskDealPick'
 import { Icon } from '../ui/Icon'
 import { NadooCategoryGlyph } from '../ui/NadooCategoryGlyph'
 import { Spinner } from '../ui/Spinner'
+import { ListingCarousel } from '../components/ListingCarousel'
 
 type RentalSummary = {
   id: string
@@ -47,34 +49,42 @@ const DEFAULT_ZOOM = 12
 const ALL_BBOX = { lat_min: 35, lat_max: 82, lon_min: 19, lon_max: 180 }
 const MAP_FALLBACK_EACH = 20
 
-const TASK_CATEGORY_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Любая категория' },
-  { value: 'repair', label: 'Ремонт' },
-  { value: 'driver', label: 'Водитель' },
-  { value: 'cleaning', label: 'Уборка' },
-  { value: 'moving', label: 'Переезд' },
-  { value: 'it', label: 'IT' },
-  { value: 'elderly', label: 'Уход' },
-  { value: 'garden', label: 'Сад' },
-  { value: 'other', label: 'Другое' },
+const TASK_CATEGORY_OPTIONS: { value: string; labelKey: string }[] = [
+  { value: '', labelKey: 'categories.any' },
+  { value: 'repair', labelKey: 'categories.repair' },
+  { value: 'driver', labelKey: 'categories.driver' },
+  { value: 'cleaning', labelKey: 'categories.cleaning' },
+  { value: 'moving', labelKey: 'categories.moving' },
+  { value: 'it', labelKey: 'IT' },
+  { value: 'elderly', labelKey: 'categories.elderly' },
+  { value: 'garden', labelKey: 'categories.garden' },
+  { value: 'other', labelKey: 'categories.other' },
 ]
 
-const RENTAL_CATEGORY_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'Любая категория' },
-  { value: 'tools', label: 'Инструменты' },
-  { value: 'car', label: 'Авто' },
-  { value: 'moto', label: 'Мото' },
-  { value: 'electronics', label: 'Электроника' },
-  { value: 'home', label: 'Дом' },
-  { value: 'baby', label: 'Детское' },
-  { value: 'medical', label: 'Медицина' },
-  { value: 'sport', label: 'Спорт' },
-  { value: 'other', label: 'Другое' },
+const RENTAL_CATEGORY_OPTIONS: { value: string; labelKey: string }[] = [
+  { value: '', labelKey: 'categories.any' },
+  { value: 'tools', labelKey: 'categories.tools' },
+  { value: 'car', labelKey: 'categories.car' },
+  { value: 'moto', labelKey: 'categories.moto' },
+  { value: 'electronics', labelKey: 'categories.electronics' },
+  { value: 'home', labelKey: 'categories.home' },
+  { value: 'baby', labelKey: 'categories.baby' },
+  { value: 'medical', labelKey: 'categories.medical' },
+  { value: 'sport', labelKey: 'categories.sport' },
+  { value: 'other', labelKey: 'categories.other' },
 ]
 
 function parseTaskCategory(description: string): string {
   return description.match(/(?:^|\n)Категория:\s*(\w+)/)?.[1] ?? 'other'
 }
+function hourlyRateFromDescription(description?: string): number | null {
+  const line = (description ?? '').match(/(?:^|\n)ЦенаЧас:\s*([^\n]+)/)?.[1]
+    ?? (description ?? '').match(/(?:^|\n)Почасовая:\s*([^\n]+)/)?.[1]
+  if (!line) return null
+  const n = parseInt(line.replace(/\D/g, ''), 10)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 function parseRentalCategory(description?: string): string {
   if (!description) return 'other'
   return description.match(/(?:^|\n)Категория:\s*(\w+)/)?.[1] ?? 'other'
@@ -113,85 +123,85 @@ function childMatchesTaskMinAge(age: number | null, t: TaskSummary): boolean {
   return age >= t.min_age
 }
 
-function TaskCard({ t, onClick }: { t: TaskSummary; onClick: () => void }) {
-  const cat = parseTaskCategory(t.description)
-  const title = t.description.split('\n')[0].replace('Название: ', '') || 'Задание'
-  const preview = mediaSrcForDisplay(listingPreviewUrl(t))
+function TaskCard({ t: task }: { t: TaskSummary }) {
+  const { t } = useTranslation()
+  const cat = parseTaskCategory(task.description)
+  const title = task.description.split('\n')[0].replace('Название: ', '') || t('home.taskFallback')
+  const preview = mediaSrcForDisplay(listingPreviewUrl(task))
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-w-[240px] max-w-[240px] bg-surface-container-low/95 rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 text-left active:scale-[0.98] transition-transform"
-    >
-      <div className="flex gap-3">
-        <div className="w-16 h-16 rounded-inner overflow-hidden shrink-0 bg-surface-container-highest flex items-center justify-center">
-          {preview ? (
-            <img src={preview} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <NadooCategoryGlyph category={cat} kind="task" size={56} />
-          )}
-        </div>
-        <div className="flex flex-col justify-between min-w-0 flex-1">
-          <div>
-            <h3 className="text-[12px] font-semibold text-on-surface truncate uppercase tracking-wide">
-              {title}
-            </h3>
-            <p className="text-[11px] text-on-surface-variant mt-0.5">Задание</p>
-          </div>
-          <span className="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full inline-block w-fit">
-            {t.reward_amount.toLocaleString('ru-RU')} ₽
-          </span>
-        </div>
+    <div className="flex gap-3">
+      <div className="w-16 h-16 rounded-inner overflow-hidden shrink-0 bg-surface-container-highest flex items-center justify-center">
+        {preview ? (
+          <img src={preview} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <NadooCategoryGlyph category={cat} kind="task" size={56} />
+        )}
       </div>
-    </button>
+      <div className="flex flex-col justify-between min-w-0 flex-1">
+        <div>
+          <h3 className="text-[12px] font-semibold text-on-surface truncate uppercase tracking-wide">
+            {title}
+          </h3>
+          <p className="text-[11px] text-on-surface-variant mt-0.5">{t('home.layerTask')}</p>
+        </div>
+        <span className="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full inline-block w-fit">
+          {task.reward_amount.toLocaleString('ru-RU')} ₽
+        </span>
+      </div>
+    </div>
   )
 }
 
-function RentalCard({ r, onClick }: { r: RentalSummary; onClick: () => void }) {
+function RentalCard({ r }: { r: RentalSummary }) {
+  const { t } = useTranslation()
   const cat = parseRentalCategory(r.description)
   const thumb = mediaSrcForDisplay(listingPreviewUrl(r))
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-w-[240px] max-w-[240px] bg-surface-container-low/95 rounded-2xl p-3 border border-white/10 shadow-xl shrink-0 text-left active:scale-[0.98] transition-transform"
-    >
-      <div className="flex gap-3">
-        <div className="w-16 h-16 rounded-inner overflow-hidden shrink-0 bg-surface-container-highest flex items-center justify-center">
-          {thumb ? (
-            <img src={thumb} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <NadooCategoryGlyph category={cat} kind="rental" size={56} />
-          )}
-        </div>
-        <div className="flex flex-col justify-between min-w-0 flex-1">
-          <div>
-            <h3 className="text-[12px] font-semibold text-on-surface truncate uppercase tracking-wide">
-              {r.title}
-            </h3>
-            <p className="text-[11px] text-on-surface-variant mt-0.5">Аренда</p>
-          </div>
-          <span className="bg-secondary/20 text-secondary text-[10px] font-bold px-2 py-0.5 rounded-full inline-block w-fit">
-            {r.price_per_period.toLocaleString('ru-RU')} ₽/день
-          </span>
-        </div>
+    <div className="flex gap-3">
+      <div className="w-16 h-16 rounded-inner overflow-hidden shrink-0 bg-surface-container-highest flex items-center justify-center">
+        {thumb ? (
+          <img src={thumb} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <NadooCategoryGlyph category={cat} kind="rental" size={56} />
+        )}
       </div>
-    </button>
-  )
-}
-
-function HorizontalScroller({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex overflow-x-auto no-scrollbar gap-md px-container-padding pb-1">
-      {children}
+      <div className="flex flex-col justify-between min-w-0 flex-1">
+        <div>
+          <h3 className="text-[12px] font-semibold text-on-surface truncate uppercase tracking-wide">
+            {r.title}
+          </h3>
+          <p className="text-[11px] text-on-surface-variant mt-0.5">{t('home.layerRental')}</p>
+        </div>
+        {(() => {
+          const hourly = hourlyRateFromDescription(r.description)
+          return (
+            <span className="flex flex-wrap gap-1">
+              {hourly != null && (
+                <span className="bg-secondary/20 text-secondary text-[10px] font-bold px-2 py-0.5 rounded-full inline-block w-fit">
+                  {hourly.toLocaleString('ru-RU')} {t('home.perHour')}
+                </span>
+              )}
+              <span className={`${hourly != null ? 'bg-surface-container-highest text-on-surface' : 'bg-secondary/20 text-secondary'} text-[10px] font-bold px-2 py-0.5 rounded-full inline-block w-fit`}>
+                {r.price_per_period.toLocaleString('ru-RU')} {t('home.perDay')}
+              </span>
+            </span>
+          )
+        })()}
+      </div>
     </div>
   )
 }
 
 export default function Home() {
+  const { t } = useTranslation()
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+
+  const catLabel = useCallback(
+    (labelKey: string) => (labelKey.startsWith('categories.') ? t(labelKey) : labelKey),
+    [t],
+  )
 
   const [rentals, setRentals] = useState<RentalSummary[]>([])
   const [tasks, setTasks] = useState<TaskSummary[]>([])
@@ -232,9 +242,10 @@ export default function Home() {
   const categoryOptions = showTasks && !showRentals ? TASK_CATEGORY_OPTIONS : RENTAL_CATEGORY_OPTIONS
   const categoryCompactLabel = useMemo(() => {
     if (!exclusiveCategoryMode) return ''
-    if (!categoryFilter) return 'Любая'
-    return categoryOptions.find((o) => o.value === categoryFilter)?.label ?? 'Кат.'
-  }, [categoryFilter, categoryOptions, exclusiveCategoryMode])
+    if (!categoryFilter) return t('categories.anyShort')
+    const opt = categoryOptions.find((o) => o.value === categoryFilter)
+    return opt ? catLabel(opt.labelKey) : t('categories.catShort')
+  }, [categoryFilter, categoryOptions, exclusiveCategoryMode, t, catLabel])
 
   const homeCategoryWrapRef = useRef<HTMLDivElement>(null)
 
@@ -705,7 +716,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => bumpZoom(1)}
-            aria-label="Приблизить карту"
+            aria-label={t('home.zoomIn')}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-container-low/90 text-on-surface shadow-lg backdrop-blur-md active:scale-95"
           >
             <Icon name="add" size={22} />
@@ -713,7 +724,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => bumpZoom(-1)}
-            aria-label="Отдалить карту"
+            aria-label={t('home.zoomOut')}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-container-low/90 text-on-surface shadow-lg backdrop-blur-md active:scale-95"
           >
             <Icon name="remove" size={22} />
@@ -721,8 +732,8 @@ export default function Home() {
           <button
             type="button"
             onClick={goToMyLocation}
-            aria-label="Моё местоположение"
-            title={geoHint ?? 'Показать моё местоположение на карте'}
+            aria-label={t('home.myLocation')}
+            title={geoHint ?? t('home.myLocationTitle')}
             className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/10 shadow-lg backdrop-blur-md transition-colors active:scale-95 ${
               geoStatus === 'ok' ? 'bg-primary text-on-primary' : 'bg-surface-container-low/90 text-primary'
             }`}
@@ -754,7 +765,7 @@ export default function Home() {
                   onClick={() => setCategoryOpen((v) => !v)}
                   aria-expanded={categoryOpen}
                   aria-haspopup="listbox"
-                  aria-label="Категория"
+                  aria-label={t('home.categoryAria')}
                   className="flex shrink-0 items-center gap-0.5 rounded-inner border border-outline-variant/50 bg-surface-container-highest/90 px-2 py-1.5 text-left transition-transform active:scale-[0.98]"
                 >
                   <Icon name="tune" size={18} className="shrink-0 text-on-surface-variant" />
@@ -775,14 +786,14 @@ export default function Home() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleSearchKey}
-              placeholder="Поиск заданий, аренды..."
+              placeholder={t('home.searchPlaceholder')}
               className="min-w-0 flex-1 border-none bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/50 focus:ring-0"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                aria-label="Очистить"
+                aria-label={t('common.clear')}
                 className="ml-1 shrink-0 text-xl leading-none text-on-surface-variant"
               >
                 ×
@@ -807,7 +818,7 @@ export default function Home() {
                         : 'text-on-surface hover:bg-on-surface/5'
                     }`}
                   >
-                    {o.label}
+                    {catLabel(o.labelKey)}
                   </button>
                 ))}
               </div>
@@ -823,7 +834,7 @@ export default function Home() {
               showTasks ? 'bg-primary/20 text-primary' : 'text-on-surface'
             }`}
           >
-            Задание
+            {t('home.layerTask')}
           </button>
           <button
             type="button"
@@ -832,7 +843,7 @@ export default function Home() {
               showRentals ? 'bg-secondary/20 text-secondary' : 'text-on-surface'
             }`}
           >
-            Аренда
+            {t('home.layerRental')}
           </button>
         </div>
       </div>
@@ -872,15 +883,27 @@ export default function Home() {
               </div>
               <div className="p-2.5">
                 <p className="text-sm font-bold text-on-surface line-clamp-1">{popupRental.title}</p>
-                <p className="text-xs font-bold text-secondary mb-2">
-                  {popupRental.price_per_period.toLocaleString('ru-RU')} ₽/день
-                </p>
+                {(() => {
+                  const hourly = hourlyRateFromDescription(popupRental.description)
+                  return (
+                    <div className="mb-2">
+                      {hourly != null && (
+                        <p className="text-xs font-bold text-secondary">
+                          {hourly.toLocaleString('ru-RU')} {t('home.perHour')}
+                        </p>
+                      )}
+                      <p className={hourly != null ? 'text-[11px] font-semibold text-on-surface' : 'text-xs font-bold text-secondary'}>
+                        {popupRental.price_per_period.toLocaleString('ru-RU')} {t('home.perDay')}
+                      </p>
+                    </div>
+                  )
+                })()}
                 <button
                   type="button"
                   onClick={() => navigate(`/app/rentals/${popupRental.id}`)}
                   className="w-full bg-gradient-cta shadow-cta text-white rounded-lg py-1.5 text-xs font-bold"
                 >
-                  Открыть →
+                  {t('home.openArrow')}
                 </button>
               </div>
             </div>
@@ -888,7 +911,7 @@ export default function Home() {
         }
         if (popupTask) {
           const cat = parseTaskCategory(popupTask.description)
-          const title = popupTask.description.split('\n')[0].replace('Название: ', '') || 'Задание'
+          const title = popupTask.description.split('\n')[0].replace('Название: ', '') || t('home.taskFallback')
           const thumb = mediaSrcForDisplay(listingPreviewUrl(popupTask))
           return (
             <div
@@ -919,7 +942,7 @@ export default function Home() {
                   onClick={() => navigate(`/app/tasks/${popupTask.id}`)}
                   className="w-full bg-gradient-cta shadow-cta text-white rounded-lg py-1.5 text-xs font-bold"
                 >
-                  Открыть →
+                  {t('home.openArrow')}
                 </button>
                 {token && popupTaskActiveDeal && popupTaskCtx?.meId ? (
                   <div className="mt-2 max-h-[min(52vh,380px)] overflow-y-auto text-left" onClick={(e) => e.stopPropagation()}>
@@ -950,20 +973,23 @@ export default function Home() {
               {showsTasks && (
                 <div className="mb-2">
                   <div className="px-container-padding">
-                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">Задание</h2>
+                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">{t('home.layerTask')}</h2>
                   </div>
                   {filteredTasks.length === 0 ? (
-                    <p className="px-container-padding text-sm text-on-surface-variant">Заданий рядом пока нет</p>
+                    <p className="px-container-padding text-sm text-on-surface-variant">{t('home.emptyTasksNearby')}</p>
                   ) : (
-                    <div ref={tasksScrollerRef}>
-                      <HorizontalScroller>
-                        {filteredTasks.map((t) => (
-                          <div key={t.id} data-kind="task" data-lat={t.latitude} data-lng={t.longitude}>
-                            <TaskCard t={t} onClick={() => navigate(`/app/tasks/${t.id}`)} />
-                          </div>
-                        ))}
-                      </HorizontalScroller>
-                    </div>
+                    <ListingCarousel
+                      ref={tasksScrollerRef}
+                      showSoundToggle
+                      items={filteredTasks.map((task) => ({
+                        id: task.id,
+                        href: `/app/tasks/${task.id}`,
+                        kind: 'task',
+                        lat: task.latitude,
+                        lng: task.longitude,
+                        node: <TaskCard t={task} />,
+                      }))}
+                    />
                   )}
                 </div>
               )}
@@ -971,20 +997,23 @@ export default function Home() {
               {showsRentals && (
                 <div>
                   <div className="px-container-padding">
-                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">Аренда</h2>
+                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">{t('home.layerRental')}</h2>
                   </div>
                   {filteredRentals.length === 0 ? (
-                    <p className="px-container-padding text-sm text-on-surface-variant">Объявлений рядом пока нет</p>
+                    <p className="px-container-padding text-sm text-on-surface-variant">{t('home.emptyRentalsNearby')}</p>
                   ) : (
-                    <div ref={rentalsScrollerRef}>
-                      <HorizontalScroller>
-                        {filteredRentals.map((r) => (
-                          <div key={r.id} data-kind="rental" data-lat={r.latitude} data-lng={r.longitude}>
-                            <RentalCard r={r} onClick={() => navigate(`/app/rentals/${r.id}`)} />
-                          </div>
-                        ))}
-                      </HorizontalScroller>
-                    </div>
+                    <ListingCarousel
+                      ref={rentalsScrollerRef}
+                      showSoundToggle={!showsTasks}
+                      items={filteredRentals.map((r) => ({
+                        id: r.id,
+                        href: `/app/rentals/${r.id}`,
+                        kind: 'rental',
+                        lat: r.latitude,
+                        lng: r.longitude,
+                        node: <RentalCard r={r} />,
+                      }))}
+                    />
                   )}
                 </div>
               )}

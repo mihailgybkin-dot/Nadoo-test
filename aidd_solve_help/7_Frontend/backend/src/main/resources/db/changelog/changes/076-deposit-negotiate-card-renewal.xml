@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="076-deposit-claim-negotiation" author="platform">
+        <addColumn tableName="deposit_penalty_claims">
+            <column name="offer_side" type="varchar(16)" defaultValue="landlord">
+                <constraints nullable="false"/>
+            </column>
+            <column name="offer_comment" type="text"/>
+        </addColumn>
+        <comment>open = ждём арендатора; countered = ждём арендодателя; offer_side = кто сделал последнее предложение</comment>
+    </changeSet>
+
+    <changeSet id="076-deal-renewal-payment-id" author="platform">
+        <addColumn tableName="deals">
+            <column name="rental_last_renewal_payment_id" type="varchar(100)"/>
+            <column name="rental_pending_renewal_payment_id" type="varchar(100)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

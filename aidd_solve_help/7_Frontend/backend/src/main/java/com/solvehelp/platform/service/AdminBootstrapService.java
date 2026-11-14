@@ -191,6 +191,17 @@ public class AdminBootstrapService {
         return bootstrapEmailsNormalized().contains(normalizeEmail(email));
     }
 
+    /** Владелец платформы (bootstrap email/телефон из app.admin). */
+    public boolean isPlatformOwner(User user) {
+        if (user == null) {
+            return false;
+        }
+        if (user.getEmail() != null && !user.getEmail().isBlank() && isBootstrapEmail(user.getEmail())) {
+            return true;
+        }
+        return user.getPhone() != null && !user.getPhone().isBlank() && isBootstrapPhone(user.getPhone());
+    }
+
     private Set<String> bootstrapPhoneVariants() {
         Set<String> out = new HashSet<>();
         for (String raw : adminProperties.getBootstrapPhones()) {

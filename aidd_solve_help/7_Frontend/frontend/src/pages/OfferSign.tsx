@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { LegalDocBody } from '../components/LegalDocBody'
 import { findLegalDoc, legalDocViewPath } from '../lib/legalDocs'
@@ -12,6 +13,7 @@ const OFFER_VERSION = '1.1'
 const offerContent = getLegalDocContent('public-offer')
 
 export default function OfferSign() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const returnTo = searchParams.get('return') || '/app/verification'
@@ -47,16 +49,16 @@ export default function OfferSign() {
     setSuccess(false)
     try {
       await api.post('/v1/offers/sign', { document_version: version })
-      setMessage('Оферта подписана. Переходим к следующему шагу…')
+      setMessage(t('offer.signedRedirect'))
       setSuccess(true)
       window.setTimeout(() => {
         navigate(`${returnTo}?offer_signed=1`, { replace: true })
       }, 600)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Ошибка'
+      const msg = err instanceof Error ? err.message : t('offer.error')
       setMessage(
         msg.includes('400') || msg.toLowerCase().includes('bad') || msg.includes('email') || msg.includes('ПДн')
-          ? 'Сначала подтвердите email и примите согласие на ПДн в разделе «Верификация»'
+          ? t('offer.prereqFail')
           : msg,
       )
     } finally {
@@ -68,7 +70,7 @@ export default function OfferSign() {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
         <Spinner size="lg" />
-        <p className="text-sm text-on-surface-variant">Загружаем оферту…</p>
+        <p className="text-sm text-on-surface-variant">{t('offer.loading')}</p>
       </div>
     )
   }
@@ -82,28 +84,28 @@ export default function OfferSign() {
           type="button"
           onClick={() => navigate(returnTo)}
           className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-container-high"
-          aria-label="Назад"
+          aria-label={t('offer.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
         <div className="flex-1 min-w-0">
-          <h1 className="headline text-sm font-extrabold text-on-surface">Подписание оферты</h1>
-          <p className="text-[10px] text-on-surface-variant">Версия {version}</p>
+          <h1 className="headline text-sm font-extrabold text-on-surface">{t('offer.title')}</h1>
+          <p className="text-[10px] text-on-surface-variant">{t('offer.version', { version })}</p>
         </div>
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 max-w-2xl mx-auto w-full">
         <h2 className="headline text-lg font-extrabold text-on-surface mb-3">
-          {offerContent?.title ?? 'Публичная оферта'}
+          {offerContent?.title ?? t('offer.fallbackTitle')}
         </h2>
         {offerContent ? (
           <LegalDocBody docId="public-offer" />
         ) : (
-          <p className="text-sm text-on-surface-variant">Текст оферты временно недоступен.</p>
+          <p className="text-sm text-on-surface-variant">{t('offer.unavailable')}</p>
         )}
         {offerDoc && (
           <Link to={legalDocViewPath(offerDoc)} className="block text-center text-sm text-primary font-semibold mt-4">
-            Открыть на отдельной странице →
+            {t('offer.openSeparate')}
           </Link>
         )}
       </div>
@@ -117,12 +119,10 @@ export default function OfferSign() {
               onChange={(e) => setOfferAccepted(e.target.checked)}
               className="mt-1 h-4 w-4 rounded border-white/20 accent-primary shrink-0"
             />
-            <span className="text-xs text-on-surface-variant leading-relaxed">
-              Ознакомлен с полным текстом оферты и принимаю условия
-            </span>
+            <span className="text-xs text-on-surface-variant leading-relaxed">{t('offer.acceptLabel')}</span>
           </label>
           <GradientButton variant="cta" fullWidth disabled={loading || !offerAccepted} type="submit">
-            {loading ? 'Подписываем…' : 'Подписать'}
+            {loading ? t('offer.signing') : t('offer.sign')}
           </GradientButton>
         </form>
 

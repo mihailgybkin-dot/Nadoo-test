@@ -1,5 +1,7 @@
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18n from 'i18next'
 import { Text, Stack, Alert, Box, UnstyledButton, Radio } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { api, useAuth, type ApiRequestError } from '../auth'
@@ -9,12 +11,17 @@ import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
 import { listingPreviewUrl, mediaSrcForDisplay, type ListingPreviewFields } from '../lib/rentalPreviewUrl'
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
+import { DealHistoryPanel } from '../components/DealHistoryPanel'
 import { Map2GIS } from '../components/map/Map2GIS'
 import { bookingCountdownRemainingMs, formatCountdownMs } from '../lib/rentalElapsed'
+import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
+import { rentalPayQuote } from '../lib/paygineEconomics'
 import { isCompletedRentalListing, userParticipatesInRentalDeal } from '../lib/rentalDealPick'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
-import { ensureWalletBalanceAtLeast } from '../lib/walletGuard'
+import { trackBookingStart, trackListingView } from '../lib/analytics'
+type DepositMethod = 'platform' | 'cash'
+type PayMethod = 'card' | 'sbp'
 
 type Rental = ListingPreviewFields & {
   id: string
@@ -32,6 +39,11 @@ type Rental = ListingPreviewFields & {
   address?: string
   listing_status?: string
   archived_reason?: string
+  /** API: залог наличными разрешён (из meta description). */
+  cash_deposit_allowed?: boolean
+  meetup_extra_docs?: boolean
+  meetup_extra_docs_note?: string
+  view_count?: number
 }
 type Chat = { id: string }
 type Deal = { id: string; deal_type: string; status: string }
@@ -41,9 +53,6 @@ type PeriodMode = 'daily' | 'hourly'
 
 const IN_FLIGHT_DEAL = new Set(['draft', 'active', 'pending_confirmation', 'return_requested'])
 
-const RENTAL_BOOKING_VERIFICATION_MSG =
-  'Для бронирования нужна верификация уровня 2: документ, email, оферта и согласие на ПЭП.'
-
 function formatRentalDate(iso?: string | null): string | null {
   if (!iso?.trim()) return null
   const t = Date.parse(iso)
@@ -51,22 +60,30 @@ function formatRentalDate(iso?: string | null): string | null {
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(t))
 }
 
-// ─── Категории ───────────────────────────────────────────────────
-const CATEGORY_MAP: Record<string, { emoji: string; gradient: string; label: string }> = {
-  tools:       { emoji: '🔧', gradient: 'linear-gradient(135deg,#fff3bf,#ffd43b)',  label: 'Инструменты' },
-  car:         { emoji: '🚗', gradient: 'linear-gradient(135deg,#e7f5ff,#74c0fc)',  label: 'Авто' },
-  moto:        { emoji: '🏍️', gradient: 'linear-gradient(135deg,#f3f0ff,#b197fc)',  label: 'Мото' },
-  electronics: { emoji: '🖥️', gradient: 'linear-gradient(135deg,#e3fafc,#66d9e8)',  label: 'Электроника' },
-  home:        { emoji: '🏠', gradient: 'linear-gradient(135deg,#fff0f6,#f783ac)',   label: 'Для дома' },
-  baby:        { emoji: '👶', gradient: 'linear-gradient(135deg,#f0fff4,#69db7c)',   label: 'Детские' },
-  medical:     { emoji: '🩺', gradient: 'linear-gradient(135deg,#e8f5e9,#a5d6a7)',   label: 'Медтехника' },
-  sport:       { emoji: '🎿', gradient: 'linear-gradient(135deg,#fff8e1,#ffca28)',   label: 'Спорт' },
-  other:       { emoji: '📦', gradient: 'linear-gradient(135deg,#f1f3f5,#ced4da)',   label: 'Другое' },
+// ─── Категории (emoji/gradient only; labels via deal.cat*) ───────
+const CATEGORY_STYLE: Record<string, { emoji: string; gradient: string }> = {
+  tools:       { emoji: '🔧', gradient: 'linear-gradient(135deg,#fff3bf,#ffd43b)' },
+  car:         { emoji: '🚗', gradient: 'linear-gradient(135deg,#e7f5ff,#74c0fc)' },
+  moto:        { emoji: '🏍️', gradient: 'linear-gradient(135deg,#f3f0ff,#b197fc)' },
+  electronics: { emoji: '🖥️', gradient: 'linear-gradient(135deg,#e3fafc,#66d9e8)' },
+  home:        { emoji: '🏠', gradient: 'linear-gradient(135deg,#fff0f6,#f783ac)' },
+  baby:        { emoji: '👶', gradient: 'linear-gradient(135deg,#f0fff4,#69db7c)' },
+  medical:     { emoji: '🩺', gradient: 'linear-gradient(135deg,#e8f5e9,#a5d6a7)' },
+  sport:       { emoji: '🎿', gradient: 'linear-gradient(135deg,#fff8e1,#ffca28)' },
+  other:       { emoji: '📦', gradient: 'linear-gradient(135deg,#f1f3f5,#ced4da)' },
 }
 
 // ─── Парсинг метаданных из description ───────────────────────────
 /** Совместимо со старым текстом («Доставка в пределах города», «Почасовая») и с формой CreateRental (ДоставкаГород, ЦенаЧас, Залог …). */
-function parseMeta(description?: string, addressFromApi?: string) {
+function parseMeta(
+  description?: string,
+  addressFromApi?: string,
+  apiFlags?: {
+    cash_deposit_allowed?: boolean
+    meetup_extra_docs?: boolean
+    meetup_extra_docs_note?: string
+  },
+) {
   const d = description ?? ''
   const esc = (k: string) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const get = (key: string) => d.match(new RegExp(`(^|\\n)${esc(key)}: ([^\\n]+)`))?.[2]?.trim()
@@ -86,6 +103,19 @@ function parseMeta(description?: string, addressFromApi?: string) {
     const n = parseInt(digits, 10)
     return Number.isFinite(n) ? n : null
   })()
+
+  const cashDepositAllowed =
+    typeof apiFlags?.cash_deposit_allowed === 'boolean'
+      ? apiFlags.cash_deposit_allowed
+      : get('ЗалогНаличка')?.toLowerCase() === 'да'
+  const meetupExtraDocs =
+    typeof apiFlags?.meetup_extra_docs === 'boolean'
+      ? apiFlags.meetup_extra_docs
+      : get('ДокументыВстреча')?.toLowerCase() === 'да'
+  const meetupExtraDocsNote =
+    (apiFlags?.meetup_extra_docs_note && String(apiFlags.meetup_extra_docs_note).trim()) ||
+    get('ДокументыВстречаТекст') ||
+    ''
 
   /** Почасовая: «ЦенаЧас» из CreateRental; иначе число в строке «Почасовая» (не «да»). */
   let hourlyRate: number | null = null
@@ -157,7 +187,7 @@ function parseMeta(description?: string, addressFromApi?: string) {
 
   const clean = d
     .replace(
-      /(^|\n)(Категория|Город|Адрес|Способ получения|Доставка в пределах города|За город по согласованию|Почасовая|Аренда с выкупом|Залог|Режим|Когда|ДоставкаГород|ДоставкаГородЦена|ДоставкаЗаГород|Выкуп|ЦенаВыкупа|ЦенаЧас): [^\n]*/g,
+      /(^|\n)(Категория|Город|Адрес|Способ получения|Доставка в пределах города|За город по согласованию|Почасовая|Аренда с выкупом|Залог|ЗалогНаличка|ДокументыВстреча|ДокументыВстречаТекст|Режим|Когда|ДоставкаГород|ДоставкаГородЦена|ДоставкаЗаГород|Выкуп|ЦенаВыкупа|ЦенаЧас): [^\n]*/g,
       '',
     )
     .trim()
@@ -172,30 +202,109 @@ function parseMeta(description?: string, addressFromApi?: string) {
     hourlyRate,
     buyoutPrice,
     depositAmount,
+    cashDepositAllowed,
+    meetupExtraDocs,
+    meetupExtraDocsNote,
     clean,
   }
+}
+
+function rentalMetaFlags(rental?: Rental | null) {
+  if (!rental) return undefined
+  return {
+    cash_deposit_allowed: rental.cash_deposit_allowed,
+    meetup_extra_docs: rental.meetup_extra_docs,
+    meetup_extra_docs_note: rental.meetup_extra_docs_note,
+  }
+}
+
+function roundMoney(x: number): number {
+  return Math.round(x * 100) / 100
+}
+
+function parseDurationCount(text: string, periodMode: PeriodMode): number {
+  const max = periodMode === 'hourly' ? 72 : 365
+  const parsed = parseInt(String(text ?? '').replace(/\D/g, ''), 10)
+  if (!Number.isFinite(parsed) || parsed < 1) return 1
+  return Math.min(max, parsed)
 }
 
 function computeBookingTotals(
   rental: Rental,
   periodMode: PeriodMode,
   deliveryChoice: DeliveryChoice,
+  durationCount = 1,
+  depositMethod: DepositMethod = 'platform',
 ) {
-  const meta = parseMeta(rental.description, rental.address)
-  const first =
+  const meta = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
+  const unit =
     periodMode === 'hourly' && meta.hourlyRate !== null && meta.hourlyRate > 0
       ? meta.hourlyRate
       : rental.price_per_period
+  const max = periodMode === 'hourly' ? 72 : 365
+  const n = Math.max(1, Math.min(max, durationCount || 1))
+  const longSafe = periodMode === 'daily' && n > 7
+  const prepaid = n > 1
+  const first = unit * n
   let delivery = 0
   if (deliveryChoice === 'delivery_city') delivery = meta.cityDeliveryPrice ?? 0
-  const deposit = meta.depositAmount != null ? Number(meta.depositAmount) : 0
-  return { deposit, first, delivery, total: deposit + first + delivery, meta }
+  const deposit = (() => {
+    const raw = rental.deposit_amount
+    if (raw != null && String(raw).trim() !== '') {
+      const num = Number(String(raw).replace(',', '.'))
+      if (Number.isFinite(num)) return num
+    }
+    return meta.depositAmount != null ? Number(meta.depositAmount) : 0
+  })()
+  const guestFee = roundMoney((first + delivery) * 0.05)
+  const platformDeposit = depositMethod === 'platform' && deposit > 0
+  const holdFee = platformDeposit ? Math.max(49, roundMoney(deposit * 0.045)) : 0
+  const rentCapture = first + delivery + guestFee
+  const chargeNow = rentCapture + holdFee
+  const holdAmount = platformDeposit ? deposit : 0
+  return {
+    deposit,
+    first,
+    delivery,
+    guestFee,
+    holdFee,
+    rentCapture,
+    chargeNow,
+    holdAmount,
+    total: chargeNow + holdAmount,
+    meta,
+    days: n,
+    hours: n,
+    longSafe,
+    prepaidDays: periodMode === 'daily' && prepaid,
+    prepaidHours: periodMode === 'hourly' && prepaid,
+    unit,
+  }
 }
 
-function eqUuid(a: string | undefined, b: string | undefined) {
+function eqUuid(a: string | undefined | null, b: string | undefined | null) {
   const x = (a ?? '').trim().toLowerCase()
   const y = (b ?? '').trim().toLowerCase()
   return x.length > 0 && x === y
+}
+
+function isUnpaidRentalBooking(status?: string) {
+  const s = (status ?? '').trim().toLowerCase()
+  return s === 'pending_escrow' || s === 'pending_payment'
+}
+
+function pickListingDeal(related: RentalHandoverDeal[]) {
+  const open = related.filter((d) => {
+    const s = (d.status ?? '').trim().toLowerCase()
+    return s !== 'cancelled'
+  })
+  const pool = open.length > 0 ? open : related
+  const statusWeight = (s: string) =>
+    s === 'active' || s === 'completed' ? 3 : s === 'draft' ? 2 : 1
+  return pool.reduce<RentalHandoverDeal | null>(
+    (acc, curr) => (!acc || statusWeight(curr.status) > statusWeight(acc.status) ? curr : acc),
+    null,
+  )
 }
 
 function asFiniteNumber(v: unknown): number {
@@ -221,7 +330,7 @@ class RentalDetailErrorBoundary extends Component<
       return (
         <Box style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, background: this.props.pageBg }}>
           <Text style={{ fontSize: 44 }}>⚠️</Text>
-          <Text fw={800} size="lg" style={{ color: this.props.textMain, textAlign: 'center' }}>Ошибка на экране объявления</Text>
+          <Text fw={800} size="lg" style={{ color: this.props.textMain, textAlign: 'center' }}>{i18n.t('rental.errorScreenTitle')}</Text>
           <Text size="sm" style={{ color: this.props.textMuted, textAlign: 'center', maxWidth: 520 }}>
             {this.state.error.message || String(this.state.error)}
           </Text>
@@ -237,7 +346,7 @@ class RentalDetailErrorBoundary extends Component<
                 fontSize: 13,
               }}
             >
-              Обновить
+              {i18n.t('rental.reload')}
             </UnstyledButton>
             <UnstyledButton
               onClick={this.props.onBack}
@@ -251,7 +360,7 @@ class RentalDetailErrorBoundary extends Component<
                 fontSize: 13,
               }}
             >
-              Назад
+              {i18n.t('rental.back')}
             </UnstyledButton>
           </div>
         </Box>
@@ -262,7 +371,23 @@ class RentalDetailErrorBoundary extends Component<
 }
 
 export default function RentalDetail() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
+  useEffect(() => {
+    if (id) trackListingView('rental', id)
+  }, [id])
+  useEffect(() => {
+    if (!id) return
+    let cancelled = false
+    api.post<{ view_count: number }>(`/v1/rental-listings/${id}/view`, {})
+      .then((res) => {
+        if (!cancelled && typeof res?.view_count === 'number') setViewCount(res.view_count)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [id])
   const th = useAppTheme()
   const [rental, setRental] = useState<Rental | null>(null)
   const [listingDeal, setListingDeal] = useState<RentalHandoverDeal | null>(null)
@@ -275,12 +400,18 @@ export default function RentalDetail() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const [periodMode, setPeriodMode] = useState<PeriodMode>('daily')
+  const [durationText, setDurationText] = useState('1')
   const [deliveryChoice, setDeliveryChoice] = useState<DeliveryChoice>('pickup')
+  const [depositMethod, setDepositMethod] = useState<DepositMethod>('platform')
+  const [payMethod, setPayMethod] = useState<PayMethod>('sbp')
+  const [paygineReady, setPaygineReady] = useState(false)
+  const [primaryCardLast4, setPrimaryCardLast4] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [loadSlow, setLoadSlow] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [meId, setMeId] = useState<string | null>(null)
+  const [viewCount, setViewCount] = useState<number | null>(null)
   const [verificationLevel, setVerificationLevel] = useState(1)
   const [bookingNeedsVerification, setBookingNeedsVerification] = useState(false)
   const [ownerProfileExtra, setOwnerProfileExtra] = useState<UserProfile | null>(null)
@@ -307,6 +438,21 @@ export default function RentalDetail() {
     }
     return out
   }, [rental])
+  const bookingTotals = useMemo(() => {
+    if (!rental) return null
+    const meta = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
+    const effectiveDepositMethod: DepositMethod =
+      !meta.cashDepositAllowed ? 'platform' : depositMethod
+    const effectivePeriod: PeriodMode =
+      meta.hourlyRate !== null && meta.hourlyRate > 0 ? periodMode : 'daily'
+    return computeBookingTotals(
+      rental,
+      effectivePeriod,
+      deliveryChoice,
+      parseDurationCount(durationText, effectivePeriod),
+      effectiveDepositMethod,
+    )
+  }, [rental, periodMode, deliveryChoice, durationText, depositMethod])
   const [heroIdx, setHeroIdx] = useState(0)
   useEffect(() => {
     setHeroIdx(0)
@@ -323,7 +469,7 @@ export default function RentalDetail() {
       const listing = await api.get<Rental>(`/v1/rental-listings/${id}`)
       setRental(listing)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Не удалось загрузить объявление'
+      const msg = e instanceof Error ? e.message : t('rental.loadFail')
       setRental(null)
       // если это не 404, покажем явную ошибку, а не "не найдено"
       if (String(msg).toLowerCase().includes('404') || String(msg).toLowerCase().includes('not found')) {
@@ -334,7 +480,7 @@ export default function RentalDetail() {
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, t])
 
   useEffect(() => {
     if (!id) return
@@ -355,27 +501,88 @@ export default function RentalDetail() {
       setVerificationLevel(1)
     }
 
-    if (token) {
-      api.get<RentalHandoverDeal[]>('/v1/deals')
-        .then((deals) => {
-          const related = (deals ?? []).filter(
-            (d) => d.deal_type === 'rental' && (d.rental_listing_id ?? '').trim() === id,
-          )
-          setRentalDeals(related)
-          const statusWeight = (s: string) =>
-            s === 'active' || s === 'completed' ? 3 : s === 'draft' ? 2 : 1
-          const top = related.reduce<RentalHandoverDeal | null>(
-            (acc, curr) => (!acc || statusWeight(curr.status) > statusWeight(acc.status) ? curr : acc),
-            null,
-          )
-          setListingDeal(top)
-        })
-        .catch(() => {})
-    } else {
+    if (!token) {
       setRentalDeals([])
       setListingDeal(null)
     }
   }, [id, token])
+
+  useEffect(() => {
+    if (!token || !id || !meId) return
+    let cancelled = false
+    const applyDeals = (related: RentalHandoverDeal[]) => {
+      setRentalDeals(related)
+      setListingDeal(pickListingDeal(related))
+    }
+    const loadAndReleaseUnpaid = async () => {
+      try {
+        const deals = await api.get<RentalHandoverDeal[]>('/v1/deals')
+        if (cancelled) return
+        let related = (deals ?? []).filter(
+          (d) => d.deal_type === 'rental' && (d.rental_listing_id ?? '').trim() === id,
+        )
+        const unpaid = related.find(
+          (d) => isUnpaidRentalBooking(d.status) && eqUuid(d.tenant_id, meId),
+        )
+        if (unpaid) {
+          try {
+            await api.post(`/v1/deals/${unpaid.id}/escrow/abandon`, {})
+            related = related.map((d) => (d.id === unpaid.id ? { ...d, status: 'cancelled' } : d))
+          } catch {
+            /* повторная бронь снимет зависшую сделку на сервере */
+          }
+        }
+        if (!cancelled) applyDeals(related)
+      } catch {
+        /* ignore */
+      }
+    }
+    void loadAndReleaseUnpaid()
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void loadAndReleaseUnpaid()
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      cancelled = true
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  }, [id, token, meId])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get<{ paygine_configured?: boolean }>('/v1/escrow/status')
+      .then((s) => {
+        if (!cancelled) setPaygineReady(!!s?.paygine_configured)
+      })
+      .catch(() => {
+        if (!cancelled) setPaygineReady(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!token) {
+      setPrimaryCardLast4(null)
+      return
+    }
+    let cancelled = false
+    api
+      .get<{ attached?: boolean; last4?: string }>('/v1/wallet/card')
+      .then((c) => {
+        if (cancelled) return
+        const last4 = c?.attached && c.last4 ? String(c.last4) : ''
+        setPrimaryCardLast4(last4 || null)
+      })
+      .catch(() => {
+        if (!cancelled) setPrimaryCardLast4(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
 
   useEffect(() => {
     if (!id) return
@@ -392,13 +599,7 @@ export default function RentalDetail() {
         (d) => d.deal_type === 'rental' && (d.rental_listing_id ?? '').trim() === id,
       )
       setRentalDeals(related)
-      const statusWeight = (s: string) =>
-        s === 'active' || s === 'completed' ? 3 : s === 'draft' ? 2 : 1
-      const top = related.reduce<RentalHandoverDeal | null>(
-        (acc, curr) => (!acc || statusWeight(curr.status) > statusWeight(acc.status) ? curr : acc),
-        null,
-      )
-      setListingDeal(top)
+      setListingDeal(pickListingDeal(related))
     } catch {
       /* ignore */
     }
@@ -437,9 +638,13 @@ export default function RentalDetail() {
     }
     if (!token) return
     let cancelled = false
-    fetchUserProfile(rental.owner_id).then((p) => {
-      if (!cancelled) setOwnerProfileExtra(p)
-    })
+    fetchUserProfile(rental.owner_id)
+      .then((p) => {
+        if (!cancelled) setOwnerProfileExtra(p)
+      })
+      .catch(() => {
+        if (!cancelled) setOwnerProfileExtra(null)
+      })
     return () => {
       cancelled = true
     }
@@ -508,47 +713,108 @@ export default function RentalDetail() {
     return () => window.clearInterval(id)
   }, [showInspectionCountdown])
 
+  useEffect(() => {
+    if (!rental) return
+    const meta = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
+    if (!meta.cashDepositAllowed) setDepositMethod('platform')
+  }, [rental])
+
+  useEffect(() => {
+    if (!bookModalOpened) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [bookModalOpened])
+
   const submitBooking = async () => {
     if (!id || !requireAuth()) return
     if (meId && rental?.owner_id && eqUuid(meId, rental.owner_id)) {
-      setBookingError('Нельзя забронировать собственное объявление.')
+      setBookingError(t('rental.cannotBookOwn'))
       return
     }
     setBookingError('')
     setBookingNeedsVerification(false)
     if ((verificationLevel ?? 1) < 2) {
-      setBookingError(RENTAL_BOOKING_VERIFICATION_MSG)
+      setBookingError(t('rental.level2Required'))
       setBookingNeedsVerification(true)
       return
     }
+    const bm = parseMeta(rental?.description, rental?.address, rentalMetaFlags(rental))
     setBookingLoading(true)
     try {
-      const bm = parseMeta(rental?.description, rental?.address)
       const canUseHourly = bm.hourlyRate !== null && bm.hourlyRate > 0
       const rental_period_mode = canUseHourly ? periodMode : 'daily'
-      if (rental) {
-        const totals = computeBookingTotals(rental, rental_period_mode === 'hourly' ? 'hourly' : 'daily', deliveryChoice)
-        await ensureWalletBalanceAtLeast(totals.total, 'оформить бронь (залог + первый период + доставка)')
-      }
-      const deal = await api.post<Deal>('/v1/deals', {
+      const days = parseDurationCount(durationText, rental_period_mode)
+      const deposit = (() => {
+        const raw = rental?.deposit_amount
+        if (raw != null && String(raw).trim() !== '') {
+          const n = Number(String(raw).replace(',', '.'))
+          if (Number.isFinite(n)) return n
+        }
+        return bm.depositAmount != null ? Number(bm.depositAmount) : 0
+      })()
+      const effectiveDepositMethod: DepositMethod | 'none' =
+        deposit <= 0 ? 'none' : !bm.cashDepositAllowed ? 'platform' : depositMethod
+      const deal = await api.post<
+        Deal & {
+          rent_confirmation_url?: string
+          deposit_confirmation_url?: string
+          sber_confirmation_url?: string
+          confirmation_url?: string
+          payment_rail?: string
+          charged?: boolean
+          paygine_auto_post?: PaygineAutoPost
+          paygine_sbp_test?: boolean
+        }
+      >('/v1/deals', {
         deal_type: 'rental',
         listing_id: id,
         rental_period_mode,
         delivery_choice: deliveryChoice,
+        rental_duration_days: days,
+        deposit_method: effectiveDepositMethod,
+        meetup_extra_docs_accepted: true,
+        cancel_terms_accepted: true,
+        pay_method: payMethod,
       })
-      if (deal?.id) {
-        closeBookModal()
-        navigate('/app/rentals?tab=active')
+      if (!deal?.id) {
+        setBookingError(t('rental.bookFail'))
+        return
       }
+      trackBookingStart()
+      closeBookModal()
+      if (deal.charged) {
+        navigate(`/app/rentals/active/${deal.id}`)
+        return
+      }
+      if (submitPaygineAutoPost(deal.paygine_auto_post)) {
+        return
+      }
+      const payUrl =
+        deal.rent_confirmation_url ||
+        deal.sber_confirmation_url ||
+        deal.confirmation_url ||
+        deal.deposit_confirmation_url
+      if (deal.paygine_sbp_test) {
+        navigate(`/app/rentals/active/${deal.id}`)
+        return
+      }
+      if (payUrl) {
+        window.location.href = payUrl
+        return
+      }
+      navigate(`/app/rentals/active/${deal.id}`)
     } catch (e) {
       const err = e as ApiRequestError
       const needsVerification =
         err.code === 'verification_required' || (verificationLevel ?? 1) < 2
       if (needsVerification) {
-        setBookingError(err.message?.trim() || RENTAL_BOOKING_VERIFICATION_MSG)
+        setBookingError(err.message?.trim() || t('rental.level2Required'))
         setBookingNeedsVerification(true)
       } else {
-        setBookingError(err instanceof Error ? err.message : 'Не удалось оформить бронь')
+        setBookingError(err instanceof Error ? err.message : t('rental.bookFail'))
         setBookingNeedsVerification(false)
       }
     } finally {
@@ -558,13 +824,15 @@ export default function RentalDetail() {
 
   const openBookingModal = () => {
     if (!id || !requireAuth()) return
-    const meta = parseMeta(rental?.description, rental?.address)
+    const meta = parseMeta(rental?.description, rental?.address, rentalMetaFlags(rental))
     setPeriodMode('daily')
+    setDurationText('1')
     if (meta.deliveryMode === 'delivery') {
       setDeliveryChoice('delivery_city')
     } else {
       setDeliveryChoice('pickup')
     }
+    setDepositMethod('platform')
     setBookingError('')
     setBookingNeedsVerification(false)
     openBookModal()
@@ -574,11 +842,11 @@ export default function RentalDetail() {
     return (
       <div className="min-h-[50dvh] flex flex-col items-center justify-center gap-3 py-16">
         <Spinner />
-        <p className="text-sm font-semibold text-on-surface">Загрузка объявления…</p>
+        <p className="text-sm font-semibold text-on-surface">{t('create.loadingListing')}</p>
         {loadSlow && (
           <>
             <Text size="sm" style={{ color: th.textMuted, textAlign: 'center' }}>
-              Долго загружается. Проверьте, что бэкенд доступен, и попробуйте ещё раз.
+              {t('rental.loadSlowHint')}
             </Text>
             <div className="flex gap-2">
               <UnstyledButton
@@ -592,7 +860,7 @@ export default function RentalDetail() {
                   fontSize: 13,
                 }}
               >
-                Повторить
+                {t('common.retry')}
               </UnstyledButton>
               <UnstyledButton
                 onClick={() => navigate(-1)}
@@ -606,7 +874,7 @@ export default function RentalDetail() {
                   fontSize: 13,
                 }}
               >
-                Назад
+                {t('rental.back')}
               </UnstyledButton>
             </div>
           </>
@@ -619,7 +887,7 @@ export default function RentalDetail() {
     return (
       <Box style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, background: th.pageBg }}>
         <Text style={{ fontSize: 44 }}>⚠️</Text>
-        <Text fw={800} size="lg" style={{ color: th.textMain, textAlign: 'center' }}>Не удалось открыть объявление</Text>
+        <Text fw={800} size="lg" style={{ color: th.textMain, textAlign: 'center' }}>{t('rental.openFailTitle')}</Text>
         <Text size="sm" style={{ color: th.textMuted, textAlign: 'center' }}>{loadError}</Text>
         <div className="flex gap-2">
           <UnstyledButton
@@ -633,7 +901,7 @@ export default function RentalDetail() {
               fontSize: 13,
             }}
           >
-            Повторить
+            {t('common.retry')}
           </UnstyledButton>
           <UnstyledButton
             onClick={() => navigate(-1)}
@@ -647,7 +915,7 @@ export default function RentalDetail() {
               fontSize: 13,
             }}
           >
-            Назад
+            {t('rental.back')}
           </UnstyledButton>
         </div>
       </Box>
@@ -657,9 +925,9 @@ export default function RentalDetail() {
   if (notFound || !rental) return (
     <Box style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
       <Text style={{ fontSize: 48 }}>🔍</Text>
-      <Text fw={700} size="lg" style={{ color: th.textMain }}>Объявление не найдено</Text>
+      <Text fw={700} size="lg" style={{ color: th.textMain }}>{t('rental.notFound')}</Text>
       <Text size="sm" style={{ color: th.textMuted, textAlign: 'center' }}>
-        Возможно, оно было удалено или ещё не опубликовано
+{t('rental.notFoundHint')}
       </Text>
       <UnstyledButton
         onClick={() => navigate(-1)}
@@ -668,7 +936,7 @@ export default function RentalDetail() {
           background: NADOO.gradient, color: NADOO.onMint, fontWeight: 700, fontSize: 14,
         }}
       >
-        ← Назад
+{t('rental.backWithArrow')}
       </UnstyledButton>
     </Box>
   )
@@ -680,8 +948,9 @@ export default function RentalDetail() {
     cityDeliveryPrice,
     hourlyRate,
     depositAmount: depositFromMeta,
+    cashDepositAllowed,
     clean,
-  } = parseMeta(rental.description, rental.address)
+  } = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
   const depositAmount = (() => {
     const raw = rental.deposit_amount
     if (raw != null && String(raw).trim() !== '') {
@@ -690,7 +959,7 @@ export default function RentalDetail() {
     }
     return depositFromMeta
   })()
-  const catInfo = CATEGORY_MAP[category] ?? { emoji: '🔑', gradient: 'linear-gradient(135deg,#e7f5ff,#c5e6ff)', label: 'Аренда' }
+  const catInfo = CATEGORY_STYLE[category] ?? { emoji: '🔑', gradient: 'linear-gradient(135deg,#e7f5ff,#c5e6ff)' }
 
   const offersDelivery =
     deliveryMode === 'delivery' || deliveryMode === 'both' || cityDeliveryPrice !== null
@@ -698,12 +967,12 @@ export default function RentalDetail() {
   const completedAtLabel = formatRentalDate(listingDeal?.completed_at ?? listingDeal?.started_at)
 
   const statusBadge = isCompletedListing
-    ? { label: 'Завершено', color: th.isDark ? '#e9ecef' : '#868e96' }
+    ? { label: t('rental.statusCompleted'), color: th.isDark ? '#e9ecef' : '#868e96' }
     : isPaid
-      ? { label: 'Занято', color: '#e03131' }
+      ? { label: t('rental.statusBusy'), color: '#e03131' }
       : isBooked
-        ? { label: 'Забронировано', color: '#e67700' }
-        : { label: 'Доступно', color: '#2f9e44' }
+        ? { label: t('rental.statusBooked'), color: '#e67700' }
+        : { label: t('rental.statusAvailable'), color: '#2f9e44' }
 
   const rentalThumb = mediaSrcForDisplay(listingPreviewUrl(rental))
   const pricePerPeriodNum = asFiniteNumber(rental.price_per_period)
@@ -713,19 +982,23 @@ export default function RentalDetail() {
   const ownerLabel =
     rental.owner_display_name?.trim()
     || ownerProfileExtra?.display_name?.trim()
-    || 'Пользователь'
+    || t('common.user')
   const iAmOwner = iAmOwnerEarly
 
   const submitDelete = async () => {
     if (!id) return
-    if (!window.confirm('Удалить объявление? Оно переместится во вкладку «Удаленные».')) return
+    if (!window.confirm(t('rental.deleteConfirm'))) return
     setDeleteError(null)
     setDeleteBusy(true)
     try {
-      await api.delete(`/v1/rental-listings/${id}`)
-      navigate('/app/rentals?tab=deleted')
+      if (listingDeal?.id && (listingDeal.status === 'completed' || listingDeal.completed_at)) {
+        await api.post(`/v1/deals/${listingDeal.id}/hide-from-list`, {})
+      } else {
+        await api.delete(`/v1/rental-listings/${id}`)
+      }
+      navigate('/app/rentals?tab=completed')
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'Не удалось удалить объявление')
+      setDeleteError(e instanceof Error ? e.message : t('rental.deleteFail'))
     } finally {
       setDeleteBusy(false)
     }
@@ -777,7 +1050,7 @@ export default function RentalDetail() {
           <>
             <button
               type="button"
-              aria-label="Предыдущее фото"
+              aria-label={t('rental.prevPhoto')}
               onClick={() => setHeroIdx((i) => (i - 1 + heroUrls.length) % heroUrls.length)}
               className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface flex items-center justify-center"
             >
@@ -785,7 +1058,7 @@ export default function RentalDetail() {
             </button>
             <button
               type="button"
-              aria-label="Следующее фото"
+              aria-label={t('rental.nextPhoto')}
               onClick={() => setHeroIdx((i) => (i + 1) % heroUrls.length)}
               className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface flex items-center justify-center"
             >
@@ -796,7 +1069,7 @@ export default function RentalDetail() {
                 <button
                   key={i}
                   type="button"
-                  aria-label={`Фото ${i + 1}`}
+                  aria-label={t('rental.photoN', { n: i + 1 })}
                   onClick={() => setHeroIdx(i)}
                   className={`h-1.5 rounded-full transition-all ${i === heroIdx ? 'w-6 bg-white/90' : 'w-2 bg-white/35'}`}
                 />
@@ -808,7 +1081,7 @@ export default function RentalDetail() {
         <button
           type="button"
           onClick={() => navigate(-1)}
-          aria-label="Назад"
+          aria-label={t('rental.back')}
           className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
         >
           ←
@@ -836,7 +1109,7 @@ export default function RentalDetail() {
                     onClick={() => navigate(`/app/listings/rental/create?republish=${encodeURIComponent(id!)}`)}
                     className="px-4 py-2 rounded-full bg-primary/20 border border-primary/35 text-primary text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-                    Опубликовать повторно
+{t('create.republishBtn')}
                   </button>
                   <button
                     type="button"
@@ -844,7 +1117,7 @@ export default function RentalDetail() {
                     onClick={() => void submitDelete()}
                     className="px-4 py-2 rounded-full bg-danger/15 border border-danger/30 text-danger text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : 'Удалить'}
+                    {deleteBusy ? '...' : t('common.delete')}
                   </button>
                 </>
               ) : (
@@ -854,7 +1127,7 @@ export default function RentalDetail() {
                     onClick={() => navigate(`/app/listings/rental/${id}/edit`)}
                     className="px-4 py-2 rounded-full bg-surface-container-highest/40 border border-outline-variant/30 text-on-surface text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-                    Редактировать
+{t('rental.edit')}
                   </button>
                   <button
                     type="button"
@@ -862,7 +1135,7 @@ export default function RentalDetail() {
                     onClick={() => void submitDelete()}
                     className="px-4 py-2 rounded-full bg-danger/15 border border-danger/30 text-danger text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : 'Удалить'}
+                    {deleteBusy ? '...' : t('common.delete')}
                   </button>
                 </>
               )}
@@ -871,10 +1144,10 @@ export default function RentalDetail() {
           {iAmOwner && deleteError && (
             <Alert color="red">{deleteError}</Alert>
           )}
-          <div className="flex items-center gap-3 font-body-md text-body-md text-on-surface-variant">
-            <div className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[18px]">location_on</span>
-              <span className="line-clamp-1">{address || 'Адрес уточняется'}</span>
+          <div className="flex items-start gap-3 font-body-md text-body-md text-on-surface-variant">
+            <div className="flex items-start gap-1 min-w-0">
+              <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">location_on</span>
+              <span className="whitespace-normal break-words">{address || t('rental.addressPending')}</span>
             </div>
           </div>
         </section>
@@ -884,16 +1157,16 @@ export default function RentalDetail() {
             <div className="flex items-start gap-3">
               <Icon name="check_circle" size={22} className="text-secondary shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-on-surface text-sm">Аренда завершена</p>
+                <p className="font-bold text-on-surface text-sm">{t('rental.rentalCompleted')}</p>
                 {completedAtLabel && (
-                  <p className="text-xs text-on-surface-variant mt-1">Завершено: {completedAtLabel}</p>
+                  <p className="text-xs text-on-surface-variant mt-1">{t('rental.completedAt', { date: completedAtLabel })}</p>
                 )}
                 <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
                   {iAmOwner
-                    ? 'Объявление в архиве. Можно опубликовать повторно или удалить из списка.'
+                    ? t('rental.archivedHint')
                     : participatesInDeal
-                      ? 'Сделка закрыта. При необходимости напишите второй стороне в чат.'
-                      : 'Объявление больше недоступно для бронирования.'}
+                      ? t('rental.dealClosedHint')
+                      : t('rental.unavailableHint')}
                 </p>
               </div>
             </div>
@@ -904,7 +1177,7 @@ export default function RentalDetail() {
                 className="mt-4 w-full py-2.5 rounded-lg border border-secondary/30 bg-secondary/10 text-secondary font-label-sm text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-secondary/20 transition-all"
               >
                 <Icon name="chat_bubble" size={18} />
-                {iAmOwner ? 'Чат с арендатором' : 'Чат с арендодателем'}
+                {iAmOwner ? t('rental.chatWithTenant') : t('rental.chatWithLandlord')}
               </button>
             )}
           </section>
@@ -916,10 +1189,10 @@ export default function RentalDetail() {
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px] uppercase tracking-widest text-on-surface-variant font-bold">
-                  Бесплатная отмена
+{t('rental.freeCancelTitle')}
                 </div>
                 <div className="text-xs text-on-surface-variant mt-1">
-                  Осталось времени до конца окна отмены
+{t('rental.freeCancelHint')}
                 </div>
               </div>
               <div className="shrink-0 text-right">
@@ -937,10 +1210,10 @@ export default function RentalDetail() {
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px] uppercase tracking-widest text-on-surface-variant font-bold">
-                  Осмотр (10 минут)
+{t('handover.inspection10')}
                 </div>
                 <div className="text-xs text-on-surface-variant mt-1">
-                  Арендатор на месте — осмотр перед подтверждением получения
+{t('rental.inspectionHint')}
                 </div>
               </div>
               <div className="shrink-0 text-right">
@@ -957,41 +1230,50 @@ export default function RentalDetail() {
           <div className="glass-panel rounded-card p-md flex flex-col gap-2 glow-cyan">
             <span className="material-symbols-outlined text-secondary">payments</span>
             <div>
-              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Цена</div>
-              <div className="font-body-md text-body-md text-on-surface font-semibold">
-                {pricePerPeriodNum.toLocaleString('ru-RU')} ₽ / день
-              </div>
+              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('rental.price')}</div>
               {hourlyRate != null && hourlyRate > 0 && (
-                <div className="text-[11px] text-on-surface-variant mt-1">
-                  {hourlyRate.toLocaleString('ru-RU')} ₽ / час
+                <div className="font-body-md text-body-md text-secondary font-semibold text-glow">
+                  {t('rental.pricePerHour', { price: hourlyRate.toLocaleString('ru-RU') })}
                 </div>
               )}
+              <div className={`font-body-md text-on-surface font-semibold ${hourlyRate != null && hourlyRate > 0 ? 'text-[13px] mt-1' : 'text-body-md'}`}>
+                {t('rental.pricePerDay', { price: pricePerPeriodNum.toLocaleString('ru-RU') })}
+              </div>
             </div>
           </div>
           <div className="glass-panel rounded-card p-md flex flex-col gap-2 glow-cyan">
             <span className="material-symbols-outlined text-primary">shield_lock</span>
             <div>
-              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Залог</div>
+              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('rental.deposit')}</div>
               <div className="font-body-md text-body-md text-on-surface font-semibold">
                 {depositAmount != null ? `${depositAmount.toLocaleString('ru-RU')} ₽` : '—'}
               </div>
+                  {depositAmount != null && depositAmount > 0 && (
+                <div className="text-[11px] text-on-surface-variant mt-1 leading-snug">
+                  {cashDepositAllowed ? t('rental.depositCashOkOnListing') : t('rental.depositCardOnlyOnListing')}
+                </div>
+              )}
             </div>
           </div>
           <div className="glass-panel rounded-card p-md flex flex-col gap-2 glow-cyan">
             <span className="material-symbols-outlined text-secondary">local_shipping</span>
             <div>
-              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Доставка</div>
-              <div className="font-body-md text-body-md text-on-surface font-semibold">
-                {offersDelivery ? 'Возможна' : 'Нет'}
+              <div className="font-label-sm text-[13px] text-on-surface-variant mb-1">{t('rental.delivery')}</div>
+              <div className="font-body-md text-[13px] text-on-surface font-semibold leading-snug">
+                {deliveryMode === 'delivery'
+                  ? t('rental.deliveryToTenant')
+                  : deliveryMode === 'both' || offersDelivery
+                    ? t('rental.pickupAndDelivery')
+                    : t('rental.pickupOnly')}
               </div>
             </div>
           </div>
           <div className="glass-panel rounded-card p-md flex flex-col gap-2 glow-cyan">
             <span className="material-symbols-outlined text-tertiary">calendar_clock</span>
             <div>
-              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Мин. срок</div>
+              <div className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('rental.minTerm')}</div>
               <div className="font-body-md text-body-md text-on-surface font-semibold">
-                {hourlyRate != null && hourlyRate > 0 ? '1 час' : '1 день'}
+                {hourlyRate != null && hourlyRate > 0 ? t('rental.minOneHour') : t('rental.minOneDay')}
               </div>
             </div>
           </div>
@@ -1000,13 +1282,13 @@ export default function RentalDetail() {
         {/* Description */}
         {(clean || address) && (
           <section>
-            <h2 className="font-h2 text-h2 text-on-surface mb-md">Описание</h2>
+            <h2 className="font-h2 text-h2 text-on-surface mb-md">{t('create.description')}</h2>
             {address && (
               <div className="glass-panel rounded-card p-md mb-md">
                 <div className="text-[11px] uppercase tracking-widest text-on-surface-variant font-bold mb-1">
-                  Полный адрес
+{t('rental.fullAddress')}
                 </div>
-                <div className="text-sm text-on-surface font-semibold whitespace-pre-wrap">
+                <div className="text-sm text-on-surface font-semibold whitespace-pre-wrap break-words">
                   {address}
                 </div>
               </div>
@@ -1026,16 +1308,16 @@ export default function RentalDetail() {
                 <span className="text-on-surface font-bold">{ownerLabel.charAt(0).toUpperCase()}</span>
               </div>
               <div className="min-w-0">
-                <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">{iAmOwner ? 'Вы' : ownerLabel}</div>
+                <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">{iAmOwner ? t('rental.you') : ownerLabel}</div>
                 <div className="font-label-sm text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
                   <span className="material-symbols-outlined text-[14px]">task_alt</span>
-                  <span>Профиль</span>
+                  <span>{t('wallet.profile')}</span>
                 </div>
               </div>
             </div>
             <button
               type="button"
-              aria-label="Написать владельцу"
+              aria-label={t('rental.writeOwner')}
               onClick={onChatClick}
               className="w-10 h-10 rounded-full bg-surface-container-highest/30 border border-outline-variant/30 hover:bg-surface-container-highest transition-colors flex items-center justify-center text-on-surface disabled:opacity-40"
             >
@@ -1056,9 +1338,17 @@ export default function RentalDetail() {
           </section>
         )}
 
+        {listingDeal?.deal_type === 'rental' &&
+          (listingDeal.status ?? '').trim().toLowerCase() === 'completed' &&
+          participatesInDeal && (
+          <section>
+            <DealHistoryPanel dealId={listingDeal.id} variant="page" />
+          </section>
+        )}
+
         {/* Map */}
         <section className="space-y-md">
-          <h2 className="font-h2 text-h2 text-on-surface">Местоположение</h2>
+          <h2 className="font-h2 text-h2 text-on-surface">{t('rental.location')}</h2>
           <div className="w-full rounded-card overflow-hidden relative border border-outline-variant/30 glow-cyan">
             <Map2GIS
               center={[latNum, lngNum]}
@@ -1072,18 +1362,46 @@ export default function RentalDetail() {
           </div>
         </section>
 
+        <p className="text-center text-[12px] text-on-surface-variant pb-2">
+          {t('rental.views', { count: viewCount ?? rental.view_count ?? 0 })}
+        </p>
+
       </div>
 
       {!isCompletedListing && (
-      <div className="fixed bottom-20 left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+      <div className="fixed bottom-[calc(5rem+16px)] left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
         <div className="flex flex-col">
-          <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Аренда</span>
-          <div className="flex items-baseline gap-1">
-            <span className="font-h1 text-h1 text-secondary text-glow tracking-tight leading-none">
-              {pricePerPeriodNum.toLocaleString('ru-RU')} ₽
-            </span>
-            <span className="font-body-md text-[12px] text-on-surface-variant">/ день</span>
-          </div>
+          <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('rental.fallbackTitle')}</span>
+          {!bookModalOpened && hourlyRate != null && hourlyRate > 0 ? (
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-baseline gap-1">
+                <span className="font-h1 text-h1 text-secondary text-glow tracking-tight leading-none">
+                  {hourlyRate.toLocaleString('ru-RU')} ₽
+                </span>
+                <span className="font-body-md text-[12px] text-secondary">{t('rental.perHourSuffix')}</span>
+              </div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-[15px] font-bold text-on-surface leading-none">
+                  {pricePerPeriodNum.toLocaleString('ru-RU')} ₽
+                </span>
+                <span className="font-body-md text-[12px] text-on-surface-variant">{t('rental.perDaySuffix')}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-baseline gap-1">
+              <span className="font-h1 text-h1 text-secondary text-glow tracking-tight leading-none">
+                {(bookModalOpened && bookingTotals
+                  ? (bookingTotals.holdAmount > 0 ? bookingTotals.total : bookingTotals.chargeNow)
+                  : pricePerPeriodNum
+                ).toLocaleString('ru-RU')} ₽
+              </span>
+              <span className="font-body-md text-[12px] text-on-surface-variant">
+                {bookModalOpened
+                  ? t('rental.chargeNowSuffix')
+                  : t('rental.perDaySuffix')}
+              </span>
+            </div>
+          )}
         </div>
         {!iAmOwner && (
           <button
@@ -1092,7 +1410,7 @@ export default function RentalDetail() {
             onClick={openBookingModal}
             className="bg-gradient-emerald text-background font-label-sm text-[11px] uppercase tracking-widest px-lg py-3.5 rounded-full shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-95 transition-all duration-200 font-bold flex items-center gap-2 disabled:opacity-50"
           >
-            Забронировать
+{t('rental.book')}
             <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
           </button>
         )}
@@ -1100,76 +1418,113 @@ export default function RentalDetail() {
       )}
 
       {bookModalOpened && rental && !isCompletedListing && (() => {
-        const meta = parseMeta(rental.description, rental.address)
+        const meta = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
         const canUseHourly = meta.hourlyRate !== null && meta.hourlyRate > 0
         const effectivePeriod: PeriodMode = canUseHourly ? periodMode : 'daily'
-        const t = computeBookingTotals(rental, effectivePeriod, deliveryChoice)
+        const effectiveDepositMethod: DepositMethod =
+          !meta.cashDepositAllowed ? 'platform' : depositMethod
+        const totals = computeBookingTotals(
+          rental,
+          effectivePeriod,
+          deliveryChoice,
+          parseDurationCount(durationText, effectivePeriod),
+          effectiveDepositMethod,
+        )
+        const showDepositSection = totals.deposit > 0
+        const serviceSum = totals.first + totals.delivery
+        const payByCard = rentalPayQuote(serviceSum, totals.holdAmount, totals.holdFee, true)
+        const payBySbp = rentalPayQuote(serviceSum, totals.holdAmount, totals.holdFee, false)
+        const payNow = payMethod === 'card' ? payByCard : payBySbp
+        const durationMax = effectivePeriod === 'hourly' ? 72 : 365
+        const applyDurationText = (raw: string) => {
+          const digits = raw.replace(/\D/g, '').slice(0, 3)
+          setDurationText(digits)
+        }
+        const commitDurationText = () => {
+          setDurationText(String(parseDurationCount(durationText, effectivePeriod)))
+        }
+        const bumpDuration = (delta: number) => {
+          const next = Math.max(1, Math.min(durationMax, parseDurationCount(durationText, effectivePeriod) + delta))
+          setDurationText(String(next))
+        }
+        const switchPeriod = (mode: PeriodMode) => {
+          setPeriodMode(mode)
+          setDurationText('1')
+        }
         return (
           <>
             <div
-              className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[70] bg-background/80 backdrop-blur-sm"
               role="button"
               tabIndex={0}
               onClick={closeBookModal}
               onKeyDown={(e) => e.key === 'Escape' && closeBookModal()}
             />
-            <div className="fixed bottom-0 left-0 right-0 z-[60] bg-surface/90 backdrop-blur-xl rounded-t-sheet shadow-[0_-8px_32px_rgba(0,0,0,0.5)] border-t border-white/5 max-h-[85dvh] flex flex-col">
+            <div className="fixed left-0 right-0 z-[80] bottom-[calc(80px+env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-56px-80px-env(safe-area-inset-bottom,0px))] bg-surface/90 backdrop-blur-xl rounded-t-sheet shadow-[0_-8px_32px_rgba(0,0,0,0.5)] border-t border-white/5 flex flex-col overflow-hidden min-h-0">
               <div className="w-full flex justify-center pt-sm pb-xs">
                 <div className="w-12 h-1.5 bg-outline-variant rounded-full" />
               </div>
 
               <div className="px-container-padding py-md border-b border-white/5 flex justify-between items-center">
-                <h2 className="headline text-h2 text-on-surface">Условия аренды</h2>
+                <h2 className="headline text-h2 text-on-surface">{t('rental.bookingTerms')}</h2>
                 <button
                   type="button"
                   onClick={closeBookModal}
                   className="p-2 rounded-full hover:bg-white/5 transition-colors text-on-surface-variant"
-                  aria-label="Закрыть"
+                  aria-label={t('rental.close')}
                 >
                   ×
                 </button>
               </div>
 
-              <div className="overflow-y-auto px-container-padding py-lg flex-1 space-y-xl pb-36">
+              <div className="overflow-y-auto overscroll-contain touch-pan-y min-h-0 px-container-padding py-lg flex-1 space-y-xl pb-6">
                 <section>
-                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">Тариф</h3>
+                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.tariff')}</h3>
                   <div className="space-y-sm">
-                    <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
+                    <label className={`flex items-center justify-between p-md rounded-card border cursor-pointer transition-all glass-panel ${
+                      effectivePeriod === 'daily'
+                        ? 'border-secondary/50 bg-surface-container-highest/30'
+                        : 'border-outline-variant/30 bg-surface-container-highest/20 hover:bg-surface-container-highest/40'
+                    }`}>
                       <div className="flex items-center gap-md">
                         <input
-                          checked={(canUseHourly ? periodMode : 'daily') === 'daily'}
-                          onChange={() => setPeriodMode('daily')}
+                          checked={effectivePeriod === 'daily'}
+                          onChange={() => switchPeriod('daily')}
                           className="w-5 h-5"
                           name="rate"
                           type="radio"
                         />
                         <div>
-                          <div className="font-body text-body-md text-on-surface font-bold">Посуточно</div>
-                          <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">От 1 дня</div>
+                          <div className="font-body text-body-md text-on-surface font-bold">{t('deal.daily')}</div>
+                          <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">{t('rental.fromOneDay')}</div>
                         </div>
                       </div>
                       <div className="font-body text-body-md font-bold text-secondary">
-                        {pricePerPeriodNum.toLocaleString('ru-RU')} ₽ / день
+                        {t('rental.pricePerDay', { price: pricePerPeriodNum.toLocaleString('ru-RU') })}
                       </div>
                     </label>
 
                     {canUseHourly && (
-                      <label className="flex items-center justify-between p-md rounded-card border border-outline-variant/30 bg-surface-container-highest/20 cursor-pointer hover:bg-surface-container-highest/40 transition-all">
+                      <label className={`flex items-center justify-between p-md rounded-card border cursor-pointer transition-all ${
+                        effectivePeriod === 'hourly'
+                          ? 'border-secondary/50 bg-surface-container-highest/30 glass-panel'
+                          : 'border-outline-variant/30 bg-surface-container-highest/20 hover:bg-surface-container-highest/40'
+                      }`}>
                         <div className="flex items-center gap-md">
                           <input
-                            checked={periodMode === 'hourly'}
-                            onChange={() => setPeriodMode('hourly')}
+                            checked={effectivePeriod === 'hourly'}
+                            onChange={() => switchPeriod('hourly')}
                             className="w-5 h-5"
                             name="rate"
                             type="radio"
                           />
                           <div>
-                            <div className="font-body text-body-md text-on-surface font-bold">Почасовая</div>
-                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">От 1 часа</div>
+                            <div className="font-body text-body-md text-on-surface font-bold">{t('deal.hourly')}</div>
+                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">{t('rental.fromOneHour')}</div>
                           </div>
                         </div>
                         <div className="font-body text-body-md font-bold text-on-surface">
-                          {meta.hourlyRate!.toLocaleString('ru-RU')} ₽ / час
+                          {t('rental.pricePerHour', { price: meta.hourlyRate!.toLocaleString('ru-RU') })}
                         </div>
                       </label>
                     )}
@@ -1177,68 +1532,272 @@ export default function RentalDetail() {
                 </section>
 
                 <section>
-                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">Способ получения</h3>
+                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.rentalDuration')}</h3>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => bumpDuration(-1)}
+                      className="w-10 h-10 rounded-lg bg-surface-container-highest border border-white/10 text-on-surface text-lg font-bold"
+                      aria-label="−"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      min={1}
+                      max={durationMax}
+                      value={durationText}
+                      onChange={(e) => applyDurationText(e.target.value)}
+                      onFocus={(e) => e.target.select()}
+                      onBlur={commitDurationText}
+                      className="w-20 bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm font-bold text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => bumpDuration(1)}
+                      className="w-10 h-10 rounded-lg bg-surface-container-highest border border-white/10 text-on-surface text-lg font-bold"
+                      aria-label="+"
+                    >
+                      +
+                    </button>
+                    <span className="text-sm text-on-surface-variant">
+                      {effectivePeriod === 'hourly' ? t('rental.hoursPlural') : t('rental.daysPlural')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
+                    {totals.prepaidHours
+                      ? t('rental.prepaidHoursHint', { hours: totals.hours })
+                      : totals.prepaidDays
+                        ? t('rental.prepaidDaysHint', { days: totals.days })
+                        : totals.longSafe
+                          ? t('rental.longSafeHint')
+                          : t('rental.cardHoldHint')}
+                  </p>
+                </section>
+
+                <section>
+                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.deliveryMethod')}</h3>
                   <Radio.Group value={deliveryChoice} onChange={(v) => setDeliveryChoice(v as DeliveryChoice)}>
                     <Stack gap="xs">
                       {(meta.deliveryMode === 'pickup' || meta.deliveryMode === 'both') && (
-                        <Radio value="pickup" label="Самовывоз — бесплатно" />
+                        <Radio value="pickup" label={t('rental.pickupFree')} />
                       )}
                       {meta.cityDeliveryPrice !== null && (meta.deliveryMode === 'delivery' || meta.deliveryMode === 'both') && (
                         <Radio
                           value="delivery_city"
-                          label={`Доставка (по городу) — ${Number(meta.cityDeliveryPrice ?? 0).toLocaleString('ru-RU')} ₽`}
+                          label={t('rental.deliveryCityPrice', { price: Number(meta.cityDeliveryPrice ?? 0).toLocaleString('ru-RU') })}
                         />
                       )}
                       {meta.outOfCity && meta.deliveryMode !== 'pickup' && (
-                        <Radio value="delivery_out_of_city" label="За город — по согласованию" />
+                        <Radio value="delivery_out_of_city" label={t('rental.deliveryOutNegotiated')} />
                       )}
                     </Stack>
                   </Radio.Group>
                 </section>
 
-                <section className="glass-panel rounded-card p-md glow-cyan">
-                  <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">Сумма к заморозке</h3>
-                  <div className="space-y-sm mb-md border-b border-white/5 pb-md">
+                <section className="glass-panel rounded-card p-md glow-cyan space-y-md">
+                  <h3 className="font-body text-body-lg font-semibold text-on-surface">{t('rental.payment')}</h3>
+
+                  <div className="space-y-sm border-b border-white/5 pb-md">
                     <div className="flex justify-between items-center">
                       <span className="font-body text-body-md text-on-surface-variant">
-                        Первый период ({effectivePeriod === 'hourly' ? '1 час' : '1 день'})
+                        {totals.prepaidHours
+                          ? t('rental.rentHours', { hours: totals.hours })
+                          : totals.prepaidDays
+                            ? t('rental.rentDays', { days: totals.days })
+                            : effectivePeriod === 'hourly'
+                              ? t('rental.rentOneHour')
+                              : t('rental.rentOneDay')}
                       </span>
-                      <span className="font-body text-body-md text-on-surface font-bold">{t.first.toLocaleString('ru-RU')} ₽</span>
+                      <span className="font-body text-body-md text-on-surface font-bold">
+                        {totals.first.toLocaleString('ru-RU')} ₽
+                      </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="font-body text-body-md text-on-surface-variant">Залог</span>
-                      <span className="font-body text-body-md text-on-surface font-bold">{t.deposit.toLocaleString('ru-RU')} ₽</span>
+                      <span className="font-body text-body-md text-on-surface-variant">
+                        {t('rental.serviceFee')}
+                        <span className="block text-[10px] uppercase tracking-wider mt-0.5 opacity-80">
+                          {t('rental.nonRefundable')}
+                        </span>
+                      </span>
+                      <span className="font-body text-body-md text-on-surface font-bold">
+                        {totals.guestFee.toLocaleString('ru-RU')} ₽
+                      </span>
                     </div>
-                    {t.delivery > 0 && (
+                    {totals.delivery > 0 && (
                       <div className="flex justify-between items-center">
-                        <span className="font-body text-body-md text-on-surface-variant">Доставка</span>
-                        <span className="font-body text-body-md text-on-surface font-bold">{t.delivery.toLocaleString('ru-RU')} ₽</span>
+                        <span className="font-body text-body-md text-on-surface-variant">{t('deal.delivery')}</span>
+                        <span className="font-body text-body-md text-on-surface font-bold">
+                          {totals.delivery.toLocaleString('ru-RU')} ₽
+                        </span>
                       </div>
                     )}
                   </div>
-                  <div className="flex justify-between items-end">
-                    <div>
-                      <div className="font-body text-body-md text-on-surface font-bold">Итого к заморозке</div>
-                      <div className="font-inter text-[10px] uppercase font-medium text-secondary mt-0.5 tracking-wider">
-                        Залог вернется после завершения
+
+                  {showDepositSection && (
+                    <div className="space-y-sm border-b border-white/5 pb-md">
+                      <h4 className="font-body text-body-md font-semibold text-on-surface">{t('rental.depositHowTitle')}</h4>
+                      {meta.cashDepositAllowed ? (
+                        <Radio.Group
+                          value={effectiveDepositMethod}
+                          onChange={(v) => setDepositMethod(v as DepositMethod)}
+                        >
+                          <Stack gap="xs">
+                            <Radio
+                              value="platform"
+                              label={
+                                <div>
+                                  <div className="font-bold text-on-surface">{t('rental.depositPlatform')}</div>
+                                  <div className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                                    {t('rental.depositCardExplain')}
+                                  </div>
+                                </div>
+                              }
+                            />
+                            <Radio
+                              value="cash"
+                              label={
+                                <div>
+                                  <div className="font-bold text-on-surface">{t('rental.depositCash')}</div>
+                                  <div className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                                    {t('rental.depositCashExplain')}
+                                  </div>
+                                </div>
+                              }
+                            />
+                          </Stack>
+                        </Radio.Group>
+                      ) : (
+                        <p className="text-xs text-on-surface-variant leading-relaxed">
+                          {t('rental.depositCardOnlyOnListing')}
+                        </p>
+                      )}
+
+                      {effectiveDepositMethod === 'platform' ? (
+                        <>
+                          <div className="flex justify-between items-center">
+                            <span className="font-body text-body-md text-on-surface-variant">
+{t('rental.depositHold')}
+                            </span>
+                            <span className="font-body text-body-md text-on-surface font-bold">
+                              {totals.deposit.toLocaleString('ru-RU')} ₽
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="font-body text-body-md text-on-surface-variant">
+{t('rental.holdReservationFee')}
+                              <span className="block text-[10px] uppercase tracking-wider mt-0.5 opacity-80">
+{t('rental.nonRefundable')}
+                              </span>
+                            </span>
+                            <span className="font-body text-body-md text-on-surface font-bold">
+                              {totals.holdFee.toLocaleString('ru-RU')} ₽
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-xs text-on-surface-variant leading-relaxed">
+{t('rental.cashDepositHint')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-sm">
+                    <div className="flex justify-between items-end">
+                      <div>
+                        <div className="font-body text-body-md text-on-surface font-bold">
+                          {t('rental.totalChargeNow')}
+                        </div>
+                        <div className="font-inter text-[10px] uppercase font-medium text-secondary mt-0.5 tracking-wider">
+                          {t('rental.chargeBreakdown')}
+                          {effectiveDepositMethod === 'platform' && totals.deposit > 0
+                            ? t('rental.holdFeeExtra')
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="headline text-h2 text-secondary">
+                        {payNow.toLocaleString('ru-RU')} ₽
                       </div>
                     </div>
-                    <div className="headline text-h2 text-secondary">{t.total.toLocaleString('ru-RU')} ₽</div>
+                    {effectiveDepositMethod === 'cash' && totals.deposit > 0 && (
+                      <div className="flex justify-between items-center pt-1">
+                        <span className="font-body text-body-md text-on-surface-variant">
+                          {t('rental.depositCashOnMeetup')}
+                        </span>
+                        <span className="font-body text-body-md text-on-surface font-bold">
+                          {totals.deposit.toLocaleString('ru-RU')} ₽
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </section>
 
+                {paygineReady && (
+                  <section>
+                    <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.payMethodTitle')}</h3>
+                    <p className="text-xs text-on-surface-variant mb-md leading-relaxed">
+                      {payMethod === 'card' && primaryCardLast4
+                        ? t('rental.payMethodHintSaved', { last4: primaryCardLast4 })
+                        : payMethod === 'card'
+                          ? t('rental.payMethodHintForm')
+                          : t('rental.payMethodHint')}
+                    </p>
+                    <div className="space-y-sm">
+                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
+                        <div className="flex items-center gap-md">
+                          <input
+                            checked={payMethod === 'sbp'}
+                            onChange={() => setPayMethod('sbp')}
+                            className="w-5 h-5"
+                            name="payMethod"
+                            type="radio"
+                          />
+                          <div>
+                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.paySbp')} — {payBySbp.toLocaleString('ru-RU')} ₽</div>
+                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
+                              {t('rental.paySbpHint')}
+                            </div>
+                          </div>
+                        </div>
+                      </label>
+                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
+                        <div className="flex items-center gap-md">
+                          <input
+                            checked={payMethod === 'card'}
+                            onChange={() => setPayMethod('card')}
+                            className="w-5 h-5"
+                            name="payMethod"
+                            type="radio"
+                          />
+                          <div>
+                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.payCard')} — {payByCard.toLocaleString('ru-RU')} ₽</div>
+                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
+                              {primaryCardLast4
+                                  ? t('rental.payCardHintSaved', { last4: primaryCardLast4 })
+                                  : t('rental.payCardHint')}
+                            </div>
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  </section>
+                )}
+
                 {(verificationLevel ?? 1) < 2 && (
                   <div className="glass-panel rounded-card p-md border border-warning/30 bg-warning/10 space-y-2">
-                    <p className="text-sm font-bold text-on-surface">Нужна верификация уровня 2</p>
+                    <p className="text-sm font-bold text-on-surface">{t('rental.level2Title')}</p>
                     <p className="text-xs text-on-surface-variant leading-relaxed">
-                      {RENTAL_BOOKING_VERIFICATION_MSG}
+{t('rental.level2Required')}
                     </p>
                     <Link
                       to="/app/verification"
                       className="inline-block text-sm font-bold text-primary"
                       onClick={closeBookModal}
                     >
-                      Пройти верификацию →
+{t('rental.goVerification')}
                     </Link>
                   </div>
                 )}
@@ -1253,15 +1812,21 @@ export default function RentalDetail() {
                           className="inline-block text-sm font-bold text-primary underline"
                           onClick={closeBookModal}
                         >
-                          Перейти к верификации →
+{t('rental.goVerificationLink')}
                         </Link>
                       )}
                     </div>
                   </Alert>
                 )}
+                {(verificationLevel ?? 1) >= 2 && (
+                  <p className="text-xs text-on-surface-variant leading-relaxed">
+                    {t('rental.confirmByButton')}
+                    {meta.meetupExtraDocs ? ` ${t('rental.confirmMeetupDocsByButton')}` : ''}
+                  </p>
+                )}
               </div>
 
-              <div className="sticky bottom-0 px-container-padding py-md bg-surface/95 backdrop-blur-xl border-t border-white/5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+              <div className="shrink-0 px-container-padding py-md bg-surface/95 backdrop-blur-xl border-t border-white/5">
                 {(verificationLevel ?? 1) >= 2 ? (
                   <button
                     type="button"
@@ -1269,7 +1834,7 @@ export default function RentalDetail() {
                     onClick={() => void submitBooking()}
                     className="w-full bg-gradient-emerald py-4 rounded-card font-headline text-body-md font-extrabold uppercase tracking-wider text-background shadow-[0_0_25px_rgba(0,236,236,0.3)] transition-all active:scale-[0.98] disabled:opacity-60"
                   >
-                    {bookingLoading ? '...' : 'Подтвердить бронирование'}
+                    {bookingLoading ? '...' : t('rental.confirmBooking')}
                   </button>
                 ) : (
                   <Link
@@ -1277,7 +1842,7 @@ export default function RentalDetail() {
                     className="block w-full text-center bg-gradient-cta py-4 rounded-card font-headline text-body-md font-extrabold uppercase tracking-wider text-white shadow-cta transition-all active:scale-[0.98]"
                     onClick={closeBookModal}
                   >
-                    Пройти верификацию
+{t('rental.goVerificationBtn')}
                   </Link>
                 )}
               </div>
@@ -1296,9 +1861,9 @@ export default function RentalDetail() {
             onKeyDown={(e) => e.key === 'Escape' && setChatGateOpened(false)}
           />
           <div className="fixed left-0 right-0 bottom-0 z-[60] rounded-t-sheet bg-surface/92 backdrop-blur-xl border-t border-white/5 shadow-[0_-10px_35px_rgba(0,0,0,0.6)] px-container-padding py-lg pb-[calc(20px+env(safe-area-inset-bottom))]">
-            <h3 className="headline text-h2 text-on-surface mb-2">Сначала забронируйте</h3>
+            <h3 className="headline text-h2 text-on-surface mb-2">{t('rental.chatGateTitle')}</h3>
             <p className="text-sm text-on-surface-variant leading-relaxed mb-5">
-              Чтобы написать арендодателю, нужно сначала оформить бронирование.
+{t('rental.chatGateHint')}
             </p>
             <div className="flex gap-3">
               <button
@@ -1309,14 +1874,14 @@ export default function RentalDetail() {
                 }}
                 className="flex-1 bg-gradient-emerald py-4 rounded-card font-bold uppercase tracking-wider text-background shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-[0.98]"
               >
-                Забронировать
+    {t('rental.book')}
               </button>
               <button
                 type="button"
                 onClick={() => setChatGateOpened(false)}
                 className="px-5 py-4 rounded-card border border-outline-variant/40 text-on-surface font-semibold bg-surface-container-highest/40 active:scale-[0.98]"
               >
-                Закрыть
+{t('rental.close')}
               </button>
             </div>
           </div>

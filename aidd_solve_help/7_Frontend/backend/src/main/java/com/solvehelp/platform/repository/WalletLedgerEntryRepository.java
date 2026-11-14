@@ -14,8 +14,26 @@ public interface WalletLedgerEntryRepository extends JpaRepository<WalletLedgerE
 
     List<WalletLedgerEntry> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<WalletLedgerEntry> findByDealIdOrderByCreatedAtAsc(UUID dealId);
+
     /** Идемпотентность одношаговых операций по сделке: проводка уже записана? */
     boolean existsByDealIdAndCategory(UUID dealId, String category);
+
+    @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.userId = :uid "
+            + "AND e.direction = 'CREDIT' AND e.createdAt >= :from AND e.createdAt < :to "
+            + "AND (e.category IN ("
+            + "'RENTAL_EARN_RENT','RENTAL_EARN_DELIVERY','RENTAL_RENEWAL_EARN','TASK_EARN',"
+            + "'RENTAL_BUYOUT_IN','RENTAL_DEPOSIT_CLAIM'"
+            + ") OR e.category LIKE 'RENTAL_DEPOSIT_COMPENSATION%')")
+    BigDecimal sumEarningsInRange(@Param("uid") UUID userId, @Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.userId = :uid "
+            + "AND e.direction = 'CREDIT' "
+            + "AND (e.category IN ("
+            + "'RENTAL_EARN_RENT','RENTAL_EARN_DELIVERY','RENTAL_RENEWAL_EARN','TASK_EARN',"
+            + "'RENTAL_BUYOUT_IN','RENTAL_DEPOSIT_CLAIM'"
+            + ") OR e.category LIKE 'RENTAL_DEPOSIT_COMPENSATION%')")
+    BigDecimal sumEarningsAllTime(@Param("uid") UUID userId);
 
     @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.userId = :uid "
             + "AND e.direction = 'CREDIT' AND e.createdAt >= :from AND e.createdAt < :to")

@@ -4,6 +4,7 @@ param(
   [string]$Content
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -12,14 +13,14 @@ $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | Fo
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $local = Join-Path $DeployRoot 'nginx\api.nadoo.ru.conf'
 $tmp = Join-Path $env:TEMP 'api.nadoo.ru.conf'
 $text = [IO.File]::ReadAllText($local) -replace "`r`n", "`n" -replace "`r", "`n"
 [IO.File]::WriteAllText($tmp, $text, [Text.UTF8Encoding]::new($false))
 
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $tmp -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 

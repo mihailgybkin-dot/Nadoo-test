@@ -63,15 +63,13 @@ public class VerificationService {
                 || consentService.hasConsent(userId, ConsentService.DOC_OFFER);
         boolean pepConsent = consentService.hasConsent(userId, ConsentService.DOC_PEP);
         String docStatus = latestDocumentStatus(userId).orElse("");
+        // ИНН/реквизиты бенефициара больше не блокируют верификацию — они нужны только для вывода средств (кошелёк).
         boolean beneficiaryRegistered = beneficiaryService.hasRegistered(userId);
-        boolean canSubmitDocument = emailVerified && beneficiaryRegistered && pdConsent && offerSigned && pepConsent
+        boolean canSubmitDocument = emailVerified && pdConsent && offerSigned && pepConsent
                 && !"pending".equals(docStatus);
         List<String> blockers = new ArrayList<>();
         if (!emailVerified) {
             blockers.add("Подтвердите email кодом из письма");
-        }
-        if (!beneficiaryRegistered) {
-            blockers.add("Укажите ИНН и реквизиты для выплат");
         }
         if (!pdConsent) {
             blockers.add("Примите согласие на обработку ПДн");
@@ -122,10 +120,6 @@ public class VerificationService {
         if (!user.isEmailVerified()) {
             return new SubmitDocumentResult(false, "email_not_verified",
                     "Подтвердите email кодом из письма, затем загружайте документ");
-        }
-        if (!beneficiaryService.hasRegistered(userId)) {
-            return new SubmitDocumentResult(false, "beneficiary_required",
-                    "Сначала укажите ИНН и реквизиты для выплат");
         }
         if (!consentService.hasConsent(userId, ConsentService.DOC_PD_CONSENT)) {
             return new SubmitDocumentResult(false, "pd_consent_required",

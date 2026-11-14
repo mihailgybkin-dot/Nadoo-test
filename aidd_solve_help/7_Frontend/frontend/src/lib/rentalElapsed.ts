@@ -31,15 +31,32 @@ export type RentalTimingDeal = {
   rental_period_mode?: string
   /** Аренда «идёт» по времени только после обоих актов (получение + передача). */
   first_period_paid_to_landlord?: boolean
+  landlord_handover_confirmed_at?: string
+  tenant_receipt_confirmed_at?: string
   started_at?: string
 }
 
+export function rentalHasStarted(deal: RentalTimingDeal): boolean {
+  if (deal.first_period_paid_to_landlord === true) return true
+  const a = (deal.landlord_handover_confirmed_at ?? '').trim()
+  const b = (deal.tenant_receipt_confirmed_at ?? '').trim()
+  return a.length > 0 && b.length > 0
+}
+
 /**
- * Время активной аренды считается только после обоих актов передачи
- * (первый период ушёл арендодателю). До этого — 0.
+ * Время активной аренды считается после обоих актов передачи. До этого — 0.
+ * Якорь — время актов: rental_next_charge_at сдвигается при ретраях выплаты
+ * (например «через минуту») и давал ложные «23:59…» сразу после старта.
  */
 export function rentalActiveElapsedMs(deal: RentalTimingDeal): number {
-  if (!deal.first_period_paid_to_landlord) return 0
+  if (!rentalHasStarted(deal)) return 0
+  const t1 = Date.parse(deal.landlord_handover_confirmed_at ?? '')
+  const t2 = Date.parse(deal.tenant_receipt_confirmed_at ?? '')
+  const start = Math.max(
+    Number.isFinite(t1) ? t1 : 0,
+    Number.isFinite(t2) ? t2 : 0,
+  )
+  if (start > 0) return Math.max(0, Date.now() - start)
   if (deal.rental_next_charge_at) {
     return rentalElapsedInCurrentPeriodMs(deal.rental_next_charge_at, deal.rental_period_mode)
   }
@@ -65,4 +82,19 @@ export function bookingCountdownRemainingMs(bookingFreeUntilAt: string | undefin
 /** Формат оставшегося времени (часы:мин:сек), для обратного отсчёта брони. */
 export function formatCountdownMs(ms: number): string {
   return formatHms(ms)
+}
+
+/** Окно бесплатной брони: 60 минут. */
+export const RENTAL_BOOKING_MS = 60 * 60 * 1000
+export const RENTAL_FREE_CANCEL_MS = 10 * 60 * 1000
+
+/** Старт часов брони: оплата (booking_free_until − 60 мин) или started_at. */
+export function rentalBookingStartMs(deal: {
+  started_at?: string
+  booking_free_until_at?: string
+}): number {
+  const until = deal.booking_free_until_at ? Date.parse(deal.booking_free_until_at) : NaN
+  if (Number.isFinite(until)) return until - RENTAL_BOOKING_MS
+  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+  return Number.isFinite(started) ? started : NaN
 }

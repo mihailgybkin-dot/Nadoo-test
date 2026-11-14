@@ -42,10 +42,20 @@ copy deploy.env.example deploy.env
 
 | Запись | Тип | Значение |
 |--------|-----|----------|
-| `@` | A | IP VPS |
-| `www` | A | IP VPS |
-| `api` | A | IP VPS |
-| `app` | A | IP VPS (если отдельный поддомен) |
+| `@` | A | IP VPS / edge |
+| `www` | A | тот же IP |
+| `api` | A | тот же IP |
+| `app` | A | тот же IP |
+
+**SPF (обязательно, одна TXT на `@`, без второго `v=spf1` и без `include:_spf.hosting.reg.ru`):**
+
+```text
+v=spf1 a ip4:138.16.177.169 ~all
+```
+
+DKIM: TXT `nadoo._domainkey` — публичный ключ OpenDKIM с VPS (`/etc/opendkim/keys/nadoo.ru/nadoo.txt`).
+DMARC: TXT `_dmarc` со значением `v=DMARC1; p=none; rua=mailto:noreply@nadoo.ru`.
+Почту наружу отправляет Postfix на VPS (`SMTP_HOST=nadoo.ru`). Входящие MX можно оставить как есть.
 
 ### Переменные `.env` (infra)
 
@@ -61,7 +71,7 @@ copy deploy.env.example deploy.env
 | `CORS_ORIGINS` | да | `https://nadoo.ru,https://app.nadoo.ru` |
 | `YUKASSA_*` | да для платежей | из кабинета ЮKassa |
 | `SMS_*` | опционально (SMS отключён) | `AUTH_SMS_ENABLED=false` |
-| `EMAIL_RELAY_*` | да для email-регистрации | релей REG.RU, `noreply@nadoo.ru` |
+| `SMTP_*` | да для email-регистрации | Postfix VPS, `noreply@nadoo.ru`, `EMAIL_RELAY_URL=false` |
 | `TWO_GIS_API_KEY` | рекомендуется | свой ключ 2GIS |
 
 ### Запуск Docker

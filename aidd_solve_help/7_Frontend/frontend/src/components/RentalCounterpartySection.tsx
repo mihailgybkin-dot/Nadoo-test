@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 import { useRentalChatUnread } from '../hooks/useRentalChatUnread'
 import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
@@ -31,6 +32,7 @@ type Props = {
 
 /** Карточка второй стороны сделки (как блок арендодателя на странице объявления) + чат с бейджем. */
 export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp, variant = 'card' }: Props) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const compact = variant === 'card'
   const iAmLandlord = sameUser(meId, deal.landlord_id)
@@ -58,9 +60,9 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
 
   if (!show || !peerId) return null
 
-  const roleLabel = iAmLandlord ? 'Арендатор' : 'Арендодатель'
-  const subtitle = iAmLandlord ? 'Забронировал вашу вещь' : 'Владелец объявления'
-  const chatLabel = iAmLandlord ? 'Чат с арендатором' : 'Чат с арендодателем'
+  const roleLabel = iAmLandlord ? t('rental.tenant') : t('rental.landlord')
+  const subtitle = iAmLandlord ? t('rental.tenantBooked') : t('rental.ownerOfListing')
+  const chatLabel = iAmLandlord ? t('rental.chatWithTenant') : t('rental.chatWithLandlord')
 
   const fallbackProfile: UserProfile = {
     id: peerId,

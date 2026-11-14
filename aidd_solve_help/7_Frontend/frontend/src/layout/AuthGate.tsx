@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../auth'
 import { Icon } from '../ui/Icon'
 import { GradientButton } from '../ui/GradientButton'
@@ -17,6 +18,7 @@ type Props = {
  */
 export default function AuthGate({ children, reason }: Props) {
   const { token, sessionReady } = useAuth()
+  const { t } = useTranslation()
   if (!sessionReady) {
     return (
       <div className="flex justify-center py-20">
@@ -32,9 +34,9 @@ export default function AuthGate({ children, reason }: Props) {
         <Icon name="lock" size={36} filled />
       </div>
       <div className="space-y-sm">
-        <h1 className="headline text-h2 font-extrabold text-on-surface">Нужна регистрация</h1>
+        <h1 className="headline text-h2 font-extrabold text-on-surface">{t('authGate.title')}</h1>
         <p className="text-sm text-on-surface-variant max-w-[280px] mx-auto">
-          {reason ?? 'Войдите, чтобы открыть детали, оставить отклик, разместить объявление и общаться в чате.'}
+          {reason ?? t('authGate.reason')}
         </p>
       </div>
 
@@ -46,14 +48,14 @@ export default function AuthGate({ children, reason }: Props) {
             leftIcon={<Icon name="login" size={18} />}
             type="button"
           >
-            Зарегистрироваться
+            {t('authGate.register')}
           </GradientButton>
         </Link>
         <Link
           to="/app"
           className="block w-full text-center py-3 text-sm font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
         >
-          ← На главную
+          {t('common.backHome')}
         </Link>
       </div>
     </div>

@@ -1,5 +1,6 @@
 # Применить SMTP-настройки на VPS и перезапустить backend.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -10,9 +11,9 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $InfraEnv -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 

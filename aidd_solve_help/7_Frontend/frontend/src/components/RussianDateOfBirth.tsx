@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-
-const MONTHS_RU = [
-  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
-]
+import { useTranslation } from 'react-i18next'
 
 type DateParts = { day: string; month: string; year: string }
 
@@ -45,7 +41,14 @@ function partsToIso(parts: DateParts): string {
 
 /** Значение ISO yyyy-mm-dd; UI: день / месяц / год по-русски. */
 export function RussianDateOfBirth({ value, onChange, className = '', required }: Props) {
+  const { t } = useTranslation()
   const [parts, setParts] = useState<DateParts>(() => parseIso(value))
+
+  const monthNames = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, i) => t(`ui.month${i + 1}` as 'ui.month1')),
+    [t],
+  )
 
   useEffect(() => {
     setParts((prev) => (partsToIso(prev) === value ? prev : parseIso(value)))
@@ -80,7 +83,7 @@ export function RussianDateOfBirth({ value, onChange, className = '', required }
     <div className={className}>
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <label className="text-xs text-on-surface-variant block mb-1">День</label>
+          <label className="text-xs text-on-surface-variant block mb-1">{t('ui.dobDay')}</label>
           <select
             required={required}
             className={selectClass}
@@ -96,7 +99,7 @@ export function RussianDateOfBirth({ value, onChange, className = '', required }
           </select>
         </div>
         <div>
-          <label className="text-xs text-on-surface-variant block mb-1">Месяц</label>
+          <label className="text-xs text-on-surface-variant block mb-1">{t('ui.dobMonth')}</label>
           <select
             required={required}
             className={selectClass}
@@ -104,7 +107,7 @@ export function RussianDateOfBirth({ value, onChange, className = '', required }
             onChange={(e) => update({ month: e.target.value })}
           >
             <option value="">—</option>
-            {MONTHS_RU.map((name, i) => (
+            {monthNames.map((name, i) => (
               <option key={name} value={String(i + 1)}>
                 {name}
               </option>
@@ -112,7 +115,7 @@ export function RussianDateOfBirth({ value, onChange, className = '', required }
           </select>
         </div>
         <div>
-          <label className="text-xs text-on-surface-variant block mb-1">Год</label>
+          <label className="text-xs text-on-surface-variant block mb-1">{t('ui.dobYear')}</label>
           <select
             required={required}
             className={selectClass}

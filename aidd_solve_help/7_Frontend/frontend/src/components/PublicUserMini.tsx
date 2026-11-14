@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui/Icon'
+import i18n from '../i18n'
 import type { UserProfile } from '../lib/userProfile'
 import { avatarHueFromUserId, profileAvatarSrc, profileInitials } from '../lib/userProfile'
 
@@ -15,7 +16,7 @@ export function verificationBadgeProps(status: string | undefined): {
       icon: 'verified',
       filled: true,
       className: 'text-emerald-400',
-      title: 'Верификация по документам',
+      title: i18n.t('profile.verifiedDocTitle'),
     }
   }
   if (s === 'not_verified' || !s) {
@@ -23,14 +24,14 @@ export function verificationBadgeProps(status: string | undefined): {
       icon: 'shield',
       filled: false,
       className: 'text-on-surface-variant/55',
-      title: 'Профиль не верифицирован',
+      title: i18n.t('profile.notVerifiedTitle'),
     }
   }
   return {
     icon: 'badge',
     filled: false,
     className: 'text-amber-400/90',
-    title: s || (status?.trim() ?? 'Статус верификации'),
+    title: s || (status?.trim() ?? i18n.t('profile.verificationStatusTitle')),
   }
 }
 
@@ -51,7 +52,7 @@ export function ProfileRatingInline({
   const numAvg = typeof avg === 'string' ? parseFloat(avg) : avg
   const has = c > 0 && numAvg != null && Number.isFinite(numAvg)
   if (!has) {
-    return <span className="text-[10px] text-on-surface-variant/80">нет отзывов</span>
+    return <span className="text-[10px] text-on-surface-variant/80">{i18n.t('profile.noReviews')}</span>
   }
   const a = Math.min(5, Math.max(0, Number(numAvg)))
   return (
@@ -123,5 +124,5 @@ export function profileFullName(p: UserProfile): string {
   const ln = (p.last_name ?? '').trim()
   const combined = `${fn} ${ln}`.trim()
   if (combined) return combined
-  return (p.display_name ?? '').trim() || 'Исполнитель'
+  return (p.display_name ?? '').trim() || i18n.t('task.executorFallback')
 }

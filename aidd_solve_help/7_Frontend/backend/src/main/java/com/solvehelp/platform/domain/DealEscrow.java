@@ -80,6 +80,9 @@ public class DealEscrow {
     @Column(name = "settled_gross_rub", precision = 14, scale = 2)
     private BigDecimal settledGrossRub;
 
+    @Column(name = "refunded_gross_rub", precision = 14, scale = 2)
+    private BigDecimal refundedGrossRub;
+
     /** ID неразнесённой транзакции Сбера после identify (ЮKassa → номинальный счёт). */
     @Column(name = "sber_identified_tx_id", length = 128)
     private String sberIdentifiedTxId;

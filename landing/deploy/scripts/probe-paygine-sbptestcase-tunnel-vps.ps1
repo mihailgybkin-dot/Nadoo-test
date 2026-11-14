@@ -1,6 +1,7 @@
 # Full Anna SBP test chain through the VPS reverse tunnel (Register -> SDPayInSBP -> /test/SBPTestCase -> Order).
 # Runs on the VPS with the same credentials the backend uses (/opt/nadoo/infra/.env). Password is not printed.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH -ErrorAction Stop
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}
@@ -9,7 +10,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey -ConnectionTimeout 20
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 20
 $cmd = @'
 set +e
 python3 - <<'PY'

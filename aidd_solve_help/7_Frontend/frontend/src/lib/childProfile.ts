@@ -60,11 +60,12 @@ export function isChildUserProfile(p: MeProfile | null | undefined): boolean {
   return !!(p.child_public_id?.trim() && isChildAgeFromDob(p.date_of_birth))
 }
 
-/** Шаги онбординга ребёнка (родитель + герой + монетка). */
+/** Шаги онбординга ребёнка (родитель + герой + монетка + карта выплаты). */
 export function isChildOnboardingStepsDone(p: MeProfile | null | undefined): boolean {
   if (!p) return false
   if (!isChildUserProfile(p)) return true
-  return !!(p.parent_id?.trim() && p.child_mascot?.trim() && p.preferred_coin?.trim())
+  const card = !!(p.wallet_card_last4?.trim() || p.child_payout_bound)
+  return !!(p.parent_id?.trim() && p.child_mascot?.trim() && p.preferred_coin?.trim() && card)
 }
 
 /** @deprecated используйте isChildAgeFromDob (порог унифицирован до 14 лет). */

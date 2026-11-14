@@ -11,6 +11,7 @@ import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.repository.WalletLedgerEntryRepository;
 import com.solvehelp.platform.service.AccountDeletionService;
+import com.solvehelp.platform.service.AdminBootstrapService;
 import com.solvehelp.platform.service.ChatService;
 import com.solvehelp.platform.service.ChildProfilePolicy;
 import com.solvehelp.platform.service.ChildPublicIdService;
@@ -18,8 +19,10 @@ import com.solvehelp.platform.service.DealReviewService;
 import com.solvehelp.platform.service.DealsService;
 import com.solvehelp.platform.service.ListingsService;
 import com.solvehelp.platform.service.NadoMarketService;
+import com.solvehelp.platform.service.NotificationService;
 import com.solvehelp.platform.service.PushNotificationService;
 import com.solvehelp.platform.service.VerificationLevelService;
+import com.solvehelp.platform.service.WalletService;
 import com.solvehelp.platform.web.listings.RentalListingMapper;
 import com.solvehelp.platform.web.listings.TaskListingMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,6 +64,9 @@ public class UserController {
     private final VerificationLevelService verificationLevelService;
     private final AccountDeletionService accountDeletionService;
     private final PushNotificationService pushNotificationService;
+    private final NotificationService notificationService;
+    private final AdminBootstrapService adminBootstrapService;
+    private final WalletService walletService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal UUID userId) {
@@ -89,6 +95,7 @@ public class UserController {
                     result.put("listings_remaining_this_month", verificationLevelService.remainingListingsThisMonth(u.getId()));
                     result.put("registered_at", u.getRegisteredAt().toString());
                     result.put("role", u.getRole() != null ? u.getRole() : "USER");
+                    result.put("is_platform_owner", adminBootstrapService.isPlatformOwner(u));
                     result.put("date_of_birth", u.getDateOfBirth() != null ? u.getDateOfBirth().toString() : null);
                     result.put("parent_id", u.getParentId() != null ? u.getParentId().toString() : null);
                     result.put("gender", u.getGender() != null ? u.getGender() : null);
@@ -112,6 +119,9 @@ public class UserController {
                     result.put("frozen_balance_rub", fr.toPlainString());
                     /** Доступный + замороженный (до вычета заморозки «общий» капитал пользователя). */
                     result.put("portfolio_total_rub", bal.add(fr).toPlainString());
+                    walletService.backfillMissingDealEarnings(u.getId());
+                    BigDecimal earnedAll = walletLedgerEntryRepository.sumEarningsAllTime(u.getId());
+                    result.put("earned_all_time_rub", earnedAll != null ? earnedAll.toPlainString() : "0");
                     List<Map<String, Object>> frozenHolds = new ArrayList<>();
                     frozenHolds.addAll(listingsService.frozenHoldsForCustomer(u.getId()));
                     frozenHolds.addAll(dealsService.frozenRentalHoldsForTenant(u.getId()));
@@ -124,7 +134,7 @@ public class UserController {
                     ZonedDateTime monthStart = now.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS);
                     Instant from = monthStart.toInstant();
                     Instant to = monthStart.plusMonths(1).toInstant();
-                    BigDecimal inc = walletLedgerEntryRepository.sumCreditInRange(u.getId(), from, to);
+                    BigDecimal inc = walletLedgerEntryRepository.sumEarningsInRange(u.getId(), from, to);
                     BigDecimal exp = walletLedgerEntryRepository.sumDebitInRange(u.getId(), from, to);
                     result.put("wallet_month_income_rub", inc != null ? inc.toPlainString() : "0");
                     result.put("wallet_month_expense_rub", exp != null ? exp.toPlainString() : "0");
@@ -188,6 +198,9 @@ public class UserController {
         }
         u.setChildCardLinkRequested(true);
         userRepository.save(u);
+        if (u.getParentId() != null) {
+            notificationService.notifyParentChildCardLinkRequest(u.getParentId(), u.getId());
+        }
         return ResponseEntity.ok(Map.of("ok", true, "message", "Запрос отправлен родителю"));
     }
 

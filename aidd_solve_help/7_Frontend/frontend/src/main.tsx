@@ -6,11 +6,17 @@ import { MantineProvider, localStorageColorSchemeManager } from '@mantine/core'
 import App from './App'
 import './index.css'
 import './theme/useThemeMode'
+import './i18n'
 import { initAnalytics } from './lib/analytics'
+import { bindUiSoundUnlock } from './lib/uiSounds'
+import './fonts'
 import { initObservability } from './lib/observability'
+import { isEmptyPromiseRejection } from './lib/promiseRejection'
+import { isExternalMapGlError } from './lib/mapGlErrors'
 
 initObservability()
 initAnalytics()
+bindUiSoundUnlock()
 
 const colorSchemeManager = localStorageColorSchemeManager({ key: 'nadoo-color-scheme' })
 
@@ -88,27 +94,35 @@ function installFatalOverlay() {
 
   window.addEventListener('error', (ev) => {
     const err = ev.error instanceof Error ? ev.error : null
-    const msg = err?.stack || err?.message || String(ev.message || 'Unknown error')
-    show('Ошибка в приложении', msg)
+    const msg = err?.message || String(ev.message || '')
+    if (/plugin is not implemented/i.test(msg) || /not implemented on (android|ios)/i.test(msg)) {
+      ev.preventDefault()
+      console.warn('[nadoo] ignored Capacitor plugin error:', msg)
+      return
+    }
+    if (isExternalMapGlError(msg, String(ev.filename || ''), err?.stack || '')) {
+      ev.preventDefault()
+      return
+    }
+    const detail = err?.stack || err?.message || String(ev.message || 'Unknown error')
+    show('Ошибка в приложении', detail)
   })
   window.addEventListener('unhandledrejection', (ev) => {
     const r = (ev as PromiseRejectionEvent).reason
+    if (isEmptyPromiseRejection(r)) {
+      ev.preventDefault()
+      return
+    }
     const message = r instanceof Error ? r.message : String(r)
     const stack = r instanceof Error ? r.stack ?? '' : ''
-    const combined = `${message}\n${stack}`
-    // 2GIS MapGL: fetch стиля иногда падает без URL в stack → не блокируем всё приложение.
-    const looksLikeMapStyleFetch =
-      (combined.includes('mapgl.2gis.com') ||
-        combined.includes('2gis.com/api') ||
-        combined.includes('fetchStyleById') ||
-        combined.includes('@2gis/mapgl') ||
-        combined.toLowerCase().includes('mapgl') ||
-        combined.toLowerCase().includes('2gis')) &&
-      (message.includes('Failed to fetch') ||
-        message.includes('Load failed') ||
-        combined.includes('NetworkError') ||
-        message.includes('Network request failed'))
-    if (looksLikeMapStyleFetch) {
+    // Capacitor: плагин не в APK / web — не показываем fatal overlay (ломает модерацию RuStore).
+    if (/plugin is not implemented/i.test(message) || /not implemented on (android|ios)/i.test(message)) {
+      ev.preventDefault()
+      console.warn('[nadoo] ignored Capacitor plugin rejection:', message)
+      return
+    }
+    // 2GIS MapGL: сеть, стиль, невалидный ключ — карта деградирует локально, не весь экран.
+    if (isExternalMapGlError(message, '', stack)) {
       ev.preventDefault()
       return
     }

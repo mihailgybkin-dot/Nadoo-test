@@ -5,13 +5,17 @@ import com.solvehelp.platform.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -31,6 +35,7 @@ public class VkIdAuthService {
     private final ConsentService consentService;
 
     private final RestTemplate restTemplate = new RestTemplate();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${app.vkid.client-id:}")
     private String clientId;
@@ -63,20 +68,23 @@ public class VkIdAuthService {
             body.add("client_id", clientId.trim());
             body.add("device_id", deviceId.trim());
             body.add("state", state != null ? state : "");
+            // Конфиденциальные приложения: в API VK ID — service_token.
+            // Часть интеграций/старых примеров шлёт client_secret — дублируем тот же ключ.
             if (serviceToken != null && !serviceToken.isBlank()) {
-                body.add("client_secret", serviceToken.trim());
+                String secret = serviceToken.trim();
+                body.add("service_token", secret);
+                body.add("client_secret", secret);
             }
             @SuppressWarnings("unchecked")
-            Map<String, Object> raw = restTemplate.postForObject(
-                    "https://id.vk.ru/oauth2/auth",
-                    new HttpEntity<>(body, headers),
-                    Map.class);
+            Map<String, Object> raw = postForm("https://id.vk.ru/oauth2/auth", headers, body);
             if (raw == null) {
                 return Optional.empty();
             }
             if (raw.get("error") != null) {
-                log.warn("VK ID token exchange error: {} — {}", raw.get("error"), raw.get("error_description"));
-                return Optional.empty();
+                String err = asString(raw.get("error"));
+                String desc = asString(raw.get("error_description"));
+                log.warn("VK ID token exchange error: {} — {}", err, desc);
+                throw new IllegalArgumentException(humanizeVkOauthError(err, desc));
             }
             Object token = raw.get("access_token");
             if (token == null && raw.get("response") instanceof Map<?, ?> resp) {
@@ -84,6 +92,8 @@ public class VkIdAuthService {
             }
             String access = asString(token);
             return access != null && !access.isBlank() ? Optional.of(access) : Optional.empty();
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (RestClientException e) {
             log.warn("VK ID token exchange failed: {}", e.getMessage());
             throw new IllegalStateException("VK ID временно недоступен. Попробуйте позже.", e);
@@ -221,6 +231,52 @@ public class VkIdAuthService {
             return "+" + digits;
         }
         return t.startsWith("+") ? t : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> postForm(String url, HttpHeaders headers, MultiValueMap<String, String> body) {
+        try {
+            ResponseEntity<Map> resp = restTemplate.postForEntity(url, new HttpEntity<>(body, headers), Map.class);
+            return resp.getBody();
+        } catch (HttpStatusCodeException e) {
+            Map<String, Object> errBody = parseJsonMap(e.getResponseBodyAsString());
+            if (errBody != null) {
+                return errBody;
+            }
+            throw e;
+        }
+    }
+
+    private Map<String, Object> parseJsonMap(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return objectMapper.readValue(raw, new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("VK ID: cannot parse error body: {}", raw.length() > 200 ? raw.substring(0, 200) : raw);
+            return null;
+        }
+    }
+
+    private static String humanizeVkOauthError(String error, String description) {
+        String e = error != null ? error : "";
+        String d = description != null ? description : "";
+        String blob = (e + " " + d).toLowerCase();
+        if (blob.contains("redirect")) {
+            return "VK ID: неверный redirect URL. В кабинете должен быть ровно https://app.nadoo.ru/";
+        }
+        if (blob.contains("code_verifier") || blob.contains("code_challenge") || blob.contains("pkce")) {
+            return "Сессия VK ID истекла. Обновите страницу и войдите снова.";
+        }
+        if (blob.contains("invalid_client") || blob.contains("client_id") || blob.contains("service_token")) {
+            return "VK ID: проверьте Client ID и сервисный ключ приложения в настройках сервера.";
+        }
+        if (!d.isBlank()) {
+            return "VK ID: " + d;
+        }
+        if (!e.isBlank()) {
+            return "VK ID: " + e;
+        }
+        return "Не удалось войти через VK ID";
     }
 
     private static String asString(Object v) {

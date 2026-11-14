@@ -33,12 +33,31 @@ foreach ($key in @('FTP_HOST', 'FTP_USER', 'FTP_PASSWORD', 'FTP_REMOTE_DIR')) {
   if (-not $cfg[$key]) { throw "Missing $key in $EnvFile" }
 }
 
+$smtpHost = [string]$infra['SMTP_HOST']
+$smtpUser = [string]$infra['SMTP_USER']
+$smtpPassRaw = ([string]$infra['SMTP_PASSWORD']) -replace '\$\$', '$'
+$smtpPort = 587
+if ($infra['SMTP_PORT'] -and ($infra['SMTP_PORT'] -as [int])) {
+  $smtpPort = [int]$infra['SMTP_PORT']
+}
+function Escape-PhpSingle([string]$s) {
+  if ($null -eq $s) { return '' }
+  return ($s -replace '\\', '\\' -replace "'", "\'")
+}
+if (-not $smtpHost -or -not $smtpUser -or -not $smtpPassRaw) {
+  Write-Host 'WARNING: SMTP_* missing in .env.vps — relay will fall back to mail()' -ForegroundColor Yellow
+}
+
 $configPhp = @"
 <?php
 return [
-    'secret' => '$secret',
+    'secret' => '$(Escape-PhpSingle $secret)',
     'from' => 'noreply@nadoo.ru',
     'from_name' => 'Nadoo',
+    'smtp_host' => '$(Escape-PhpSingle $smtpHost)',
+    'smtp_port' => $smtpPort,
+    'smtp_user' => '$(Escape-PhpSingle $smtpUser)',
+    'smtp_password' => '$(Escape-PhpSingle $smtpPassRaw)',
 ];
 "@
 $stage = Join-Path $env:TEMP "nadoo-api-$([guid]::NewGuid().ToString('n').Substring(0,8))"

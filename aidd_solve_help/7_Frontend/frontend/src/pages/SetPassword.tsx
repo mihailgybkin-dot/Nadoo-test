@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { isChildAgeFromDob } from '../lib/childProfile'
 import { GradientButton } from '../ui/GradientButton'
@@ -9,6 +10,7 @@ const fieldClass =
   'w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-3 text-sm placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary'
 
 export default function SetPassword() {
+  const { t } = useTranslation()
   const location = useLocation()
   const state = (location.state as { fromForgot?: boolean; setupPinNext?: boolean } | null) ?? {}
   const [password, setPassword] = useState('')
@@ -21,11 +23,11 @@ export default function SetPassword() {
     e.preventDefault()
     setError('')
     if (password.length < 8) {
-      setError('Пароль должен содержать не менее 8 символов')
+      setError(t('auth.passwordMinLength'))
       return
     }
     if (password !== passwordConfirm) {
-      setError('Пароли не совпадают')
+      setError(t('auth.passwordsMismatch'))
       return
     }
     setLoading(true)
@@ -40,7 +42,7 @@ export default function SetPassword() {
         me.child_account_mode || (me.date_of_birth ? isChildAgeFromDob(me.date_of_birth) : false)
       navigate(child ? '/app/child/onboarding' : '/app/profile', { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось сохранить пароль')
+      setError(err instanceof Error ? err.message : t('auth.savePasswordFailed'))
     } finally {
       setLoading(false)
     }
@@ -50,34 +52,32 @@ export default function SetPassword() {
     <div className="px-5 pt-6 pb-10 max-w-md mx-auto">
       <div className="glass-panel rounded-xl p-6 space-y-4">
         <div className="space-y-1">
-          <h1 className="headline text-2xl font-extrabold text-on-surface">Новый пароль</h1>
-          <p className="text-sm text-on-surface-variant">
-            Задайте пароль для входа на app.nadoo.ru — дальше коды из писем не понадобятся.
-          </p>
+          <h1 className="headline text-2xl font-extrabold text-on-surface">{t('auth.setPasswordTitle')}</h1>
+          <p className="text-sm text-on-surface-variant">{t('auth.setPasswordHint')}</p>
         </div>
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label className="text-xs text-on-surface-variant block mb-1">Новый пароль</label>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.newPassword')}</label>
             <input
               type="password"
               required
               className={fieldClass}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Не менее 8 символов"
+              placeholder={t('auth.placeholderPasswordMin')}
               autoComplete="new-password"
               minLength={8}
             />
           </div>
           <div>
-            <label className="text-xs text-on-surface-variant block mb-1">Повторите пароль</label>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordConfirmLabel')}</label>
             <input
               type="password"
               required
               className={fieldClass}
               value={passwordConfirm}
               onChange={(e) => setPasswordConfirm(e.target.value)}
-              placeholder="Ещё раз"
+              placeholder={t('auth.placeholderPasswordAgain')}
               autoComplete="new-password"
               minLength={8}
             />
@@ -89,7 +89,7 @@ export default function SetPassword() {
             </div>
           )}
           <GradientButton variant="cta" fullWidth disabled={loading} type="submit">
-            {loading ? 'Сохраняем…' : 'Сохранить пароль'}
+            {loading ? t('auth.savingPassword') : t('auth.savePassword')}
           </GradientButton>
         </form>
       </div>

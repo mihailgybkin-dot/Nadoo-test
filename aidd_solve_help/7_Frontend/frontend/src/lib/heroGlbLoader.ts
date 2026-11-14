@@ -15,9 +15,11 @@ function isMobileDevice(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 }
 
-const MAX_CONCURRENT = isMobileDevice() ? 1 : 2
+/** На телефоне раньше стояло 1 — из‑за этого примерка и warmup блокировали друг друга. */
+const MAX_CONCURRENT = isMobileDevice() ? 3 : 4
 let activeLoads = 0
-const waitQueue: Array<{ start: () => void; priority: number }> = []
+type Waiter = { url: string; start: () => void; priority: number; reject: (err: Error) => void }
+const waitQueue: Waiter[] = []
 
 const hydratedUrls = new Set<string>()
 
@@ -33,7 +35,25 @@ function runNextQueued() {
   }
 }
 
-function withConcurrency<T>(fn: () => Promise<T>, priority: HeroGlbPriority = 'low'): Promise<T> {
+function rejectWaiters(reason: string, predicate?: (url: string) => boolean) {
+  const err = new DOMException(reason, 'AbortError')
+  const keep: Waiter[] = []
+  for (const w of waitQueue.splice(0, waitQueue.length)) {
+    if (predicate && !predicate(w.url)) {
+      keep.push(w)
+      continue
+    }
+    try {
+      w.reject(err)
+    } catch {
+      /* ignore */
+    }
+  }
+  waitQueue.push(...keep)
+  if (keep.length) runNextQueued()
+}
+
+function withConcurrency<T>(url: string, fn: () => Promise<T>, priority: HeroGlbPriority = 'low'): Promise<T> {
   const score = priorityScore(priority)
   return new Promise((resolve, reject) => {
     const start = () => {
@@ -46,7 +66,7 @@ function withConcurrency<T>(fn: () => Promise<T>, priority: HeroGlbPriority = 'l
         })
     }
     if (activeLoads < MAX_CONCURRENT) start()
-    else waitQueue.push({ start, priority: score })
+    else waitQueue.push({ url, start, priority: score, reject })
   })
 }
 
@@ -209,7 +229,8 @@ export async function clearHeroGlbCache(url: string): Promise<void> {
 /** Освобождаем память: оставляем только базу героя (важно при выходе из маркета на телефоне). */
 export function releaseAccessoryGlbs(mascot: string): void {
   const base = heroGlbPath(mascot.trim().toLowerCase())
-  waitQueue.length = 0
+  // Не трогаем waitQueue целиком — иначе «зависают» промисы базы на 0%.
+  // Отменяем только аксессуары (и их очередь обработает cancelAccessoryHeroGlbLoads).
   for (const url of [...memory.keys()]) {
     if (url !== base) memory.delete(url)
   }
@@ -218,8 +239,22 @@ export function releaseAccessoryGlbs(mascot: string): void {
   }
 }
 
+/** Отменяет только загрузки аксессуаров, база героя продолжает грузиться / остаётся в кэше. */
+export function cancelAccessoryHeroGlbLoads(mascot?: string): void {
+  const bases = new Set<string>()
+  if (mascot) {
+    bases.add(heroGlbPath(mascot.trim().toLowerCase()))
+  } else {
+    for (const m of ['fox', 'bear', 'eagle']) bases.add(heroGlbPath(m))
+  }
+  rejectWaiters('Accessory loads cancelled', (url) => !bases.has(url))
+  for (const url of [...inflight.keys()]) {
+    if (!bases.has(url)) abortInflight(url)
+  }
+}
+
 export function cancelAllHeroGlbLoads(): void {
-  waitQueue.length = 0
+  rejectWaiters('All hero GLB loads cancelled')
   for (const url of [...inflight.keys()]) {
     abortInflight(url)
   }
@@ -254,6 +289,8 @@ async function loadHeroGlbInner(
     return fromIdb
   }
 
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+
   const buffer = await fetchArrayBuffer(url, onProgress, signal)
   const gltf = await parseGlb(buffer, url)
   memory.set(url, gltf)
@@ -280,6 +317,7 @@ export function loadHeroGlb(
   abortControllers.set(url, controller)
 
   const promise = withConcurrency(
+    url,
     () => loadHeroGlbInner(url, onProgress, controller.signal),
     priority,
   )

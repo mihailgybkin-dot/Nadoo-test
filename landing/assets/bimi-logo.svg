@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" width="64" height="64" viewBox="0 0 64 64">
+  <title>Nadoo</title>
+  <rect width="64" height="64" rx="16" fill="#3ad9c4"/>
+  <path fill="#102420" d="M14 46V20h8l10 14V20h8v26h-8L22 32v14H14z"/>
+  <path fill="#102420" d="M44 30h4v-4h6v4h4v6h-4v4h-6v-4h-4V30z"/>
+</svg>

@@ -2,14 +2,22 @@
  * 2GIS MapGL component with custom circular markers and smooth panning.
  */
 import { useEffect, useRef, useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { NADOO } from '../../theme/nadooTokens'
+import { useAppLanguage } from '../../i18n/useAppLanguage'
 import {
   MAP2GIS_NATIVE_CONTROLS,
   MAP2GIS_REMOTE_STYLE_ID,
   MAP2GIS_STYLE_BG,
 } from './map2gisStyle'
+import { webGlBlocked } from '../../lib/webglGuard'
+import { mapGlRuntimeReady } from '../../lib/mapGlErrors'
 
-const DG2_API_KEY = (import.meta.env.VITE_2GIS_MAPS_API_KEY as string | undefined)?.trim() || ''
+const DG2_API_KEY = (
+  (import.meta.env.VITE_2GIS_KEY as string | undefined) ||
+  (import.meta.env.VITE_2GIS_MAPS_API_KEY as string | undefined) ||
+  ''
+).trim()
 
 export type Map2GISMarker = {
   id: string
@@ -91,6 +99,9 @@ export function Map2GIS({
   height = 400,
   style,
 }: Map2GISProps) {
+  const { t } = useTranslation()
+  const { language } = useAppLanguage()
+  const mapLang = language === 'be' ? 'ru' : language
   const containerRef = useRef<HTMLDivElement>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const mapRef       = useRef<any>(null)
@@ -136,6 +147,10 @@ export function Map2GIS({
 
   // ── Начальная загрузка карты (один раз) ────────────────────
   useEffect(() => {
+    if (webGlBlocked() || !mapGlRuntimeReady()) {
+      setLoadError(t('map.loadFail'))
+      return
+    }
     if (!containerRef.current) return
     let cancelled = false
     let initFinished = false
@@ -145,11 +160,11 @@ export function Map2GIS({
       timeoutId = 0 as unknown as number
     }
 
-    /** Стиль 2GIS грузится асинхронно после `new Map` — ловим отказ через styleload / unhandledrejection / таймаут. */
     const onUnhandledRejection = (ev: PromiseRejectionEvent) => {
       if (cancelled || initFinished) return
       const reason = ev.reason as Error | { message?: string } | undefined
       const msg = String(reason instanceof Error ? reason.message : (reason as { message?: string })?.message ?? reason ?? '')
+      const emptyReason = !msg || msg === 'undefined' || msg === 'null'
       const stack = String(reason instanceof Error ? reason.stack ?? '' : '')
       const combined = `${msg}\n${stack}`
       const from2gis =
@@ -158,28 +173,19 @@ export function Map2GIS({
         combined.includes('fetchStyleById') ||
         combined.includes('@2gis/mapgl') ||
         combined.toLowerCase().includes('mapgl') ||
-        combined.toLowerCase().includes('2gis')
+        combined.toLowerCase().includes('2gis') ||
+        /mapgl key is invalid/i.test(msg)
       const networkFail =
         msg.includes('Failed to fetch') ||
         msg.includes('Load failed') ||
         combined.includes('NetworkError') ||
-        msg.includes('Network request failed')
-      if (from2gis && networkFail) {
+        msg.includes('Network request failed') ||
+        /key is invalid/i.test(msg) ||
+        /api key/i.test(msg)
+      // iPhone Safari часто рвёт загрузку стиля MapGL через Promise.reject() без текста.
+      if (emptyReason || (from2gis && networkFail)) {
         ev.preventDefault()
-        initFinished = true
-        window.removeEventListener('unhandledrejection', onUnhandledRejection)
-        clearInitTimeout()
-        try {
-          mapRef.current?.destroy?.()
-        } catch {
-          /* ignore */
-        }
-        mapRef.current = null
-        mapglRef.current = null
-        readyRef.current = false
-        setLoadError(
-          'Не удалось загрузить карту 2GIS (стиль или сеть). Проверьте доступ к mapgl.2gis.com, отключите блокировщик или попробуйте другую сеть.',
-        )
+        failInit(/key is invalid/i.test(msg) ? t('map.styleFail') : t('map.loadFail'))
       }
     }
 
@@ -247,20 +253,41 @@ export function Map2GIS({
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           let map: any
           try {
+            if (!DG2_API_KEY) {
+              failInit(t('map.apiKeyMissing'))
+              return
+            }
             map = new (api as any).Map(containerRef.current, {
               center: [lng, lat],
               zoom,
               key: DG2_API_KEY,
-              lang: 'ru',
+              lang: mapLang,
               style: MAP2GIS_REMOTE_STYLE_ID,
               defaultBackgroundColor: MAP2GIS_STYLE_BG,
               ...MAP2GIS_NATIVE_CONTROLS,
             })
           } catch (e) {
-            failInit(e instanceof Error ? e.message : 'Ошибка создания карты 2GIS')
+            const em = e instanceof Error ? e.message : String(e)
+            failInit(/key is invalid/i.test(em) ? t('map.styleFail') : em || t('map.createFail'))
             return
           }
           mapRef.current = map
+
+          // MapGL иногда рисует свой баннер «key is invalid» в контейнере — подменяем на наш UI.
+          const watchInvalidKeyBanner = window.setInterval(() => {
+            if (cancelled || initFinished) {
+              window.clearInterval(watchInvalidKeyBanner)
+              return
+            }
+            const root = containerRef.current
+            if (!root) return
+            const text = (root.textContent || '').toLowerCase()
+            if (text.includes('mapgl key is invalid') || text.includes('invalid. please contact')) {
+              window.clearInterval(watchInvalidKeyBanner)
+              failInit(t('map.styleFail'))
+            }
+          }, 400)
+          window.setTimeout(() => window.clearInterval(watchInvalidKeyBanner), 12000)
 
           const scheduleFinish = () => {
             if (cancelled || initFinished) return
@@ -273,7 +300,7 @@ export function Map2GIS({
               if (cancelled || initFinished) return
               const ref = typeof ev?.style === 'string' ? ev.style : ''
               if (!ref || ref.includes(MAP2GIS_REMOTE_STYLE_ID)) {
-                failInit('Не удалось загрузить стиль карты 2GIS. Проверьте ключ API и доступ к интернету.')
+                failInit(t('map.styleFail'))
               }
             })
           } else if (typeof map.on === 'function') {
@@ -284,7 +311,7 @@ export function Map2GIS({
 
           timeoutId = window.setTimeout(() => {
             if (!cancelled && !initFinished) {
-              failInit('Карта 2GIS не загрузилась вовремя. Проверьте интернет и доступ к сервисам 2GIS.')
+              failInit(t('map.timeout'))
             }
           }, 25000) as unknown as number
         })
@@ -294,7 +321,7 @@ export function Map2GIS({
           initFinished = true
           window.removeEventListener('unhandledrejection', onUnhandledRejection)
           clearInitTimeout()
-          setLoadError(e instanceof Error ? e.message : 'Ошибка загрузки 2GIS')
+          setLoadError(e instanceof Error ? e.message : t('map.loadError'))
         }
       })
 
@@ -331,15 +358,31 @@ export function Map2GIS({
   if (!DG2_API_KEY) {
     return (
       <div style={{ width, height, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f0f0', borderRadius: 8, ...style }}>
-        <span style={{ color: '#666', fontSize: 14 }}>2GIS: укажите VITE_2GIS_MAPS_API_KEY</span>
+        <span style={{ color: '#666', fontSize: 14 }}>{t('map.apiKeyMissing')}</span>
       </div>
     )
   }
 
   if (loadError) {
     return (
-      <div style={{ width, height, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff5f5', border: '1px solid #ffc9c9', borderRadius: 8, padding: 16, textAlign: 'center', ...style }}>
-        <span style={{ color: '#c92a2a', fontSize: 13 }}>Ошибка загрузки 2GIS: {loadError}</span>
+      <div
+        style={{
+          width,
+          height,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: MAP2GIS_STYLE_BG,
+          border: '1px solid rgba(255,255,255,0.08)',
+          borderRadius: 8,
+          padding: 16,
+          textAlign: 'center',
+          ...style,
+        }}
+      >
+        <span style={{ color: 'rgba(233,236,239,0.75)', fontSize: 13, lineHeight: 1.4 }}>
+          {loadError}
+        </span>
       </div>
     )
   }

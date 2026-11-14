@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="081-security-events" author="platform">
+        <createTable tableName="security_events">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)" defaultValue="new">
+                <constraints nullable="false"/>
+            </column>
+            <column name="severity" type="varchar(20)" defaultValue="warn">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(200)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message" type="varchar(1000)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_path" type="varchar(200)"/>
+            <column name="ip_address" type="varchar(64)"/>
+            <column name="user_agent" type="varchar(500)"/>
+            <column name="target_login" type="varchar(200)"/>
+            <column name="user_id" type="uuid"/>
+            <column name="fingerprint" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="occurrence_count" type="int" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="details_json" type="text"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="timestamptz"/>
+            <column name="resolved_by_admin_id" type="uuid"/>
+            <column name="resolution_note" type="text"/>
+        </createTable>
+        <createIndex tableName="security_events" indexName="idx_security_events_status">
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="security_events" indexName="idx_security_events_severity">
+            <column name="severity"/>
+        </createIndex>
+        <createIndex tableName="security_events" indexName="idx_security_events_created">
+            <column name="created_at"/>
+        </createIndex>
+        <createIndex tableName="security_events" indexName="idx_security_events_fingerprint">
+            <column name="fingerprint"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

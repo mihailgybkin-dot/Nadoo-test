@@ -6,4 +6,9 @@ public class UnconfiguredEmailSender implements EmailSender {
     public void sendVerificationCode(String toEmail, String code) {
         throw new EmailNotConfiguredException();
     }
+
+    @Override
+    public void sendEmail(String toEmail, String subject, String text) {
+        throw new EmailNotConfiguredException();
+    }
 }

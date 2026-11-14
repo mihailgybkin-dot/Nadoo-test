@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, resolveApiBaseUrl } from '../auth'
 import { ensureValidAccessToken } from '../lib/authSession'
 import { getTokenSync } from '../lib/authStorage'
@@ -62,6 +63,7 @@ export function BeneficiaryDetailsForm({
   onInnReady,
   onPayoutSaved,
 }: Props) {
+  const { t } = useTranslation()
   const [status, setStatus] = useState<BeneficiaryStatus | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
@@ -120,7 +122,7 @@ export function BeneficiaryDetailsForm({
       await ensureValidAccessToken(getTokenSync(), resolveApiBaseUrl())
       const innDigits = (innValue || inn || readInnDraft()).replace(/\D/g, '').slice(0, 12)
       if (innDigits.length !== 10 && innDigits.length !== 12) {
-        setError('ИНН должен содержать 10 или 12 цифр')
+        setError(t('wallet.innInvalid'))
         setBusy(false)
         return
       }
@@ -156,9 +158,9 @@ export function BeneficiaryDetailsForm({
       await reload()
       onPayoutSaved?.()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Не удалось сохранить'
+      const msg = e instanceof Error ? e.message : t('wallet.saveFailed')
       if (msg === 'Unauthorized') {
-        setError('Сессия истекла. Обновите страницу и войдите снова.')
+        setError(t('wallet.sessionExpired'))
       } else {
         setError(msg)
       }
@@ -189,7 +191,10 @@ export function BeneficiaryDetailsForm({
   if (activated && mode !== 'full') {
     return (
       <div className="glass-panel rounded-xl p-md text-sm text-secondary">
-        Данные для выплат уже сохранены{status?.inn ? ` · ИНН ${status.inn}` : ''}.
+        {status?.inn
+          ? t('wallet.beneficiarySavedInn', { inn: status.inn })
+          : t('wallet.beneficiarySaved')}
+        .
       </div>
     )
   }
@@ -197,18 +202,16 @@ export function BeneficiaryDetailsForm({
   if (mode === 'inn') {
     return (
       <div className="glass-panel rounded-xl p-md space-y-3">
-        <p className="text-sm text-on-surface-variant">
-          Шаг: укажите ИНН (10 или 12 цифр). ФИО и контакты уже в профиле.
-        </p>
+        <p className="text-sm text-on-surface-variant">{t('wallet.innStepHint')}</p>
         {loading ? (
-          <p className="text-xs text-on-surface-variant">Загрузка…</p>
+          <p className="text-xs text-on-surface-variant">{t('wallet.loading')}</p>
         ) : (
           <div className="text-xs text-on-surface-variant space-y-1">
             <p>
-              <span className="font-semibold text-on-surface">ФИО:</span> {displayName}
+              <span className="font-semibold text-on-surface">{t('wallet.fio')}</span> {displayName}
             </p>
             <p>
-              <span className="font-semibold text-on-surface">Телефон:</span> {phone}
+              <span className="font-semibold text-on-surface">{t('wallet.phone')}</span> {phone}
             </p>
             <p>
               <span className="font-semibold text-on-surface">Email:</span> {email}
@@ -216,13 +219,13 @@ export function BeneficiaryDetailsForm({
           </div>
         )}
         <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="verification-inn">
-          ИНН <span className="text-red-400">*</span>
+          {t('wallet.inn')} <span className="text-red-400">*</span>
         </label>
         <input
           id="verification-inn"
           value={inn}
           onChange={(e) => setInnDigits(e.target.value)}
-          placeholder="10 или 12 цифр"
+          placeholder={t('wallet.innPlaceholder')}
           inputMode="numeric"
           maxLength={12}
           autoComplete="off"
@@ -237,14 +240,14 @@ export function BeneficiaryDetailsForm({
           type="button"
           onClick={() => {
             if (!innOk) {
-              setError('ИНН: ровно 10 или 12 цифр')
+              setError(t('wallet.innExact'))
               return
             }
             writeInnDraft(inn)
             onInnReady?.(inn.replace(/\D/g, ''))
           }}
         >
-          Далее — расчётный счёт
+          {t('wallet.nextAccount')}
         </GradientButton>
       </div>
     )
@@ -254,10 +257,7 @@ export function BeneficiaryDetailsForm({
     return (
       <div className="space-y-3">
         <div className="glass-panel rounded-xl p-md space-y-3">
-          <p className="text-sm text-on-surface-variant">
-            Выберите один способ выплат — достаточно одного варианта. ФИО берётся из профиля (шаг «ФИО»),
-            отдельно вводить его здесь не нужно.
-          </p>
+          <p className="text-sm text-on-surface-variant">{t('wallet.payoutStepHint')}</p>
           <button
             type="button"
             onClick={() => setPayoutType('account')}
@@ -265,9 +265,9 @@ export function BeneficiaryDetailsForm({
               payoutType === 'account' ? 'border-primary/40 bg-primary/5' : 'border-white/10'
             }`}
           >
-            Расчётный счёт
+            {t('wallet.accountTitle')}
             <span className="block text-[10px] font-normal text-on-surface-variant mt-0.5">
-              Для ИП/ООО и банковских выплат — номер счёта, БИК, корр. счёт
+              {t('wallet.accountHint')}
             </span>
           </button>
           <button
@@ -280,9 +280,9 @@ export function BeneficiaryDetailsForm({
               payoutType === 'sbp' ? 'border-primary/40 bg-primary/5' : 'border-white/10'
             }`}
           >
-            СБП (альтернатива)
+            {t('wallet.sbpAlt')}
             <span className="block text-[10px] font-normal text-on-surface-variant mt-0.5">
-              На телефон из профиля — без расчётного счёта
+              {t('wallet.sbpAltHint')}
             </span>
           </button>
           <button
@@ -292,11 +292,11 @@ export function BeneficiaryDetailsForm({
               payoutType === 'card' ? 'border-primary/40 bg-primary/5' : 'border-white/10'
             }`}
           >
-            Карта (альтернатива)
+            {t('wallet.cardAlt')}
             <span className="block text-[10px] font-normal text-on-surface-variant mt-0.5">
               {profile?.wallet_card_attached
-                ? `Привязанная карта ···· ${profile.wallet_card_last4 || ''}`
-                : 'Достаточно номера карты — ФИО уже в профиле'}
+                ? t('wallet.cardAltBound', { last4: profile.wallet_card_last4 || '' })
+                : t('wallet.cardAltHint')}
             </span>
           </button>
 
@@ -305,7 +305,7 @@ export function BeneficiaryDetailsForm({
               <input
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 20))}
-                placeholder="Номер счёта (20 цифр)"
+                placeholder={t('wallet.accountNumberPlaceholder')}
                 inputMode="numeric"
                 maxLength={20}
                 className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
@@ -313,7 +313,7 @@ export function BeneficiaryDetailsForm({
               <input
                 value={bankBic}
                 onChange={(e) => setBankBic(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                placeholder="БИК (9 цифр)"
+                placeholder={t('wallet.bicPlaceholder')}
                 inputMode="numeric"
                 maxLength={9}
                 className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
@@ -321,7 +321,7 @@ export function BeneficiaryDetailsForm({
               <input
                 value={bankCorrAccount}
                 onChange={(e) => setBankCorrAccount(e.target.value.replace(/\D/g, '').slice(0, 20))}
-                placeholder="Корр. счёт (20 цифр)"
+                placeholder={t('wallet.corrAccountPlaceholder')}
                 inputMode="numeric"
                 maxLength={20}
                 className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
@@ -329,7 +329,7 @@ export function BeneficiaryDetailsForm({
               <input
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
-                placeholder="Наименование банка"
+                placeholder={t('wallet.bankNamePlaceholder')}
                 className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
               />
             </>
@@ -338,7 +338,7 @@ export function BeneficiaryDetailsForm({
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
-              placeholder="Телефон для СБП"
+              placeholder={t('wallet.sbpPhonePlaceholder')}
               className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
             />
           )}
@@ -346,19 +346,15 @@ export function BeneficiaryDetailsForm({
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value.replace(/\D/g, '').slice(0, 19))}
-              placeholder="Номер карты (достаточно номера)"
+              placeholder={t('wallet.cardNumberPlaceholder')}
               inputMode="numeric"
               className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
             />
           )}
           {payoutType === 'card' && profile?.wallet_card_attached && (
-            <p className="text-xs text-secondary">Будет использована привязанная карта кошелька.</p>
+            <p className="text-xs text-secondary">{t('wallet.willUseBoundCard')}</p>
           )}
-          {missingFio && (
-            <p className="text-xs text-amber-200">
-              В профиле нет ФИО — вернитесь к шагу «ФИО» и заполните имя и фамилию.
-            </p>
-          )}
+          {missingFio && <p className="text-xs text-amber-200">{t('wallet.missingFio')}</p>}
         </div>
         {error && (
           <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-sm text-red-300">{error}</div>
@@ -372,7 +368,7 @@ export function BeneficiaryDetailsForm({
           disabled={busy || !canSubmitPayout || missingFio}
           onClick={() => void submitPayout()}
         >
-          {busy ? 'Сохраняем…' : 'Сохранить и продолжить'}
+          {busy ? t('wallet.saving') : t('wallet.saveAndContinue')}
         </GradientButton>
       </div>
     )
@@ -382,29 +378,33 @@ export function BeneficiaryDetailsForm({
   return (
     <div className="space-y-md">
       <div className="glass-panel rounded-card p-md space-y-2">
-        {!embedded && <p className="text-sm font-bold text-on-surface">Выплаты</p>}
+        {!embedded && <p className="text-sm font-bold text-on-surface">{t('wallet.payouts')}</p>}
         <p className="text-xs text-on-surface-variant leading-relaxed">
-          Укажите ИНН и реквизиты — ФИО, телефон и email уже в профиле.
+          {t('wallet.payoutFullHint')}
           {privacyDoc && (
             <>
               {' '}
               (
               <Link to={legalDocViewPath(privacyDoc)} className="text-primary underline">
-                политика обработки ПДн
+                {t('wallet.privacyPdLink')}
               </Link>
               ).
             </>
           )}
         </p>
         {loading ? (
-          <p className="text-xs text-on-surface-variant">Загрузка…</p>
+          <p className="text-xs text-on-surface-variant">{t('wallet.loading')}</p>
         ) : status?.registered ? (
           <p className="text-sm font-semibold text-on-surface">
-            Статус:{' '}
+            {t('wallet.statusLabel')}{' '}
             <span className={activated ? 'text-green-400' : 'text-amber-300'}>
-              {activated ? 'Готово' : status.status === 'pending' ? 'На проверке' : status.status}
+              {activated
+                ? t('wallet.statusReady')
+                : status.status === 'pending'
+                  ? t('wallet.statusPendingReview')
+                  : status.status}
             </span>
-            {status.inn ? ` · ИНН ${status.inn}` : ''}
+            {status.inn ? ` · ${t('wallet.inn')} ${status.inn}` : ''}
           </p>
         ) : null}
         {status?.last_error && <p className="text-xs text-red-300">{status.last_error}</p>}
@@ -414,19 +414,19 @@ export function BeneficiaryDetailsForm({
         <>
           <div className="glass-panel rounded-card p-md space-y-3">
             <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-              ИНН
+              {t('wallet.inn')}
             </label>
             <input
               value={inn}
               onChange={(e) => setInnDigits(e.target.value)}
-              placeholder="10 или 12 цифр"
+              placeholder={t('wallet.innPlaceholder')}
               inputMode="numeric"
               maxLength={12}
               className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
             />
           </div>
           <div className="glass-panel rounded-card p-md space-y-3">
-            <p className="text-sm font-bold text-on-surface">Куда получать выплаты</p>
+            <p className="text-sm font-bold text-on-surface">{t('wallet.whereReceive')}</p>
             <button
               type="button"
               onClick={() => setPayoutType('account')}
@@ -434,7 +434,7 @@ export function BeneficiaryDetailsForm({
                 payoutType === 'account' ? 'border-primary/40 bg-primary/5' : 'border-white/5'
               }`}
             >
-              Расчётный счёт
+              {t('wallet.accountTitle')}
             </button>
             <button
               type="button"
@@ -446,14 +446,14 @@ export function BeneficiaryDetailsForm({
                 payoutType === 'sbp' ? 'border-primary/40 bg-primary/5' : 'border-white/5'
               }`}
             >
-              СБП
+              {t('wallet.sbp')}
             </button>
             {payoutType === 'account' && (
               <>
                 <input
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 20))}
-                  placeholder="Номер счёта (20 цифр)"
+                  placeholder={t('wallet.accountNumberPlaceholder')}
                   inputMode="numeric"
                   maxLength={20}
                   className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
@@ -461,7 +461,7 @@ export function BeneficiaryDetailsForm({
                 <input
                   value={bankBic}
                   onChange={(e) => setBankBic(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                  placeholder="БИК"
+                  placeholder={t('wallet.bicShort')}
                   inputMode="numeric"
                   maxLength={9}
                   className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
@@ -469,7 +469,7 @@ export function BeneficiaryDetailsForm({
                 <input
                   value={bankCorrAccount}
                   onChange={(e) => setBankCorrAccount(e.target.value.replace(/\D/g, '').slice(0, 20))}
-                  placeholder="Корр. счёт (20 цифр)"
+                  placeholder={t('wallet.corrAccountPlaceholder')}
                   inputMode="numeric"
                   maxLength={20}
                   className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
@@ -477,7 +477,7 @@ export function BeneficiaryDetailsForm({
                 <input
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
-                  placeholder="Наименование банка"
+                  placeholder={t('wallet.bankNamePlaceholder')}
                   className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
                 />
               </>
@@ -486,7 +486,7 @@ export function BeneficiaryDetailsForm({
               <input
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                placeholder="Телефон для СБП"
+                placeholder={t('wallet.sbpPhonePlaceholder')}
                 className="w-full bg-surface-container-highest border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
               />
             )}
@@ -500,14 +500,14 @@ export function BeneficiaryDetailsForm({
             </div>
           )}
           <GradientButton fullWidth variant="cta" disabled={busy || !canSubmitPayout} onClick={() => void submitPayout()}>
-            {busy ? 'Сохраняем…' : 'Сохранить'}
+            {busy ? t('wallet.saving') : t('wallet.save')}
           </GradientButton>
         </>
       )}
 
       {activated && (
         <div className="glass-panel rounded-card p-md">
-          <p className="text-sm text-on-surface">Данные для выплат сохранены.</p>
+          <p className="text-sm text-on-surface">{t('wallet.beneficiarySavedShort')}</p>
         </div>
       )}
     </div>

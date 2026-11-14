@@ -1,4 +1,5 @@
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { findLegalDoc } from '../lib/legalDocs'
 import { getLegalDocContent } from '../lib/legalDocContent'
 import { LegalDocBody } from '../components/LegalDocBody'
@@ -11,8 +12,9 @@ type Props = {
 
 export default function LegalDocumentView({
   backTo = '/app/legal',
-  backLabel = 'К списку документов',
+  backLabel,
 }: Props) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const { docId } = useParams<{ docId: string }>()
@@ -23,7 +25,8 @@ export default function LegalDocumentView({
   const stateReturnTo = navState?.returnTo
   const childMode = navState?.childMode === true
   const effectiveBackTo = stateReturnTo ?? backTo
-  const effectiveBackLabel = stateReturnTo ? 'Назад к регистрации' : backLabel
+  const defaultBack = backLabel ?? t('legalUi.backToList')
+  const effectiveBackLabel = stateReturnTo ? t('legalUi.backToRegistration') : defaultBack
 
   const goBack = () => {
     if (childMode && effectiveBackTo.replace(/\?.*$/, '') === '/app/legal') {
@@ -44,7 +47,7 @@ export default function LegalDocumentView({
   if (!doc || !content) {
     return (
       <div className="px-5 pt-4 pb-10 max-w-md mx-auto space-y-md">
-        <p className="text-sm text-red-300">Документ не найден.</p>
+        <p className="text-sm text-red-300">{t('legalUi.docNotFound')}</p>
         <button type="button" onClick={goBack} className="text-sm text-primary font-semibold">
           {effectiveBackLabel}
         </button>
@@ -59,19 +62,19 @@ export default function LegalDocumentView({
           type="button"
           onClick={goBack}
           className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-container-high transition-colors"
-          aria-label="Назад"
+          aria-label={t('legalUi.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
         <div className="flex-1 min-w-0">
           <h1 className="headline text-sm font-extrabold text-on-surface truncate">{doc.title}</h1>
-          <p className="text-[10px] text-on-surface-variant">Nadoo · v1.0</p>
+          <p className="text-[10px] text-on-surface-variant">{t('legalUi.docVersion')}</p>
         </div>
         <button
           type="button"
           onClick={close}
           className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-container-high transition-colors"
-          aria-label="Закрыть"
+          aria-label={t('legalUi.closeAria')}
         >
           <Icon name="close" size={22} />
         </button>
@@ -95,7 +98,7 @@ export default function LegalDocumentView({
           onClick={close}
           className="flex-1 py-3 rounded-xl text-sm font-bold text-on-primary bg-primary hover:opacity-90 transition-opacity"
         >
-          Закрыть
+          {t('legalUi.close')}
         </button>
       </footer>
     </div>

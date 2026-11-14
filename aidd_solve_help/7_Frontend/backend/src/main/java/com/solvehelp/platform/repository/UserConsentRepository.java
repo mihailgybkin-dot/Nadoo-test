@@ -10,4 +10,9 @@ public interface UserConsentRepository extends JpaRepository<UserConsent, UUID> 
     boolean existsByUserIdAndDocumentType(UUID userId, String documentType);
 
     Optional<UserConsent> findFirstByUserIdAndDocumentTypeOrderByAcceptedAtDesc(UUID userId, String documentType);
+
+    java.util.List<UserConsent> findByUserIdOrderByAcceptedAtDesc(UUID userId);
+
+    java.util.List<UserConsent> findByUserIdInAndDocumentTypeOrderByAcceptedAtDesc(
+            java.util.Collection<UUID> userIds, String documentType);
 }

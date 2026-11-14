@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH -ErrorAction Stop
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}
@@ -6,7 +7,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey -ErrorAction Stop
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ErrorAction Stop
 $steps = @(
   'curl -sf https://api.nadoo.ru/v1/actuator/health',
   'curl -sk -o /dev/null -w "prometheus_ext:%{http_code}\n" https://api.nadoo.ru/v1/actuator/prometheus',

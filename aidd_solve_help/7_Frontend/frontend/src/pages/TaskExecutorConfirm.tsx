@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Alert, Box, Button, Center, Checkbox, Group, Paper, Stack, Switch, Text } from '@mantine/core'
 import { api } from '../auth'
 
@@ -60,6 +61,7 @@ function getRentalEmoji(description?: string, title?: string): string {
 }
 
 export default function TaskExecutorConfirm() {
+  const { t } = useTranslation()
   const { id, executorId } = useParams<{ id: string; executorId: string }>()
   const navigate = useNavigate()
   const [task, setTask] = useState<Task | null>(null)
@@ -80,8 +82,8 @@ export default function TaskExecutorConfirm() {
         setTask(taskData)
         setRentals(rentalsData ?? [])
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Ошибка загрузки'))
-  }, [id])
+      .catch((e) => setError(e instanceof Error ? e.message : t('task.loadFail')))
+  }, [id, t])
 
   const name = useMemo(() => responderName(executorId ?? ''), [executorId])
 
@@ -104,7 +106,7 @@ export default function TaskExecutorConfirm() {
   const confirm = async () => {
     if (!id || !executorId) return
     if (!executorIdentityOk) {
-      setError('Подтвердите, что выбранный исполнитель — верифицированный владелец аккаунта, 18+')
+      setError(t('task.confirmIdentityRequired'))
       return
     }
     setSaving(true)
@@ -115,7 +117,18 @@ export default function TaskExecutorConfirm() {
         executor_id: executorId,
       })
       if (needTool && selectedRental) {
-        await api.post<Deal>('/v1/deals', { deal_type: 'rental', listing_id: selectedRental })
+        const agreed = window.confirm(
+          'Первые 10 минут после оплаты можно отменить без выплаты арендодателю. Позже, если не доехать, 50% периода уйдёт ему. Сбор за платёж не возвращается. Продолжить?',
+        )
+        if (!agreed) {
+          setSaving(false)
+          return
+        }
+        await api.post<Deal>('/v1/deals', {
+          deal_type: 'rental',
+          listing_id: selectedRental,
+          cancel_terms_accepted: true,
+        })
       }
       let dealId: string | undefined = taskDeal?.id?.trim()
       if (!dealId && id) {
@@ -130,13 +143,13 @@ export default function TaskExecutorConfirm() {
       if (dealId) navigate(`/app/deals/${dealId}`, { replace: true })
       else if (id) navigate(`/app/tasks/${id}`, { replace: true })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось подтвердить выбор')
+      setError(e instanceof Error ? e.message : t('task.confirmFail'))
     } finally {
       setSaving(false)
     }
   }
 
-  if (!task) return <Center py="xl">Загрузка...</Center>
+  if (!task) return <Center py="xl">{t('common.loading')}</Center>
 
   return (
     <Box style={{ minHeight: 'calc(100dvh - 52px - 62px)', background: '#eef1f4', padding: '16px 12px 24px' }}>
@@ -144,20 +157,20 @@ export default function TaskExecutorConfirm() {
         <Group px="md" pt="md" justify="space-between">
           <Group gap="xs">
             <Button variant="subtle" color="gray" px={6} onClick={() => navigate(`/app/tasks/${id}`)}>←</Button>
-            <Text fw={700}>{name} выбран</Text>
+            <Text fw={700}>{t('task.selectedNamed', { name })}</Text>
           </Group>
         </Group>
 
         <Box px="md" pb="md">
           <Paper p="md" radius="md" withBorder>
             <Stack gap="md">
-              <Text size="sm">{name} станет исполнителем.</Text>
-              <Text fw={600}>Нужен инструмент / транспорт для работы?</Text>
+              <Text size="sm">{t('task.willBeExecutor', { name })}</Text>
+              <Text fw={600}>{t('task.needTool')}</Text>
               <Switch
                 checked={needTool}
                 onChange={(e) => setNeedTool(e.currentTarget.checked)}
-                onLabel="Да"
-                offLabel="Нет"
+                onLabel={t('common.yes')}
+                offLabel={t('common.no')}
               />
 
               {needTool && (
@@ -171,23 +184,23 @@ export default function TaskExecutorConfirm() {
                         padding: 16,
                       }}
                     >
-                      <Text size="lg" mb={4}>🚗 Водитель со своим авто</Text>
+                      <Text size="lg" mb={4}>{t('task.driverOwnCar')}</Text>
                       <Text size="sm" c="dark" mb={12}>
-                        Уточните у исполнителя марку и состояние автомобиля.
+                        {t('task.driverCarHint')}
                       </Text>
                       <Button
                         variant="white"
                         size="sm"
                         onClick={() => navigate(`/app/chats`)}
                       >
-                        Написать в чат →
+                        {t('task.writeChat')}
                       </Button>
                     </Box>
                   ) : (
                     <>
                       {/* Блок 5.2: заголовок по совпадению */}
                       <Text fw={600}>
-                        {hasMatches ? '🎯 Подходящие инструменты рядом' : '🔧 Доступная аренда рядом'}
+                        {hasMatches ? t('task.matchingTools') : t('task.availableRentals')}
                       </Text>
                       {sortedRentals.map((r) => {
                         const rentalCat = r.description ? parseTaskCategory(r.description) : 'other'
@@ -237,17 +250,17 @@ export default function TaskExecutorConfirm() {
                 </Stack>
               )}
 
-              {error && <Alert color="red" title="Ошибка">{error}</Alert>}
+              {error && <Alert color="red" title={t('deal.errorTitle')}>{error}</Alert>}
               <Checkbox
                 checked={executorIdentityOk}
                 onChange={(e) => setExecutorIdentityOk(e.currentTarget.checked)}
-                label="Подтверждаю, что выбранный исполнитель — верифицированный пользователь платформы (владелец аккаунта), достигший 18 лет."
+                label={t('task.confirmIdentity')}
               />
               <Button color="green" fullWidth onClick={confirm} loading={saving} disabled={!executorIdentityOk}>
-                Подтвердить
+                {t('task.confirmBtn')}
               </Button>
               <Text size="xs" c="dimmed" ta="center">
-                Задание: {task.description.split('\n')[0]}
+                {t('task.taskPrefix', { title: task.description.split('\n')[0] })}
               </Text>
             </Stack>
           </Paper>

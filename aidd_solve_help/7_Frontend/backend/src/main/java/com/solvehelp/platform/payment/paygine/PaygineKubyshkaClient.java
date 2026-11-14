@@ -56,6 +56,22 @@ public class PaygineKubyshkaClient {
     public Optional<RegisteredOrder> register(BigDecimal amountRub, String description, String reference,
                                               String returnUrl, String failUrl, String sdRef, boolean recurrent,
                                               boolean serverMode) {
+        return register(amountRub, description, reference, returnUrl, failUrl, sdRef, recurrent, serverMode,
+                false, null);
+    }
+
+    /**
+     * Заказ на вывод вознаграждения площадки. Фискальные данные только здесь:
+     * полный расчёт на сумму, которая уходит на счёт ИП. На вход денег чека нет.
+     */
+    Optional<RegisteredOrder> registerPlatformFee(BigDecimal amountRub, String reference, String sdRef,
+                                                  String customerContact) {
+        return register(amountRub, "NADOO", reference, null, null, sdRef, false, false, true, customerContact);
+    }
+
+    private Optional<RegisteredOrder> register(BigDecimal amountRub, String description, String reference,
+                                               String returnUrl, String failUrl, String sdRef, boolean recurrent,
+                                               boolean serverMode, boolean platformFee, String customerContact) {
         if (!isConfigured()) {
             log.warn("Paygine Register skipped: not configured");
             return Optional.empty();
@@ -69,7 +85,7 @@ public class PaygineKubyshkaClient {
         String currency = properties.paygineCurrency();
         Map<String, String> form = buildRegisterForm(
                 kopecks, description, reference, returnUrl, failUrl, sdRef, recurrent, serverMode,
-                sector, currency);
+                sector, currency, platformFee, customerContact);
 
         Optional<Document> xml = post(PaygineApiPaths.REGISTER, form);
         if (xml.isEmpty()) {
@@ -79,7 +95,7 @@ public class PaygineKubyshkaClient {
         Document doc = xml.get();
         if (PaygineXml.isError(doc)) {
             log.warn("Paygine Register error: {} {}", PaygineXml.child(doc, "code"), PaygineXml.child(doc, "description"));
-            lastError = PaygineXml.child(doc, "description");
+            lastError = friendlyPaygineError(PaygineXml.child(doc, "code"), PaygineXml.child(doc, "description"));
             lastErrorCode = PaygineXml.child(doc, "code");
             if (lastError.isBlank()) {
                 lastError = lastErrorCode;
@@ -101,6 +117,15 @@ public class PaygineKubyshkaClient {
                                           String returnUrl, String failUrl, String sdRef,
                                           boolean recurrent, boolean serverMode,
                                           String sector, String currency) {
+        return buildRegisterForm(kopecks, description, reference, returnUrl, failUrl, sdRef,
+                recurrent, serverMode, sector, currency, false, null);
+    }
+
+    Map<String, String> buildRegisterForm(long kopecks, String description, String reference,
+                                          String returnUrl, String failUrl, String sdRef,
+                                          boolean recurrent, boolean serverMode,
+                                          String sector, String currency,
+                                          boolean platformFee, String customerContact) {
         String desc = truncate(description, 1000);
         String signature = PaygineSignature.sign(properties.payginePassword(), sector,
                 Long.toString(kopecks), currency);
@@ -112,7 +137,13 @@ public class PaygineKubyshkaClient {
         if (reference != null && !reference.isBlank()) {
             form.put("reference", truncate(reference, 100));
         }
-        form.put("fiscal_positions", fiscalPositions(kopecks));
+        if (platformFee) {
+            // fiscaldata — только на SDPurchase; на Register длинный JSON даёт length reject.
+            form.put("fiscal_positions", platformFeeFiscalPositions(kopecks));
+        } else {
+            // Сектор отвечает 139, если поля нет. Это не чек: признака полного расчёта здесь нет.
+            form.put("fiscal_positions", fiscalPositions(kopecks));
+        }
         if (sdRef != null && !sdRef.isBlank()) {
             form.put("sd_ref", sdRef.trim());
         }
@@ -132,14 +163,30 @@ public class PaygineKubyshkaClient {
         return form;
     }
 
+    private static String friendlyPaygineError(String code, String description) {
+        String text = description == null ? "" : description.trim();
+        if ("109".equals(code)
+                || text.toLowerCase().contains("invalid signature")
+                || text.toLowerCase().contains("цифров")) {
+            return "Платёжный сервис не принял запрос. Попробуйте ещё раз через минуту.";
+        }
+        return text;
+    }
+
     /**
      * Сектор 9778 требует fiscal_positions на Register. Исходящие SDPayOut / SDPurchase
      * без нового заказа дают 139. Нельзя передавать id заказа пополнения — ПЦ спишет всю сумму входа.
      * Один и тот же unique_key → тот же order id (без пачки Registered).
      */
     Optional<String> registerPayoutOrderId(String sdRef, BigDecimal amountRub, String referenceHint) {
+        return registerPayoutOrderId(sdRef, amountRub, referenceHint, false, null);
+    }
+
+    Optional<String> registerPayoutOrderId(String sdRef, BigDecimal amountRub, String referenceHint,
+                                           boolean platformFee, String customerContact) {
         String uk = sanitizeUniqueKey(referenceHint);
-        String cacheKey = (sdRef == null ? "" : sdRef.trim()) + "|" + (uk == null ? "" : uk);
+        String cacheKey = (sdRef == null ? "" : sdRef.trim()) + "|" + (uk == null ? "" : uk)
+                + (platformFee ? "|fee" : "");
         String cached = payoutOrderByKey.get(cacheKey);
         if (cached != null && !cached.isBlank()) {
             log.info("Paygine payout Register reused orderId={} key={}", cached, cacheKey);
@@ -147,13 +194,23 @@ public class PaygineKubyshkaClient {
         }
         String hint = uk == null ? "po" : uk;
         String ref = truncate(hint, 100);
-        Optional<String> id = register(amountRub, "NADOO", ref, null, null, sdRef).map(RegisteredOrder::orderId);
+        Optional<String> id = (platformFee
+                ? registerPlatformFee(amountRub, ref, sdRef, customerContact)
+                : register(amountRub, "NADOO", ref, null, null, sdRef))
+                .map(RegisteredOrder::orderId);
         id.ifPresent(orderId -> {
             payoutOrderByKey.put(cacheKey, orderId);
             log.info("Paygine payout Register orderId={} sd_ref={} amount={} hint={}",
                     orderId, sdRef, amountRub, referenceHint);
         });
         return id;
+    }
+
+    /** Неуспешный SDPayOut/SBP — не переиспользовать тот же Register. */
+    void forgetPayoutOrder(String sdRef, String uniqueKey) {
+        String uk = sanitizeUniqueKey(uniqueKey);
+        String cacheKey = (sdRef == null ? "" : sdRef.trim()) + "|" + (uk == null ? "" : uk);
+        payoutOrderByKey.remove(cacheKey);
     }
 
     public boolean orderLooksPaid(String orderId) {
@@ -378,10 +435,24 @@ public class PaygineKubyshkaClient {
      * URL платёжной формы SDPayIn (GET, как webapi/Purchase в общей инструкции).
      * Подпись: sector, id, payer_id, sd_ref + password — только переданные из списка API.
      */
+    /** Обычная оплата без Кубышки: Register без sd_ref, затем страница /webapi/Purchase. */
+    public String purchaseRedirectUrl(String orderId) {
+        String sector = properties.paygineSector().trim();
+        String signature = PaygineSignature.sign(properties.payginePassword(), sector, orderId);
+        return UriComponentsBuilder
+                .fromUriString(baseUrl() + PaygineApiPaths.PURCHASE)
+                .queryParam("sector", sector)
+                .queryParam("id", orderId)
+                .queryParam("signature", signature)
+                .build()
+                .encode()
+                .toUriString();
+    }
+
     public String payInRedirectUrl(String orderId, String sdRef, String returnUrl, String failUrl, String payerId,
                                    String apiBase, String signKind) {
-        String sector = properties.paygineSector().trim();
-        return payInPageUrl(PaygineApiPaths.SD_PAY_IN, orderId, sdRef, payerId, apiBase, signKind);
+        // payer_id в адресе формы Best2Pay отвечает «неверная цифровая подпись» и форму не показывает.
+        return payInPageUrl(PaygineApiPaths.SD_PAY_IN, orderId, sdRef, null, apiBase, signKind);
     }
 
     /**
@@ -500,6 +571,19 @@ public class PaygineKubyshkaClient {
         form.put("case_id", caseStr);
         form.put("signature", signature);
         return form;
+    }
+
+    /** Register с mode=1 иногда отвечает голым номером заказа, это успех. */
+    static Optional<Document> plainOrderDocument(String body) {
+        if (body == null) {
+            return Optional.empty();
+        }
+        String id = body.trim();
+        if (!id.matches("\\d{5,}")) {
+            return Optional.empty();
+        }
+        return PaygineXml.parse("<?xml version=\"1.0\" encoding=\"UTF-8\"?><order><id>"
+                + id + "</id><state>REGISTERED</state></order>");
     }
 
     static String describeNonXml(String path, String body) {
@@ -631,47 +715,53 @@ public class PaygineKubyshkaClient {
             return Optional.empty();
         }
         String base = (apiBase == null || apiBase.isBlank()) ? baseUrl() : apiBase.replaceAll("/+$", "");
+        // Только XML/редирект 3DS = успех. После неудачи token не гоняем pan/parent:
+        // на тесте это HTML без операции и +20–30 с до формы; на проде хватает одной попытки.
         if (!token.isBlank()) {
             Optional<PayInChargeResult> byToken = postSdPayInSilent(
-                    orderId, sdRef, payerId, token, null, null, returnUrl, failUrl, base, signKind);
+                    orderId, sdRef, null, token, null, null, null, null, base, signKind);
             if (byToken.isPresent() && (byToken.get().paid() || byToken.get().redirectUrl() != null)) {
                 return byToken;
             }
+            if (orderLooksPaid(orderId)) {
+                lastError = null;
+                lastErrorCode = null;
+                return Optional.of(new PayInChargeResult(true, null));
+            }
+            log.warn("Paygine saved-card token not charged order {} code={} err={}",
+                    orderId, lastErrorCode, lastError);
+            return Optional.empty();
         }
         if (panDigits.length() >= 16) {
             Optional<PayInChargeResult> byPan = postSdPayInSilent(
-                    orderId, sdRef, payerId, null, panDigits, null, returnUrl, failUrl, base, signKind);
+                    orderId, sdRef, null, null, panDigits, null, null, null, base, signKind);
             if (byPan.isPresent() && (byPan.get().paid() || byPan.get().redirectUrl() != null)) {
                 return byPan;
             }
+            if (orderLooksPaid(orderId)) {
+                lastError = null;
+                lastErrorCode = null;
+                return Optional.of(new PayInChargeResult(true, null));
+            }
+            log.warn("Paygine saved-card pan not charged order {} code={} err={}",
+                    orderId, lastErrorCode, lastError);
+            return Optional.empty();
         }
         if (parent.matches("\\d{5,}")) {
             Optional<PayInChargeResult> byParent = postSdPayInSilent(
-                    orderId, sdRef, payerId, null, null, parent, returnUrl, failUrl, base, signKind);
+                    orderId, sdRef, null, null, null, parent, null, null, base, signKind);
             if (byParent.isPresent() && (byParent.get().paid() || byParent.get().redirectUrl() != null)) {
                 return byParent;
             }
+            if (orderLooksPaid(orderId)) {
+                lastError = null;
+                lastErrorCode = null;
+                return Optional.of(new PayInChargeResult(true, null));
+            }
+            log.warn("Paygine saved-card parent not charged order {} code={} err={}",
+                    orderId, lastErrorCode, lastError);
         }
-        if (orderLooksPaid(orderId)) {
-            lastError = null;
-            lastErrorCode = null;
-            return Optional.of(new PayInChargeResult(true, null));
-        }
-        if (isSignatureReject()) {
-            log.warn("Paygine saved-card signature rejected order {}, skip auto-post", orderId);
-            return Optional.empty();
-        }
-        Map<String, String> auto = buildSilentPayInForm(
-                orderId, sdRef, payerId, token, token.isBlank() ? panDigits : "", token.isBlank() ? parent : "",
-                returnUrl, failUrl, signKind);
-        if (auto.isEmpty()) {
-            return Optional.empty();
-        }
-        log.info("Paygine saved-card server POST not approved order {}, browser auto-post last4-parent={}",
-                orderId, parent.isBlank() ? (token.isBlank() ? "pan" : "token") : parent);
-        lastError = null;
-        lastErrorCode = "autopost";
-        return Optional.of(new PayInChargeResult(false, null, base + PaygineApiPaths.SD_PAY_IN, auto));
+        return Optional.empty();
     }
 
     /**
@@ -690,7 +780,11 @@ public class PaygineKubyshkaClient {
         log.info("Paygine saved-card SDPayIn order {} via {} recurrent={}",
                 orderId, hasToken ? "token" : (panDigits != null && panDigits.length() >= 16 ? "pan" : "parent"),
                 parentOrderId != null && !parentOrderId.isBlank());
-        Optional<PayInChargeResult> first = readPayInResult(postTo(apiBase, PaygineApiPaths.SD_PAY_IN, form), orderId);
+        // mode=1 и без url/failurl: иначе тестовый шлюз отвечает пустым телом (редирект
+        // на failurl) и браузер открывает экран «оплата не прошла», не списав карту.
+        Map<String, String> serverForm = serverSilentPayInForm(form);
+        Optional<PayInChargeResult> first = readPayInResult(
+                postTo(apiBase, PaygineApiPaths.SD_PAY_IN, serverForm), orderId);
         if (first.isPresent() && (first.get().paid() || first.get().redirectUrl() != null)) {
             return first;
         }
@@ -747,6 +841,25 @@ public class PaygineKubyshkaClient {
         form.put("signature", signSdPayIn(normalizeSignKind(signKind), properties.payginePassword(),
                 sector, orderId, credential, payerId, sdRef));
         return form;
+    }
+
+    /**
+     * Серверный SDPayIn. {@code mode=1} не входит в подпись.
+     * {@code url}/{@code failurl} убираем: с ними шлюз отвечает пустым телом и уводит на экран отказа.
+     */
+    static Map<String, String> serverSilentPayInForm(Map<String, String> browserForm) {
+        if (browserForm == null || browserForm.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> form = new LinkedHashMap<>(browserForm);
+        form.remove("url");
+        form.remove("failurl");
+        form.put("mode", "1");
+        return form;
+    }
+
+    private boolean isBrowserPayPage() {
+        return lastError != null && lastError.contains("страница оплаты");
     }
 
     private Optional<PayInChargeResult> readPayInResult(Optional<Document> xml, String orderId) {
@@ -878,6 +991,11 @@ public class PaygineKubyshkaClient {
      * Подпись: sector, id, amount, currency, sd_ref, unique_key, password.
      */
     public Optional<String> purchaseFromPiggy(String sdRef, BigDecimal amountRub, String uniqueKey) {
+        return purchaseFromPiggy(sdRef, amountRub, uniqueKey, null);
+    }
+
+    public Optional<String> purchaseFromPiggy(String sdRef, BigDecimal amountRub, String uniqueKey,
+                                              String customerContact) {
         if (!isConfigured() || sdRef == null || sdRef.isBlank() || amountRub == null
                 || amountRub.compareTo(BigDecimal.ZERO) <= 0) {
             return Optional.empty();
@@ -888,7 +1006,12 @@ public class PaygineKubyshkaClient {
             return Optional.empty();
         }
         String uk = sanitizeUniqueKey(uniqueKey);
-        Optional<String> orderId = registerPayoutOrderId(sdRef, amountRub, uk);
+        Optional<String> orderId = registerPayoutOrderId(sdRef, amountRub, uk, true, customerContact);
+        if (orderId.isEmpty() && isFiscalLengthReject()) {
+            log.warn("Paygine fee Register fiscal length reject, retry short fiscal sd_ref={}", sdRef);
+            forgetPayoutOrder(sdRef, uk);
+            orderId = registerPayoutOrderId(sdRef, amountRub, uk, false, null);
+        }
         if (orderId.isEmpty()) {
             return Optional.empty();
         }
@@ -906,12 +1029,21 @@ public class PaygineKubyshkaClient {
         if (uk != null) {
             form.put("unique_key", uk);
         }
-        form.put("fiscal_positions", fiscalPositions(kop));
+        form.put("fiscal_positions", platformFeeFiscalPositions(kop));
+        form.put("fiscaldata", platformFeeFiscalData(kop, customerContact));
         form.put("acc_number", acc);
         form.put("signature", PaygineSignature.sign(properties.payginePassword(),
                 sector, orderId.get(), amountKop, currency, sdRef, form.get("unique_key")));
         log.info("Paygine SDPurchase platform acc last4={} amountKop={}",
                 acc.substring(acc.length() - 4), amountKop);
+        Optional<String> paid = postSd(PaygineApiPaths.SD_PURCHASE, form, orderId.get());
+        if (paid.isPresent() || !isFiscalLengthReject()) {
+            return paid;
+        }
+        // Стенд отклоняет длинный fiscaldata — повторяем только с коротким fiscal_positions.
+        log.warn("Paygine SDPurchase fiscal length reject, retry short fiscal order {}", orderId.get());
+        form.remove("fiscaldata");
+        form.put("fiscal_positions", fiscalPositions(kop));
         return postSd(PaygineApiPaths.SD_PURCHASE, form, orderId.get());
     }
 
@@ -986,8 +1118,12 @@ public class PaygineKubyshkaClient {
                     orderId.get(), lastErrorCode);
             form.remove("token");
             form.put("signature", signPayOut(sector, orderId.get(), "", panDigits, amountKop, currency, sdRef, uk));
-            return postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
+            first = postSd(PaygineApiPaths.SD_PAY_OUT, form, orderId.get());
+            if (first.isPresent()) {
+                return first;
+            }
         }
+        forgetPayoutOrder(sdRef, uk);
         return Optional.empty();
     }
 
@@ -1072,44 +1208,34 @@ public class PaygineKubyshkaClient {
         if (phoneDigits.length() == 10) {
             phoneDigits = "7" + phoneDigits;
         }
-        String ukPre = sanitizeUniqueKey(uniqueKey);
-        Optional<String> registeredId = registerPayoutOrderId(sdRef, amountRub, ukPre);
-        if (registeredId.isEmpty()) {
-            return Optional.empty();
-        }
-        String sector = properties.paygineSector().trim();
+        String bank = bankId.trim();
+        String uk = sanitizeUniqueKey(uniqueKey);
         String currency = properties.paygineCurrency();
         String amountKop = Long.toString(toKopecks(amountRub));
-        Map<String, String> pre = new LinkedHashMap<>();
-        pre.put("sector", sector);
-        pre.put("id", registeredId.get());
-        pre.put("sd_ref", sdRef);
-        pre.put("phone", phoneDigits);
-        pre.put("bank_id", bankId.trim());
-        pre.put("amount", amountKop);
-        pre.put("currency", currency);
-        pre.put("description", "NADOO");
-        // sector, id, token, phone, bank_id, amount, fee, currency, password
-        pre.put("signature", PaygineSignature.sign(properties.payginePassword(),
-                sector, registeredId.get(), phoneDigits, bankId.trim(), amountKop, currency));
-        Optional<Document> preXml = post(PaygineApiPaths.SD_PAY_OUT_SBP_PRECHECK, pre);
-        if (preXml.isEmpty() || PaygineXml.isError(preXml.get())) {
-            if (preXml.isPresent()) {
-                log.warn("Paygine SDPayOutSBPPrecheck error: {} {}",
-                        PaygineXml.child(preXml.get(), "code"), PaygineXml.child(preXml.get(), "description"));
-            }
+        // Как успешный CREDIT_BY_QR 2000 ₽ 08.09 (заказ 14252651): сначала Register, потом Precheck с id.
+        Optional<String> registered = registerPayoutOrderId(sdRef, amountRub, uk);
+        if (registered.isEmpty()) {
+            return Optional.empty();
+        }
+        String registeredId = registered.get();
+        Optional<Document> preXml = post(PaygineApiPaths.SD_PAY_OUT_SBP_PRECHECK,
+                buildSbpPrecheckForm(sdRef, registeredId, phoneDigits, bank, amountKop, currency));
+        rememberPrecheckError(preXml);
+        if (precheckFailed(preXml)) {
+            forgetPayoutOrder(sdRef, uk);
             return Optional.empty();
         }
         String precheckId = firstNonBlank(preXml.get(), "precheck_id");
         String orderId = firstNonBlank(preXml.get(), "order_id");
         if (orderId.isBlank()) {
-            orderId = registeredId.get();
+            orderId = registeredId;
         }
         if (precheckId.isBlank()) {
             log.warn("Paygine SDPayOutSBPPrecheck missing precheck_id sd_ref={}", sdRef);
+            forgetPayoutOrder(sdRef, uk);
             return Optional.empty();
         }
-        String uk = sanitizeUniqueKey(uniqueKey);
+        String sector = properties.paygineSector().trim();
         Map<String, String> pay = new LinkedHashMap<>();
         pay.put("sector", sector);
         pay.put("id", orderId);
@@ -1121,7 +1247,63 @@ public class PaygineKubyshkaClient {
         // sector, id, sd_ref, precheck_id, unique_key, password
         pay.put("signature", PaygineSignature.sign(properties.payginePassword(),
                 sector, orderId, sdRef, precheckId, pay.get("unique_key")));
-        return postSd(PaygineApiPaths.SD_PAY_OUT_SBP, pay, orderId);
+        Optional<String> paid = postSd(PaygineApiPaths.SD_PAY_OUT_SBP, pay, orderId);
+        if (paid.isEmpty()) {
+            forgetPayoutOrder(sdRef, uk);
+        }
+        return paid;
+    }
+
+    /**
+     * Подпись Precheck: sector, id, token, phone, bank_id, amount, fee, currency — только
+     * переданные поля. Без id: amount/currency обязательны. С id: сумма берётся из заказа.
+     */
+    Map<String, String> buildSbpPrecheckForm(String sdRef, String orderId, String phoneDigits, String bankId,
+                                            String amountKop, String currency) {
+        String sector = properties.paygineSector().trim();
+        String bank = bankId == null ? "" : bankId.trim();
+        Map<String, String> pre = new LinkedHashMap<>();
+        pre.put("sector", sector);
+        pre.put("sd_ref", sdRef);
+        pre.put("phone", phoneDigits);
+        pre.put("bank_id", bank);
+        if (orderId != null && !orderId.isBlank()) {
+            pre.put("id", orderId);
+            pre.put("amount", amountKop);
+            pre.put("currency", currency);
+            pre.put("description", "NADOO");
+            pre.put("signature", PaygineSignature.sign(properties.payginePassword(),
+                    sector, orderId, phoneDigits, bank, amountKop, currency));
+        } else {
+            pre.put("amount", amountKop);
+            pre.put("currency", currency);
+            pre.put("description", "NADOO");
+            pre.put("signature", PaygineSignature.sign(properties.payginePassword(),
+                    sector, phoneDigits, bank, amountKop, currency));
+        }
+        return pre;
+    }
+
+    private void rememberPrecheckError(Optional<Document> preXml) {
+        if (preXml.isEmpty()) {
+            return;
+        }
+        if (!PaygineXml.isError(preXml.get())) {
+            lastError = null;
+            lastErrorCode = null;
+            return;
+        }
+        lastErrorCode = PaygineXml.child(preXml.get(), "code");
+        lastError = PaygineXml.child(preXml.get(), "description");
+        log.warn("Paygine SDPayOutSBPPrecheck error: {} {}", lastErrorCode, lastError);
+    }
+
+    private static boolean precheckFailed(Optional<Document> preXml) {
+        return preXml.isEmpty() || PaygineXml.isError(preXml.get());
+    }
+
+    static boolean sbpPrecheckNeedsRegisteredOrder(String errorCode) {
+        return "139".equals(errorCode) || "130".equals(errorCode);
     }
 
     private Optional<String> postSd(String path, Map<String, String> form, String fallbackId) {
@@ -1258,10 +1440,13 @@ public class PaygineKubyshkaClient {
             }
             return parseResponse(path, body);
         } catch (Exception e) {
+            // pay.best2pay.net отвечает на тестовый сектор 109. Это не запасной путь:
+            // подпись тестового сектора он не принимает, а форма из такого ответа не открывается.
             log.warn("Paygine {} {} failed: {}", method, path, e.getMessage());
-            lastErrorCode = PaygineHttps.isConnectFailure(e) ? "connect" : "http";
-            lastError = PaygineHttps.isConnectFailure(e)
-                    ? "тестовый Best2Pay недоступен с сервера NADOO (нужен туннель или разблокировка test.best2pay.net)"
+            boolean down = PaygineHttps.isConnectFailure(e) || PaygineHttps.isTlsFailure(e);
+            lastErrorCode = down ? "connect" : "http";
+            lastError = down
+                    ? "Платёжный сервис сейчас недоступен. Попробуйте ещё раз через минуту."
                     : PaygineHttps.humanize(e);
             return Optional.empty();
         }
@@ -1320,9 +1505,18 @@ public class PaygineKubyshkaClient {
 
     private Optional<Document> parseResponse(String path, String body) {
         if (body == null || body.isBlank()) {
-            log.warn("Paygine {} empty body", path);
-            lastError = "empty HTTP body";
+            String statusNote = PaygineHttps.consumeStatus();
+            log.warn("Paygine {} empty body {}", path, statusNote);
+            lastError = "Платёжный центр не подтвердил списание с привязанной карты";
+            lastErrorCode = "empty";
             return Optional.empty();
+        }
+        Optional<Document> plainId = plainOrderDocument(body);
+        if (plainId.isPresent()) {
+            lastError = null;
+            lastErrorCode = null;
+            log.info("Paygine {} plain order id", path);
+            return plainId;
         }
         Optional<Document> doc = PaygineXml.parse(body);
         if (doc.isEmpty()) {
@@ -1353,6 +1547,43 @@ public class PaygineKubyshkaClient {
 
     static String fiscalPositions(long kopecks) {
         return "1;" + Math.max(0, kopecks) + ";6;" + sanitizeFiscalName("NADOO");
+    }
+
+    /**
+     * На Register сектор 9778 отклоняет суффикс ;4;4 (код 191 length).
+     * Полный расчёт (paymentMethodType 4) — только в fiscaldata на SDPurchase.
+     */
+    static String platformFeeFiscalPositions(long kopecks) {
+        return fiscalPositions(kopecks);
+    }
+
+    static String platformFeeFiscalData(long kopecks, String customerContact) {
+        long price = Math.max(0, kopecks);
+        String contact = feeContact(customerContact);
+        String contactJson = contact == null ? "" : "\"customerContact\":\"" + contact + "\",";
+        return "{" + contactJson
+                + "\"items\":[{\"quantity\":1.000,\"price\":" + price
+                + ",\"tax\":6,\"text\":\"NADOO\",\"paymentMethodType\":4,\"paymentSubjectType\":4}]}";
+    }
+
+    static String feeContact(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String t = raw.trim();
+        if (t.contains("@") && t.length() <= 64 && t.matches("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+")) {
+            return t;
+        }
+        String digits = t.replaceAll("\\D", "");
+        if (digits.length() >= 10 && digits.length() <= 15) {
+            return digits;
+        }
+        return null;
+    }
+
+    private boolean isFiscalLengthReject() {
+        return lastError != null && lastError.toLowerCase().contains("fiscal")
+                && lastError.toLowerCase().contains("length");
     }
 
     static String sanitizeFiscalName(String name) {

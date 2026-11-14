@@ -18,6 +18,8 @@ public interface DealChatRepository extends JpaRepository<DealChat, UUID> {
 
     Optional<DealChat> findByFamilyParentIdAndFamilyChildId(UUID familyParentId, UUID familyChildId);
 
+    Optional<DealChat> findBySupportRequesterId(UUID supportRequesterId);
+
     List<DealChat> findByTaskListingIdOrderByCreatedAtAsc(UUID taskListingId);
 
     long countByTaskListingId(UUID taskListingId);

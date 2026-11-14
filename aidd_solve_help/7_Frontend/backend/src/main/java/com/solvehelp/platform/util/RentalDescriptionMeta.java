@@ -133,4 +133,21 @@ public final class RentalDescriptionMeta {
         v = line(description, "Аренда с выкупом");
         return BigDecimal.valueOf(digits(v));
     }
+
+    /** Галочка: возможна оплата залога наличными вне платформы. */
+    public static boolean cashDepositAllowed(String description) {
+        String v = line(description, "ЗалогНаличка");
+        return v != null && "да".equalsIgnoreCase(v.trim());
+    }
+
+    /** Галочка: на встрече могут потребоваться доп. документы. */
+    public static boolean meetupExtraDocs(String description) {
+        String v = line(description, "ДокументыВстреча");
+        return v != null && "да".equalsIgnoreCase(v.trim());
+    }
+
+    public static String meetupExtraDocsNote(String description) {
+        String v = line(description, "ДокументыВстречаТекст");
+        return v != null ? v.trim() : "";
+    }
 }

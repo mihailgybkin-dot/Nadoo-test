@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
@@ -15,18 +16,21 @@ type Deal = {
   created_at?: string
 }
 
-function statusUi(status: string): { label: string; tone: 'success' | 'warning' | 'info' | 'neutral' | 'danger' } {
+function statusUi(
+  status: string,
+  t: (key: string) => string,
+): { label: string; tone: 'success' | 'warning' | 'info' | 'neutral' | 'danger' } {
   switch (status) {
     case 'draft':
-      return { label: 'Ожидает', tone: 'warning' }
+      return { label: t('deal.statusWaiting'), tone: 'warning' }
     case 'active':
-      return { label: 'Активна', tone: 'info' }
+      return { label: t('deal.statusActive'), tone: 'info' }
     case 'return_requested':
-      return { label: 'Возврат', tone: 'warning' }
+      return { label: t('status.return'), tone: 'warning' }
     case 'completed':
-      return { label: 'Завершена', tone: 'success' }
+      return { label: t('deal.statusCompleted'), tone: 'success' }
     case 'cancelled':
-      return { label: 'Отменена', tone: 'danger' }
+      return { label: t('deal.statusCancelled'), tone: 'danger' }
     default:
       return { label: status, tone: 'neutral' }
   }
@@ -42,6 +46,7 @@ function formatDate(dateStr?: string): string {
 }
 
 export default function Deals() {
+  const { t } = useTranslation()
   const [deals, setDeals] = useState<Deal[]>([])
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
@@ -57,7 +62,7 @@ export default function Deals() {
   return (
     <div className="px-container-padding pt-4 pb-6 max-w-md mx-auto space-y-md">
       <h1 className="headline text-2xl font-extrabold text-on-surface tracking-tight">
-        Мои сделки
+        {t('deal.myDeals')}
       </h1>
 
       {loading ? (
@@ -66,9 +71,9 @@ export default function Deals() {
         <div className="glass-panel rounded-xl p-lg text-center space-y-3">
           <Icon name="handshake" size={48} className="text-on-surface-variant/40 mx-auto" />
           <div>
-            <p className="text-base font-bold text-on-surface mb-1">Сделок пока нет</p>
+            <p className="text-base font-bold text-on-surface mb-1">{t('deal.emptyTitle')}</p>
             <p className="text-sm text-on-surface-variant max-w-[260px] mx-auto">
-              Найдите нужное задание или аренду, чтобы создать сделку.
+              {t('deal.emptyHint')}
             </p>
           </div>
           <div className="flex justify-center gap-2 pt-2">
@@ -76,20 +81,20 @@ export default function Deals() {
               to="/app/tasks"
               className="px-4 py-2 rounded-full bg-secondary/15 text-secondary font-bold text-xs border border-secondary/25 hover:bg-secondary/25"
             >
-              Задания →
+              {t('deal.tasksArrow')}
             </Link>
             <Link
               to="/app/rentals"
               className="px-4 py-2 rounded-full bg-gradient-cta text-white font-bold text-xs shadow-cta hover:opacity-90"
             >
-              Аренда →
+              {t('deal.rentalsArrow')}
             </Link>
           </div>
         </div>
       ) : (
         <div className="space-y-2">
           {deals.map((d) => {
-            const { label, tone } = statusUi(d.status)
+            const { label, tone } = statusUi(d.status, t)
             const isRental = d.deal_type === 'rental'
             const rentalActiveHref =
               isRental &&
@@ -114,11 +119,11 @@ export default function Deals() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-on-surface">
-                    {isRental ? 'Аренда' : 'Задание'}
+                    {isRental ? t('deal.typeRental') : t('deal.typeTask')}
                   </p>
                   {d.total_amount !== undefined && (
                     <p className="text-xs text-on-surface-variant">
-                      Сумма: {d.total_amount.toLocaleString('ru-RU')} ₽
+                      {t('deal.amountLabel', { amount: d.total_amount.toLocaleString('ru-RU') })}
                     </p>
                   )}
                   {d.created_at && (
@@ -129,7 +134,7 @@ export default function Deals() {
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Badge tone={tone}>{label}</Badge>
-                  <Icon name="chevron_right" size={20} className="text-on-surface-variant" />
+                  <Icon name="chevron_right" size={18} className="text-on-surface-variant" />
                 </div>
               </button>
             )

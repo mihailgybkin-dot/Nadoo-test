@@ -40,4 +40,26 @@ public class VerificationDocument {
 
     @Column(name = "reject_reason", length = 500)
     private String rejectReason;
+
+    @Column(name = "confirmed_last_name", length = 100)
+    private String confirmedLastName;
+
+    @Column(name = "confirmed_first_name", length = 100)
+    private String confirmedFirstName;
+
+    @Column(name = "confirmed_middle_name", length = 100)
+    private String confirmedMiddleName;
+
+    @Column(name = "passport_series", length = 4)
+    private String passportSeries;
+
+    @Column(name = "passport_number", length = 6)
+    private String passportNumber;
+
+    /** Скан удаляется не сразу: сутки на исправление опечатки. */
+    @Column(name = "files_purge_at")
+    private Instant filesPurgeAt;
+
+    @Column(name = "files_purged_at")
+    private Instant filesPurgedAt;
 }

@@ -33,7 +33,6 @@ public class VerificationLevelService {
     private final UserConsentRepository userConsentRepository;
     private final ListingPublishEventRepository listingPublishEventRepository;
     private final SubscriptionRepository subscriptionRepository;
-    private final BeneficiaryService beneficiaryService;
 
     public int levelOf(UUID userId) {
         return userRepository.findById(userId).map(User::getVerificationLevel).orElse(LEVEL_PHONE);
@@ -121,8 +120,8 @@ public class VerificationLevelService {
     }
 
     /**
-     * Пересчёт уровня 2: документ + оферта + ПДн + email + ИНН и реквизиты выплат.
-     * Без ИНН/реквизитов уровень 2 не подтверждается; при их отсутствии — откат с 2 на 1.
+     * Пересчёт уровня 2: документ + оферта + ПДн + email.
+     * ИНН/реквизиты выплат больше не требуются — их просят отдельно при выводе средств.
      */
     public void refreshIdentifiedLevel(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
@@ -133,13 +132,8 @@ public class VerificationLevelService {
         boolean offerOk = !offerRepository.findByUserIdOrderBySignedAtDesc(userId).isEmpty()
                 || userConsentRepository.existsByUserIdAndDocumentType(userId, "public_offer");
         boolean pdConsent = userConsentRepository.existsByUserIdAndDocumentType(userId, "pd_consent");
-        boolean requisitesOk = beneficiaryService.hasCompleteRequisites(userId);
-        if (docOk && offerOk && pdConsent && u.isEmailVerified() && requisitesOk) {
+        if (docOk && offerOk && pdConsent && u.isEmailVerified()) {
             u.setVerificationLevel(LEVEL_IDENTIFIED);
-            userRepository.save(u);
-        } else if (u.getVerificationLevel() != null && u.getVerificationLevel() >= LEVEL_IDENTIFIED
-                && !requisitesOk) {
-            u.setVerificationLevel(LEVEL_PHONE);
             userRepository.save(u);
         }
     }
@@ -151,7 +145,7 @@ public class VerificationLevelService {
         }
         if (u.getVerificationLevel() < LEVEL_IDENTIFIED) {
             return new OptionalPublishBlock(true, "verification_required",
-                    "Для публикации объявлений пройдите верификацию: документ, email, ИНН и реквизиты выплат, оферта и согласие на обработку ПДн");
+                    "Для публикации объявлений пройдите верификацию: ФИО, email, документ, оферта и согласие на обработку ПДн");
         }
         if (!canPublishListing(userId)) {
             return new OptionalPublishBlock(true, "quota_exceeded",

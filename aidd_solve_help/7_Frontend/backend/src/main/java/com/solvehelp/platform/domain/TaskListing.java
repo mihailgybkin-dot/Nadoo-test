@@ -77,6 +77,11 @@ public class TaskListing {
     @Builder.Default
     private boolean hiddenFromOwnerList = false;
 
+    /** Сколько раз объявление открыли. Свой просмотр заказчик не увеличивает. */
+    @Column(name = "view_count", nullable = false)
+    @Builder.Default
+    private long viewCount = 0;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

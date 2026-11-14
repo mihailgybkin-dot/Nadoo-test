@@ -1,5 +1,6 @@
 package com.solvehelp.platform.service;
 
+import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.RentalListing;
 import com.solvehelp.platform.domain.TaskListing;
@@ -15,9 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +35,11 @@ public class ListingsService {
     private final WalletService walletService;
     private final EscrowPaymentService escrowPaymentService;
     private final VerificationLevelService verificationLevelService;
+    private final PlatformFinanceProperties financeProperties;
+
+    /** Один и тот же человек не увеличивает счётчик чаще раза в полчаса. */
+    private static final long VIEW_WINDOW_MS = 30L * 60L * 1000L;
+    private final ConcurrentHashMap<String, Long> recentViews = new ConcurrentHashMap<>();
 
     public boolean canPublishListing(UUID userId) {
         return verificationLevelService.canPublishListing(userId);
@@ -59,17 +68,28 @@ public class ListingsService {
         return Optional.of(saved);
     }
 
+    public record TaskPublishResult(TaskListing listing, Map<String, Object> payment) {}
+
+    /**
+     * Публикация задания: карта заказчика → Кубышка (награда + 5%). В ленте объявление после оплаты.
+     */
     @Transactional
-    public Optional<TaskListing> createTask(UUID userId, String description, BigDecimal lat, BigDecimal lon,
+    public Optional<TaskPublishResult> createTask(UUID userId, String description, BigDecimal lat, BigDecimal lon,
                                             BigDecimal rewardAmount, boolean childFriendly, Short minAge,
                                             Instant dueAt,
                                             String primaryImageUrl,
-                                            String mediaUrlsJson) {
+                                            String mediaUrlsJson,
+                                            String payMethod) {
         if (!canPublishListing(userId)) return Optional.empty();
         BigDecimal reward = rewardAmount != null ? rewardAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         if (reward.compareTo(BigDecimal.ZERO) <= 0) {
             return Optional.empty();
         }
+        boolean cardRail = payMethod != null && "card".equalsIgnoreCase(payMethod.trim());
+        var covered = financeProperties.rentalOrTaskCover(reward, cardRail);
+        BigDecimal guest = covered.guestOrFamilyFeeRub();
+        BigDecimal host = covered.hostFeeRub();
+        BigDecimal charge = covered.chargeRub();
         TaskListing t = TaskListing.builder()
                 .customerId(userId)
                 .description(description)
@@ -81,17 +101,34 @@ public class ListingsService {
                 .dueAt(dueAt)
                 .primaryImageUrl(primaryImageUrl)
                 .mediaUrlsJson(mediaUrlsJson)
-                .listingStatus("open")
+                .listingStatus("pending_payment")
                 .moderationStatus("approved")
                 .build();
         t = taskListingRepository.save(t);
-        String ledgerTitle = "Заморозка под задание: " + taskListingDisplayTitle(description);
-        if (!escrowPaymentService.holdFromWalletForTaskListing(userId, reward, t.getId(), ledgerTitle)) {
+        Deal deal = Deal.builder()
+                .dealType("task")
+                .status("pending_escrow")
+                .taskListingId(t.getId())
+                .customerId(userId)
+                .totalAmountRub(charge)
+                .escrowFirstPeriodRub(reward)
+                .guestFeeRub(guest)
+                .hostFeeRub(host)
+                .paymentRail(cardRail ? RentalCardPaymentService.RAIL_PAYGINE : RentalCardPaymentService.RAIL_PAYGINE_SBP)
+                .startedAt(Instant.now())
+                .build();
+        deal = dealRepository.save(deal);
+        escrowPaymentService.registerPendingEscrow(deal.getId(), userId, userId, charge, BigDecimal.ZERO, reward, BigDecimal.ZERO);
+        Optional<Map<String, Object>> pay = escrowPaymentService.initiateDealPayment(deal.getId(), userId);
+        if (pay.isEmpty()) {
+            dealRepository.delete(deal);
             taskListingRepository.delete(t);
             return Optional.empty();
         }
         verificationLevelService.recordListingPublished(userId, "task", t.getId());
-        return Optional.of(t);
+        Map<String, Object> payment = new HashMap<>(pay.get());
+        payment.put("deal_id", deal.getId().toString());
+        return Optional.of(new TaskPublishResult(t, payment));
     }
 
     private static String firstLineTitle(String description) {
@@ -142,6 +179,53 @@ public class ListingsService {
             return Optional.of(r);
         }
         return Optional.empty();
+    }
+
+    /** Открытие карточки аренды. Владелец свой просмотр не увеличивает. */
+    @Transactional
+    public Optional<Long> recordRentalView(UUID id, UUID viewerId, String clientKey) {
+        Optional<RentalListing> opt = getRentalForViewer(id, viewerId);
+        if (opt.isEmpty()) return Optional.empty();
+        RentalListing listing = opt.get();
+        boolean own = viewerId != null && viewerId.equals(listing.getOwnerId());
+        if (!own && claimView("rental:" + id + ":" + viewerKey(viewerId, clientKey))) {
+            rentalListingRepository.incrementViewCount(id);
+            return rentalListingRepository.findById(id).map(RentalListing::getViewCount);
+        }
+        return Optional.of(listing.getViewCount());
+    }
+
+    /** Открытие карточки задания. Заказчик свой просмотр не увеличивает. */
+    @Transactional
+    public Optional<Long> recordTaskView(UUID id, UUID viewerId, String clientKey) {
+        Optional<TaskListing> opt = getTaskForViewer(id, viewerId);
+        if (opt.isEmpty()) return Optional.empty();
+        TaskListing listing = opt.get();
+        boolean own = viewerId != null && viewerId.equals(listing.getCustomerId());
+        if (!own && claimView("task:" + id + ":" + viewerKey(viewerId, clientKey))) {
+            taskListingRepository.incrementViewCount(id);
+            return taskListingRepository.findById(id).map(TaskListing::getViewCount);
+        }
+        return Optional.of(listing.getViewCount());
+    }
+
+    private boolean claimView(String key) {
+        long now = System.currentTimeMillis();
+        if (recentViews.size() > 20_000) {
+            recentViews.entrySet().removeIf(entry -> now - entry.getValue() > VIEW_WINDOW_MS);
+        }
+        Long previous = recentViews.get(key);
+        if (previous != null && now - previous < VIEW_WINDOW_MS) {
+            return false;
+        }
+        recentViews.put(key, now);
+        return true;
+    }
+
+    private static String viewerKey(UUID viewerId, String clientKey) {
+        if (viewerId != null) return "user:" + viewerId;
+        String ip = clientKey == null || clientKey.isBlank() ? "unknown" : clientKey.trim();
+        return "ip:" + ip;
     }
 
     /**
@@ -199,12 +283,25 @@ public class ListingsService {
             return false;
         }
         if ("archived".equals(r.getListingStatus())) {
+            markRentalDealsHiddenForOwner(listingId, ownerId);
             return hideArchivedRentalListingFromOwner(listingId, ownerId);
         }
         if (!archiveRentalListingByOwner(listingId, ownerId)) {
             return false;
         }
+        markRentalDealsHiddenForOwner(listingId, ownerId);
         return hideArchivedRentalListingFromOwner(listingId, ownerId);
+    }
+
+    private void markRentalDealsHiddenForOwner(UUID listingId, UUID ownerId) {
+        for (Deal d : dealRepository.findByRentalListingId(listingId)) {
+            if (ownerId.equals(d.getLandlordId())
+                    && ("completed".equals(d.getStatus()) || d.getCompletedAt() != null
+                    || "cancelled".equals(d.getStatus()))) {
+                d.setHiddenFromLandlordList(true);
+                dealRepository.save(d);
+            }
+        }
     }
 
     /**
@@ -364,7 +461,7 @@ public class ListingsService {
         BigDecimal reward = t.getRewardAmount() != null ? t.getRewardAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         if (reward.compareTo(BigDecimal.ZERO) > 0) {
             escrowPaymentService.releaseTaskListingHold(
-                    ownerId, listingId, reward, "Снятие задания с публикации");
+                    ownerId, listingId, financeProperties.customerChargeOf(reward), "Снятие задания с публикации");
         }
         boolean completedDeal = dealRepository.existsByTaskListingIdAndStatusIn(listingId,
                 List.of("completed"));
@@ -404,12 +501,25 @@ public class ListingsService {
             return false;
         }
         if ("archived".equals(t.getListingStatus())) {
+            markTaskDealsHiddenForOwner(listingId, ownerId);
             return hideArchivedTaskListingFromOwner(listingId, ownerId);
         }
         if (!archiveTaskListingByOwner(listingId, ownerId)) {
             return false;
         }
+        markTaskDealsHiddenForOwner(listingId, ownerId);
         return hideArchivedTaskListingFromOwner(listingId, ownerId);
+    }
+
+    private void markTaskDealsHiddenForOwner(UUID listingId, UUID ownerId) {
+        for (Deal d : dealRepository.findByTaskListingId(listingId)) {
+            if (ownerId.equals(d.getCustomerId())
+                    && ("completed".equals(d.getStatus()) || d.getCompletedAt() != null
+                    || "cancelled".equals(d.getStatus()))) {
+                d.setHiddenFromLandlordList(true);
+                dealRepository.save(d);
+            }
+        }
     }
 
     /**
@@ -441,7 +551,7 @@ public class ListingsService {
 
         // Если уже есть незавершённая сделка — правки ограничиваем.
         boolean blocked = dealRepository.existsByTaskListingIdAndStatusIn(listingId,
-                List.of("draft", "active", "pending_confirmation", "pending_payment", "pending_escrow"));
+                List.of("draft", "active", "guaranteed", "pending_confirmation", "pending_payment", "pending_escrow"));
         if (blocked) {
             return Optional.empty();
         }
@@ -477,13 +587,16 @@ public class ListingsService {
             BigDecimal prev = t.getRewardAmount() != null ? t.getRewardAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             if (next.compareTo(prev) != 0) {
                 if (next.compareTo(prev) > 0) {
-                    BigDecimal diff = next.subtract(prev);
+                    BigDecimal diff = financeProperties.customerChargeOf(next)
+                            .subtract(financeProperties.customerChargeOf(prev));
                     if (!walletService.freezeTaskEscrow(ownerId, diff, listingId,
                             "Дозаморозка под задание: " + taskListingDisplayTitle(t.getDescription()))) {
                         return Optional.empty();
                     }
                 } else {
-                    walletService.unfreezeTaskEscrow(ownerId, prev.subtract(next), listingId,
+                    BigDecimal diff = financeProperties.customerChargeOf(prev)
+                            .subtract(financeProperties.customerChargeOf(next));
+                    walletService.unfreezeTaskEscrow(ownerId, diff, listingId,
                             "Разморозка при уменьшении вознаграждения");
                 }
                 t.setRewardAmount(next);

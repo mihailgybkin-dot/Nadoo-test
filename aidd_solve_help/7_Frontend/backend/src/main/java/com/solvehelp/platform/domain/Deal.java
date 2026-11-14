@@ -254,4 +254,77 @@ public class Deal {
     /** Арендодатель подписал договор аренды (ПЭП). */
     @Column(name = "contract_signed_landlord_at")
     private Instant contractSignedLandlordAt;
+
+    /**
+     * Рельс оплаты аренды: card_hold (≤7 дней, ЮKassa: аренда списание + залог холд)
+     * или sber_safe (&gt;7 дней, безопасные сделки Сбера).
+     */
+    @Column(name = "payment_rail", length = 32)
+    private String paymentRail;
+
+    /** Заявленная длительность аренды в днях (для выбора рельса). */
+    @Column(name = "rental_duration_days")
+    private Integer rentalDurationDays;
+
+    @Column(name = "rent_payment_id", length = 100)
+    private String rentPaymentId;
+
+    @Column(name = "deposit_hold_payment_id", length = 100)
+    private String depositHoldPaymentId;
+
+    /** pending | succeeded | failed */
+    @Column(name = "rent_payment_status", length = 32)
+    private String rentPaymentStatus;
+
+    /** pending | held | canceled | captured | failed */
+    @Column(name = "deposit_hold_status", length = 32)
+    private String depositHoldStatus;
+
+    /** Последний успешный платёж автопродления (идемпотентность webhook). */
+    @Column(name = "rental_last_renewal_payment_id", length = 100)
+    private String rentalLastRenewalPaymentId;
+
+    /** Платёж продления в ожидании (pending) — не создавать второй. */
+    @Column(name = "rental_pending_renewal_payment_id", length = 100)
+    private String rentalPendingRenewalPaymentId;
+
+    /** platform | cash | none — способ залога. */
+    @Column(name = "deposit_method", length = 16)
+    private String depositMethod;
+
+    @Column(name = "guest_fee_rub", precision = 12, scale = 2)
+    private BigDecimal guestFeeRub;
+
+    @Column(name = "host_fee_rub", precision = 12, scale = 2)
+    private BigDecimal hostFeeRub;
+
+    @Column(name = "hold_fee_rub", precision = 12, scale = 2)
+    private BigDecimal holdFeeRub;
+
+    @Column(name = "deposit_hold_fee_payment_id", length = 100)
+    private String depositHoldFeePaymentId;
+
+    /** pending | succeeded | skipped | failed */
+    @Column(name = "deposit_hold_fee_status", length = 32)
+    private String depositHoldFeeStatus;
+
+    /** Арендатор подтвердил готовность подписать доп. документы на встрече. */
+    @Column(name = "meetup_extra_docs_accepted", nullable = false)
+    @Builder.Default
+    private boolean meetupExtraDocsAccepted = false;
+
+    /** Арендатор нажал «Ознакомлен» с правилами отмены до оплаты. */
+    @Column(name = "cancel_terms_accepted", nullable = false)
+    @Builder.Default
+    private boolean cancelTermsAccepted = false;
+
+    /** Скрыть завершённую сделку из списков арендодателя / заказчика. */
+    @Column(name = "hidden_from_landlord_list", nullable = false)
+    @Builder.Default
+    private boolean hiddenFromLandlordList = false;
+
+    /** Скрыть завершённую сделку из списков арендатора / исполнителя. */
+    @Column(name = "hidden_from_tenant_list", nullable = false)
+    @Builder.Default
+    private boolean hiddenFromTenantList = false;
 }

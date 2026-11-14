@@ -30,6 +30,9 @@ public class User {
     @Column(name = "last_name", length = 100)
     private String lastName;
 
+    @Column(name = "middle_name", length = 100)
+    private String middleName;
+
     @Column(unique = true, length = 255)
     private String email;
 
@@ -57,6 +60,10 @@ public class User {
 
     @Column(name = "registered_at", nullable = false)
     private Instant registeredAt;
+
+    /** Последняя активность в приложении (обновляется при запросах с JWT). */
+    @Column(name = "last_seen_at")
+    private Instant lastSeenAt;
 
     @Column(length = 20)
     @Builder.Default
@@ -169,8 +176,37 @@ public class User {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Сколько раз исполнитель снялся или не выехал. На третьем — пауза приёма. */
+    @Column(name = "task_drop_strikes", nullable = false)
+    @Builder.Default
+    private int taskDropStrikes = 0;
+
+    @Column(name = "task_accept_blocked_until")
+    private Instant taskAcceptBlockedUntil;
+
+    @Column(name = "payout_paused", nullable = false)
+    @Builder.Default
+    private boolean payoutPaused = false;
+
+    @Column(name = "payout_paused_until")
+    private Instant payoutPausedUntil;
+
+    @Column(name = "payout_pause_reason", length = 500)
+    private String payoutPauseReason;
+
     public boolean isAccountActive() {
         return accountStatus == null || "active".equals(accountStatus);
+    }
+
+    /** Вывод заблокирован админом (спор / риск chargeback). */
+    public boolean isPayoutCurrentlyPaused() {
+        if (!payoutPaused) {
+            return false;
+        }
+        if (payoutPausedUntil == null) {
+            return true;
+        }
+        return Instant.now().isBefore(payoutPausedUntil);
     }
 
     @PrePersist

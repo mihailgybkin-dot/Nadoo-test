@@ -4,6 +4,7 @@ import com.solvehelp.platform.domain.RentalListing;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -28,4 +29,10 @@ public interface RentalListingRepository extends JpaRepository<RentalListing, UU
     Page<RentalListing> adminList(@Param("status") String status, Pageable pageable);
 
     List<RentalListing> findByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
+
+    List<RentalListing> findByTitleContainingIgnoreCase(String title);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE RentalListing r SET r.viewCount = r.viewCount + 1 WHERE r.id = :id")
+    int incrementViewCount(@Param("id") UUID id);
 }

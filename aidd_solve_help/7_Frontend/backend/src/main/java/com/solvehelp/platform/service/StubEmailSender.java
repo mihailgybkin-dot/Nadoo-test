@@ -13,4 +13,15 @@ public class StubEmailSender implements EmailSender {
     public void sendVerificationCode(String toEmail, String code) {
         log.debug("Email stub: verification code sent to {}", toEmail);
     }
+
+    @Override
+    public void sendEmail(String toEmail, String subject, String text) {
+        log.debug("Email stub: '{}' sent to {}", subject, toEmail);
+    }
+
+    @Override
+    public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
+        log.debug("Email stub: '{}' with pdf {} ({} bytes) sent to {}",
+                subject, filename, pdfBytes != null ? pdfBytes.length : 0, toEmail);
+    }
 }

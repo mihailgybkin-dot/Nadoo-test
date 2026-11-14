@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useFamilyChatUnread } from '../hooks/useFamilyChatUnread'
 import { ensureFamilyChatId, markChatNotificationsRead } from '../lib/familyChatUnread'
 import { heroImg } from '../lib/childProfile'
@@ -12,9 +13,10 @@ type Child = {
 }
 
 export function FamilyChildChatButton({ child }: { child: Child }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { chatId, unread, refresh } = useFamilyChatUnread(child.id, true)
-  const name = [child.first_name, child.last_name].filter(Boolean).join(' ') || 'Ребёнок'
+  const name = [child.first_name, child.last_name].filter(Boolean).join(' ') || t('family.childFallback')
   const hImg = heroImg(child.child_mascot)
 
   const openChat = async () => {
@@ -48,8 +50,8 @@ export function FamilyChildChatButton({ child }: { child: Child }) {
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold text-on-surface truncate">Чат с {name}</p>
-        <p className="text-[11px] text-on-surface-variant">Сообщения с ребёнком</p>
+        <p className="text-sm font-bold text-on-surface truncate">{t('family.chatWith', { name })}</p>
+        <p className="text-[11px] text-on-surface-variant">{t('family.chatMessagesHint')}</p>
       </div>
       <div className="relative shrink-0">
         <Icon name="chat" size={24} className="text-primary" />

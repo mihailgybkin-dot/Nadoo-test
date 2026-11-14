@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import i18n from './i18n'
 import { captureException } from './lib/observability'
 
 type Props = { children: ReactNode }
@@ -34,7 +35,7 @@ export class AppErrorBoundary extends Component<Props, State> {
             justifyContent: 'center',
           }}
         >
-          <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>Не удалось открыть экран</h1>
+          <h1 style={{ fontSize: 20, fontWeight: 800, margin: 0 }}>{i18n.t('appError.title')}</h1>
           <pre
             style={{
               whiteSpace: 'pre-wrap',
@@ -63,7 +64,7 @@ export class AppErrorBoundary extends Component<Props, State> {
                 color: '#003825',
               }}
             >
-              Обновить страницу
+              {i18n.t('appError.reload')}
             </button>
             <button
               type="button"
@@ -81,7 +82,7 @@ export class AppErrorBoundary extends Component<Props, State> {
                 color: '#e9ecef',
               }}
             >
-              На главную
+              {i18n.t('appError.home')}
             </button>
           </div>
         </div>

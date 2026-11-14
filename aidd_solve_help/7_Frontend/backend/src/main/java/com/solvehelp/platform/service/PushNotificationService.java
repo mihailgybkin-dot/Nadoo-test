@@ -10,14 +10,15 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Хранение push-токенов устройств.
- * TODO(owner): подключить FCM/APNs — заполнить PUSH_FCM_SERVER_KEY / APNS credentials и реализовать send().
+ * Хранение push-токенов и отправка через RuStore.
+ * Сервер шлёт только токены с платформой rustore.
  */
 @Service
 @RequiredArgsConstructor
 public class PushNotificationService {
 
     private final PushDeviceTokenRepository pushDeviceTokenRepository;
+    private final RustorePushClient rustorePushClient;
 
     @Transactional
     public void registerToken(UUID userId, String platform, String token) {
@@ -37,6 +38,17 @@ public class PushNotificationService {
                         .build());
         row.setUpdatedAt(Instant.now());
         pushDeviceTokenRepository.save(row);
+    }
+
+    public void send(UUID userId, String title, String body) {
+        if (userId == null || !rustorePushClient.isConfigured()) {
+            return;
+        }
+        for (PushDeviceToken row : pushDeviceTokenRepository.findByUserId(userId)) {
+            if (row.getPlatform() != null && "rustore".equalsIgnoreCase(row.getPlatform())) {
+                rustorePushClient.send(row.getToken(), title, body);
+            }
+        }
     }
 
     @Transactional

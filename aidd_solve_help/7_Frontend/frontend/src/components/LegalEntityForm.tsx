@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { GradientButton } from '../ui/GradientButton'
 
@@ -19,6 +20,7 @@ type Props = {
 }
 
 export function LegalEntityForm({ onSaved }: Props) {
+  const { t } = useTranslation()
   const [status, setStatus] = useState<LegalStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +30,7 @@ export function LegalEntityForm({ onSaved }: Props) {
   const [inn, setInn] = useState('')
   const [ogrn, setOgrn] = useState('')
   const [legalAddress, setLegalAddress] = useState('')
-  const [signatoryTitle, setSignatoryTitle] = useState('Директор')
+  const [signatoryTitle, setSignatoryTitle] = useState(() => t('legal.defaultTitle'))
   const [signatoryName, setSignatoryName] = useState('')
 
   const reload = useCallback(async () => {
@@ -39,10 +41,10 @@ export function LegalEntityForm({ onSaved }: Props) {
       setInn((st.inn || '').replace(/\D/g, ''))
       setOgrn((st.ogrn || '').replace(/\D/g, ''))
       setLegalAddress(st.legal_address || '')
-      setSignatoryTitle(st.signatory_title || 'Директор')
+      setSignatoryTitle(st.signatory_title || t('legal.defaultTitle'))
       setSignatoryName(st.signatory_name || '')
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void reload()
@@ -68,11 +70,11 @@ export function LegalEntityForm({ onSaved }: Props) {
         setError(res.message || res.error)
         return
       }
-      setSuccess(res.message || 'Сохранено')
+      setSuccess(res.message || t('legal.saved'))
       await reload()
       onSaved?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось сохранить')
+      setError(e instanceof Error ? e.message : t('legal.saveFailed'))
     } finally {
       setBusy(false)
     }
@@ -81,13 +83,10 @@ export function LegalEntityForm({ onSaved }: Props) {
   return (
     <div className="space-y-3">
       <div className="glass-panel rounded-xl p-md space-y-2">
-        <p className="text-sm font-bold text-on-surface">Реквизиты юрлица / ИП</p>
-        <p className="text-xs text-on-surface-variant leading-relaxed">
-          Для уровня 3 нужны данные организации (152-ФЗ, идентификация контрагента, банковский KYC):
-          наименование, ИНН, ОГРН/ОГРНИП, юрадрес и подписант. Расчётный счёт — в шаге выплат.
-        </p>
+        <p className="text-sm font-bold text-on-surface">{t('legal.entityTitle')}</p>
+        <p className="text-xs text-on-surface-variant leading-relaxed">{t('legal.entityHint')}</p>
         {status?.complete && (
-          <p className="text-xs text-secondary font-semibold">Карточка юрлица заполнена.</p>
+          <p className="text-xs text-secondary font-semibold">{t('legal.entityComplete')}</p>
         )}
       </div>
 
@@ -95,13 +94,13 @@ export function LegalEntityForm({ onSaved }: Props) {
         <input
           value={companyName}
           onChange={(e) => setCompanyName(e.target.value)}
-          placeholder="Полное наименование / ФИО ИП"
+          placeholder={t('legal.companyPlaceholder')}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
         />
         <input
           value={inn}
           onChange={(e) => setInn(e.target.value.replace(/\D/g, '').slice(0, 12))}
-          placeholder="ИНН (10 или 12 цифр)"
+          placeholder={t('legal.innPlaceholder')}
           inputMode="numeric"
           maxLength={12}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
@@ -109,7 +108,7 @@ export function LegalEntityForm({ onSaved }: Props) {
         <input
           value={ogrn}
           onChange={(e) => setOgrn(e.target.value.replace(/\D/g, '').slice(0, 15))}
-          placeholder="ОГРН (13) или ОГРНИП (15)"
+          placeholder={t('legal.ogrnPlaceholder')}
           inputMode="numeric"
           maxLength={15}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
@@ -117,20 +116,20 @@ export function LegalEntityForm({ onSaved }: Props) {
         <textarea
           value={legalAddress}
           onChange={(e) => setLegalAddress(e.target.value)}
-          placeholder="Юридический адрес"
+          placeholder={t('legal.addressPlaceholder')}
           rows={2}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
         />
         <input
           value={signatoryTitle}
           onChange={(e) => setSignatoryTitle(e.target.value)}
-          placeholder="Должность (Директор / ИП)"
+          placeholder={t('legal.titlePlaceholder')}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
         />
         <input
           value={signatoryName}
           onChange={(e) => setSignatoryName(e.target.value)}
-          placeholder="ФИО подписанта"
+          placeholder={t('legal.signatoryPlaceholder')}
           className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
         />
       </div>
@@ -143,7 +142,7 @@ export function LegalEntityForm({ onSaved }: Props) {
       )}
 
       <GradientButton fullWidth variant="cta" disabled={busy} onClick={() => void save()}>
-        {busy ? 'Сохраняем…' : 'Сохранить реквизиты юрлица'}
+        {busy ? t('legal.saving') : t('legal.saveEntity')}
       </GradientButton>
     </div>
   )

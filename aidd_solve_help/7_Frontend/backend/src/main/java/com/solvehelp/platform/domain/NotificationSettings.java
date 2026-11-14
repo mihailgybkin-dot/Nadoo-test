@@ -21,9 +21,11 @@ public class NotificationSettings {
     @Column(name = "push_enabled")
     private Boolean pushEnabled;
 
+    /** @deprecated Telegram removed from product; column retained for DB compatibility. */
     @Column(name = "telegram_enabled")
     private Boolean telegramEnabled;
 
+    /** @deprecated Telegram removed from product; column retained for DB compatibility. */
     @Column(name = "telegram_chat_id", length = 100)
     private String telegramChatId;
 }

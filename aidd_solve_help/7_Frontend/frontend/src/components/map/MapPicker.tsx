@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Map2GIS, type Map2GISMarker } from './Map2GIS'
 import { Icon } from '../../ui/Icon'
 
@@ -18,6 +19,7 @@ export function MapPicker({
   height = 220,
   tone = 'primary',
 }: Props) {
+  const { t } = useTranslation()
   const [center, setCenter] = useState<[number, number]>([latitude, longitude])
   useEffect(() => {
     setCenter([latitude, longitude])
@@ -41,7 +43,7 @@ export function MapPicker({
       />
       <div className="absolute top-2 left-2 right-2 px-3 py-2 rounded-inner bg-surface/85 text-[11px] text-on-surface-variant flex items-center gap-2 pointer-events-none">
         <Icon name="touch_app" size={16} className="text-primary shrink-0" />
-        <span>Тапните по карте или по точке, чтобы поставить место</span>
+        <span>{t('ui.mapTapHint')}</span>
       </div>
       <div
         className={`absolute bottom-2 left-2 right-2 px-3 py-1.5 rounded-inner bg-surface/85 text-[11px] font-mono ${

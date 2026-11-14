@@ -4,23 +4,28 @@ import com.solvehelp.platform.domain.ChatMessage;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.DealChat;
 import com.solvehelp.platform.domain.RentalListing;
+import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.ChatMessageRepository;
 import com.solvehelp.platform.repository.DealChatRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
 import com.solvehelp.platform.repository.DealRepository;
+import com.solvehelp.platform.repository.SupportIncidentRepository;
 import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
+import com.solvehelp.platform.service.support.SupportAiHooks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,14 +48,22 @@ public class ChatService {
             "режим\\s*:\\s*choose\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    public static final String ROLE_USER = "user";
+    public static final String ROLE_SUPPORT = "support";
+    public static final String ROLE_SYSTEM = "system";
+    public static final String SUPPORT_SUMMON_MESSAGE =
+            "Поддержка Nadoo подключится в этом чате. Пишите сюда. В крайних случаях: nadoohelp@mail.ru";
+
     private final DealChatRepository dealChatRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final UserRepository userRepository;
     private final TaskListingRepository taskListingRepository;
     private final RentalListingRepository rentalListingRepository;
     private final DealRepository dealRepository;
+    private final SupportIncidentRepository supportIncidentRepository;
     private final NotificationService notificationService;
     private final VerificationLevelService verificationLevelService;
+    private final SupportAiHooks supportAiHooks;
 
     public boolean canUseChat(UUID userId) {
         return verificationLevelService.canUseDealChat(userId);
@@ -73,6 +86,66 @@ public class ChatService {
             return getOrCreateTaskChat(userId, taskListingId, responderId);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Общий чат сторон сделки (аренда — на объявление, задание — заказчик↔исполнитель).
+     * Для поддержки: без проверки верификации вызывающего.
+     */
+    @Transactional
+    public Optional<DealChat> ensureDealPartyChat(Deal deal) {
+        if (deal == null) {
+            return Optional.empty();
+        }
+        if (deal.getChatId() != null) {
+            DealChat existing = dealChatRepository.findById(deal.getChatId()).orElse(null);
+            if (existing != null) {
+                markSupportOnChat(existing, deal.getId());
+                return Optional.of(existing);
+            }
+        }
+        if (deal.getRentalListingId() != null) {
+            DealChat chat = dealChatRepository.findByRentalListingId(deal.getRentalListingId())
+                    .orElseGet(() -> dealChatRepository.save(DealChat.builder()
+                            .rentalListingId(deal.getRentalListingId())
+                            .linkedDealId(deal.getId())
+                            .supportNeeded(true)
+                            .build()));
+            markSupportOnChat(chat, deal.getId());
+            if (deal.getChatId() == null) {
+                deal.setChatId(chat.getId());
+                dealRepository.save(deal);
+            }
+            return Optional.of(chat);
+        }
+        if (deal.getTaskListingId() != null && deal.getExecutorId() != null) {
+            DealChat chat = dealChatRepository
+                    .findByTaskListingIdAndResponderId(deal.getTaskListingId(), deal.getExecutorId())
+                    .orElseGet(() -> dealChatRepository.save(DealChat.builder()
+                            .taskListingId(deal.getTaskListingId())
+                            .responderId(deal.getExecutorId())
+                            .linkedDealId(deal.getId())
+                            .supportNeeded(true)
+                            .build()));
+            markSupportOnChat(chat, deal.getId());
+            if (deal.getChatId() == null) {
+                deal.setChatId(chat.getId());
+                dealRepository.save(deal);
+            }
+            return Optional.of(chat);
+        }
+        return Optional.empty();
+    }
+
+    private void markSupportOnChat(DealChat chat, UUID dealId) {
+        chat.setSupportNeeded(true);
+        if (chat.getSupportJoinedAt() == null) {
+            chat.setSupportJoinedAt(Instant.now());
+        }
+        if (dealId != null && chat.getLinkedDealId() == null) {
+            chat.setLinkedDealId(dealId);
+        }
+        dealChatRepository.save(chat);
     }
 
     /**
@@ -235,6 +308,13 @@ public class ChatService {
     }
 
     public boolean canAccessChat(UUID userId, DealChat c) {
+        if (userId != null && userId.equals(c.getSupportRequesterId())) {
+            return true;
+        }
+        User accessor = userId != null ? userRepository.findById(userId).orElse(null) : null;
+        if (accessor != null && "ADMIN".equals(accessor.getRole())) {
+            return true;
+        }
         if (c.getTaskListingId() != null && c.getResponderId() != null) {
             TaskListing t = taskListingRepository.findById(c.getTaskListingId()).orElse(null);
             if (t == null) return false;
@@ -256,6 +336,165 @@ public class ChatService {
         return false;
     }
 
+    @Transactional
+    public Optional<DealChat> getOrCreateSupportChat(UUID userId) {
+        if (userId == null || !canUseChat(userId)) {
+            return Optional.empty();
+        }
+        return dealChatRepository.findBySupportRequesterId(userId)
+                .or(() -> Optional.of(dealChatRepository.save(DealChat.builder()
+                        .supportRequesterId(userId)
+                        .build())));
+    }
+
+    /**
+     * Пользователь вызывает поддержку в чате (сделка или личный support-чат).
+     */
+    @Transactional
+    public Optional<SupportIncident> summonSupport(UUID userId, UUID chatId, UUID optionalDealId) {
+        return summonSupport(userId, chatId, optionalDealId, null, null, null, null);
+    }
+
+    @Transactional
+    public Optional<SupportIncident> summonSupport(UUID userId, UUID chatId, UUID optionalDealId,
+                                                   String incidentType, String title,
+                                                   UUID depositClaimId, java.math.BigDecimal amountRub) {
+        DealChat chat = dealChatRepository.findById(chatId).orElse(null);
+        if (chat == null || !canAccessChat(userId, chat)) {
+            return Optional.empty();
+        }
+        if (!canUseChat(userId) && !isAdmin(userId)) {
+            return Optional.empty();
+        }
+        Instant now = Instant.now();
+        chat.setSupportNeeded(true);
+        if (chat.getSupportJoinedAt() == null) {
+            chat.setSupportJoinedAt(now);
+        }
+        if (optionalDealId != null) {
+            chat.setLinkedDealId(optionalDealId);
+        }
+        dealChatRepository.save(chat);
+
+        List<String> openStatuses = List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS);
+        SupportIncident incident = supportIncidentRepository
+                .findFirstByChatIdAndStatusInOrderByCreatedAtDesc(chatId, openStatuses)
+                .orElse(null);
+        if (incident == null && depositClaimId != null) {
+            incident = supportIncidentRepository
+                    .findFirstByDepositClaimIdAndStatusInOrderByCreatedAtDesc(depositClaimId, openStatuses)
+                    .orElse(null);
+            if (incident != null && incident.getChatId() == null) {
+                incident.setChatId(chatId);
+            }
+        }
+        if (incident == null && optionalDealId != null) {
+            incident = supportIncidentRepository
+                    .findFirstByDealIdAndIncidentTypeAndStatusInOrderByCreatedAtDesc(
+                            optionalDealId, SupportIncident.TYPE_DEAL_DISPUTE, openStatuses)
+                    .orElse(null);
+            if (incident != null && incident.getChatId() == null) {
+                incident.setChatId(chatId);
+            }
+        }
+        if (incident == null) {
+            UUID dealId = optionalDealId != null ? optionalDealId : chat.getLinkedDealId();
+            String type = incidentType != null && !incidentType.isBlank()
+                    ? incidentType
+                    : (dealId != null ? SupportIncident.TYPE_DEAL_DISPUTE : SupportIncident.TYPE_SUPPORT_THREAD);
+            String resolvedTitle = title != null && !title.isBlank()
+                    ? title
+                    : defaultSupportTitle(dealId);
+            if (resolvedTitle.length() > 300) {
+                resolvedTitle = resolvedTitle.substring(0, 300);
+            }
+            incident = supportIncidentRepository.save(SupportIncident.builder()
+                    .incidentType(type)
+                    .status(SupportIncident.STATUS_OPEN)
+                    .title(resolvedTitle)
+                    .chatId(chatId)
+                    .dealId(dealId)
+                    .depositClaimId(depositClaimId)
+                    .amountRub(amountRub)
+                    .openedByUserId(userId)
+                    .build());
+        } else {
+            if (optionalDealId != null && incident.getDealId() == null) {
+                incident.setDealId(optionalDealId);
+            }
+            if (depositClaimId != null) {
+                incident.setDepositClaimId(depositClaimId);
+            }
+            if (incidentType != null && !incidentType.isBlank()) {
+                incident.setIncidentType(incidentType);
+            }
+            if (title != null && !title.isBlank()) {
+                incident.setTitle(title.length() > 300 ? title.substring(0, 300) : title);
+            }
+            if (amountRub != null) {
+                incident.setAmountRub(amountRub);
+            }
+            incident.setUpdatedAt(now);
+            supportIncidentRepository.save(incident);
+        }
+
+        sendSystemMessage(chatId, userId, SUPPORT_SUMMON_MESSAGE);
+        notifyAdminsAboutSupport(chatId, userId, "Пользователь вызвал поддержку");
+        supportAiHooks.onSupportJoined(chatId, incident.getId());
+        return Optional.of(incident);
+    }
+
+    private String defaultSupportTitle(UUID dealId) {
+        if (dealId == null) {
+            return "Обращение в поддержку";
+        }
+        Deal d = dealRepository.findById(dealId).orElse(null);
+        if (d == null) {
+            return "Обращение по сделке";
+        }
+        if (d.getRentalListingId() != null) {
+            String listing = rentalListingRepository.findById(d.getRentalListingId())
+                    .map(RentalListing::getTitle).orElse("");
+            if (!listing.isBlank()) {
+                String shortTitle = listing.length() > 80 ? listing.substring(0, 80) + "…" : listing;
+                return "Обращение по аренде «" + shortTitle + "»";
+            }
+            return "Обращение по аренде";
+        }
+        if (d.getTaskListingId() != null) {
+            String desc = taskListingRepository.findById(d.getTaskListingId())
+                    .map(TaskListing::getDescription).orElse("");
+            String first = firstLine(desc);
+            if (!first.isBlank()) {
+                String shortTitle = first.length() > 80 ? first.substring(0, 80) + "…" : first;
+                return "Обращение по заданию «" + shortTitle + "»";
+            }
+            return "Обращение по заданию";
+        }
+        return "Обращение по сделке";
+    }
+
+    private static String firstLine(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String t = text.trim();
+        int nl = t.indexOf('\n');
+        return nl < 0 ? t : t.substring(0, nl).trim();
+    }
+
+    private boolean isAdmin(UUID userId) {
+        return userRepository.findById(userId).map(u -> "ADMIN".equals(u.getRole())).orElse(false);
+    }
+
+    private void notifyAdminsAboutSupport(UUID chatId, UUID fromUserId, String preview) {
+        String name = userRepository.findById(fromUserId).map(ChatService::displayName).orElse("Пользователь");
+        for (User admin : userRepository.findByRole("ADMIN")) {
+            if (admin.getId().equals(fromUserId)) continue;
+            notificationService.notifyNewChatMessage(admin.getId(), chatId, name, preview);
+        }
+    }
+
     public List<ChatMessage> getMessages(UUID chatId, UUID userId) {
         return getMessages(chatId, userId, null);
     }
@@ -273,18 +512,134 @@ public class ChatService {
     public Optional<ChatMessage> sendMessage(UUID chatId, UUID userId, String body) {
         DealChat chat = dealChatRepository.findById(chatId).orElse(null);
         if (chat == null || !canAccessChat(userId, chat)) return Optional.empty();
-        if (!canUseChat(userId)) return Optional.empty();
+        if (!canUseChat(userId) && !isAdmin(userId)) return Optional.empty();
         ChatMessage m = ChatMessage.builder()
                 .chatId(chatId)
                 .senderId(userId)
+                .senderRole(ROLE_USER)
                 .body(body)
                 .build();
         ChatMessage saved = chatMessageRepository.save(m);
+        Map<String, Object> ctx = new HashMap<>();
+        ctx.put("support_needed", chat.isSupportNeeded());
+        ctx.put("support_requester_id", chat.getSupportRequesterId());
+        ctx.put("linked_deal_id", chat.getLinkedDealId());
+        supportAiHooks.onUserMessage(chatId, saved.getId(), body, ctx);
+
         resolvePeerUserIdForNotification(chat, userId).ifPresent(recipientId -> {
             User sender = userRepository.findById(userId).orElse(null);
             notificationService.notifyNewChatMessage(recipientId, chatId, displayName(sender), body);
         });
+        if ((chat.getSupportRequesterId() != null || chat.isSupportNeeded()) && !isAdmin(userId)) {
+            notifyAdminsAboutSupport(chatId, userId, body);
+        }
         return Optional.of(saved);
+    }
+
+    @Transactional
+    public Optional<ChatMessage> sendSupportMessage(UUID adminId, UUID chatId, String body) {
+        if (adminId == null || body == null || body.isBlank()) {
+            return Optional.empty();
+        }
+        if (!isAdmin(adminId)) {
+            return Optional.empty();
+        }
+        DealChat chat = dealChatRepository.findById(chatId).orElse(null);
+        if (chat == null) {
+            return Optional.empty();
+        }
+        chat.setSupportNeeded(true);
+        if (chat.getSupportJoinedAt() == null) {
+            chat.setSupportJoinedAt(Instant.now());
+        }
+        dealChatRepository.save(chat);
+
+        ChatMessage saved = chatMessageRepository.save(ChatMessage.builder()
+                .chatId(chatId)
+                .senderId(adminId)
+                .senderRole(ROLE_SUPPORT)
+                .body(body.trim())
+                .build());
+
+        for (UUID recipientId : resolveParticipantIds(chat)) {
+            if (recipientId.equals(adminId)) continue;
+            notificationService.notifyNewChatMessage(recipientId, chatId, "Поддержка Nadoo", body.trim());
+        }
+
+        supportIncidentRepository
+                .findFirstByChatIdAndStatusInOrderByCreatedAtDesc(chatId,
+                        List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS))
+                .ifPresent(inc -> {
+                    if (SupportIncident.STATUS_OPEN.equals(inc.getStatus())) {
+                        inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+                    }
+                    if (inc.getAssigneeAdminId() == null) {
+                        inc.setAssigneeAdminId(adminId);
+                    }
+                    supportIncidentRepository.save(inc);
+                });
+        return Optional.of(saved);
+    }
+
+    @Transactional
+    public Optional<ChatMessage> sendSystemMessage(UUID chatId, String body) {
+        DealChat chat = dealChatRepository.findById(chatId).orElse(null);
+        if (chat == null) {
+            return Optional.empty();
+        }
+        UUID senderId = chat.getSupportRequesterId();
+        if (senderId == null) {
+            senderId = userRepository.findFirstByRoleOrderByRegisteredAtAsc("ADMIN")
+                    .map(User::getId)
+                    .orElse(null);
+        }
+        if (senderId == null) {
+            return Optional.empty();
+        }
+        return sendSystemMessage(chatId, senderId, body);
+    }
+
+    @Transactional
+    public Optional<ChatMessage> sendSystemMessage(UUID chatId, UUID triggeredByUserId, String body) {
+        if (chatId == null || triggeredByUserId == null || body == null || body.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(chatMessageRepository.save(ChatMessage.builder()
+                .chatId(chatId)
+                .senderId(triggeredByUserId)
+                .senderRole(ROLE_SYSTEM)
+                .body(body.trim())
+                .build()));
+    }
+
+    /** Участники чата (без админов по роли — только стороны сделки / support requester). */
+    public Set<UUID> resolveParticipantIds(DealChat chat) {
+        Set<UUID> ids = new HashSet<>();
+        if (chat.getSupportRequesterId() != null) {
+            ids.add(chat.getSupportRequesterId());
+        }
+        if (chat.getFamilyParentId() != null) ids.add(chat.getFamilyParentId());
+        if (chat.getFamilyChildId() != null) ids.add(chat.getFamilyChildId());
+        if (chat.getTaskListingId() != null && chat.getResponderId() != null) {
+            ids.add(chat.getResponderId());
+            taskListingRepository.findById(chat.getTaskListingId())
+                    .map(TaskListing::getCustomerId)
+                    .ifPresent(ids::add);
+        }
+        if (chat.getRentalListingId() != null) {
+            rentalListingRepository.findById(chat.getRentalListingId())
+                    .map(RentalListing::getOwnerId)
+                    .ifPresent(ids::add);
+            chatMessageRepository.findByChatIdOrderBySentAtAsc(chat.getId()).stream()
+                    .map(ChatMessage::getSenderId)
+                    .forEach(ids::add);
+            dealRepository.findFirstByRentalListingIdOrderByStartedAtDesc(chat.getRentalListingId())
+                    .ifPresent(d -> {
+                        if (d.getTenantId() != null) ids.add(d.getTenantId());
+                        if (d.getLandlordId() != null) ids.add(d.getLandlordId());
+                    });
+        }
+        return ids;
     }
 
     /** Получатель push-уведомления о сообщении — второй участник чата (не отправитель). */
@@ -331,6 +686,9 @@ public class ChatService {
                 return Optional.of(chat.getFamilyParentId());
             }
         }
+        if (chat.getSupportRequesterId() != null && !senderId.equals(chat.getSupportRequesterId())) {
+            return Optional.of(chat.getSupportRequesterId());
+        }
         return Optional.empty();
     }
 
@@ -361,8 +719,21 @@ public class ChatService {
             m.put("responder_id", c.getResponderId() != null ? c.getResponderId().toString() : null);
             m.put("family_parent_id", c.getFamilyParentId() != null ? c.getFamilyParentId().toString() : null);
             m.put("family_child_id", c.getFamilyChildId() != null ? c.getFamilyChildId().toString() : null);
+            m.put("support_needed", c.isSupportNeeded());
+            m.put("support_requester_id",
+                    c.getSupportRequesterId() != null ? c.getSupportRequesterId().toString() : null);
+            m.put("linked_deal_id", c.getLinkedDealId() != null ? c.getLinkedDealId().toString() : null);
+            m.put("ai_assisted", c.isAiAssisted());
+            m.put("chat_kind", resolveChatKind(c));
             UUID peerId = null;
-            if (c.getTaskListingId() != null && c.getResponderId() != null) {
+            if (c.getSupportRequesterId() != null
+                    && c.getRentalListingId() == null
+                    && c.getTaskListingId() == null
+                    && c.getFamilyParentId() == null) {
+                if (!userId.equals(c.getSupportRequesterId())) {
+                    peerId = c.getSupportRequesterId();
+                }
+            } else if (c.getTaskListingId() != null && c.getResponderId() != null) {
                 TaskListing t = taskListingRepository.findById(c.getTaskListingId()).orElse(null);
                 if (t != null) {
                     if (userId.equals(t.getCustomerId())) {
@@ -401,6 +772,14 @@ public class ChatService {
             }
             return m;
         });
+    }
+
+    public static String resolveChatKind(DealChat c) {
+        if (c.getRentalListingId() != null) return "rental";
+        if (c.getTaskListingId() != null) return "task";
+        if (c.getFamilyParentId() != null) return "family";
+        if (c.getSupportRequesterId() != null) return "support";
+        return "support";
     }
 
     private static String displayName(User u) {

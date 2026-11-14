@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { coinImg } from '../../lib/childProfile'
+import { webGlBlocked } from '../../lib/webglGuard'
 import { Spinner } from '../../ui/Spinner'
 import { CoinCanvas } from './CoinCanvas'
 
@@ -10,10 +11,15 @@ type Props = {
 
 /** Крупная 3D-монета с PNG-запасным вариантом (страница выбора монеты, кошелёк). */
 export function CoinShowcase({ coinId, className = 'w-full h-[min(42dvh,300px)]' }: Props) {
-  const [webglFailed, setWebglFailed] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [webglFailed, setWebglFailed] = useState(() => webGlBlocked())
+  const [loading, setLoading] = useState(() => !webGlBlocked())
 
   useEffect(() => {
+    if (webGlBlocked()) {
+      setWebglFailed(true)
+      setLoading(false)
+      return
+    }
     setWebglFailed(false)
     setLoading(true)
     try {

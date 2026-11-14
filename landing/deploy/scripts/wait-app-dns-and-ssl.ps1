@@ -1,5 +1,6 @@
 # Ждёт появления app.nadoo.ru в DNS, затем выпускает SSL
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -8,7 +9,7 @@ $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | Fo
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $found = $false
 foreach ($i in 1..12) {

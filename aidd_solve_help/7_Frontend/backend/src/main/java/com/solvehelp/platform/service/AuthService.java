@@ -45,10 +45,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    /** Фиксированный код только в dev (application-dev.yml → app.sms.stub-code). */
-    @Value("${app.sms.stub-code:}")
-    private String smsStubCode;
-
     @Value("${app.dev.expose-codes:false}")
     private boolean exposeDevCodes;
 
@@ -378,9 +374,6 @@ public class AuthService {
     }
 
     private String generateSmsCode() {
-        if (smsStubCode != null && !smsStubCode.isBlank()) {
-            return smsStubCode.trim();
-        }
         return String.format("%06d", secureRandom.nextInt(1_000_000));
     }
 

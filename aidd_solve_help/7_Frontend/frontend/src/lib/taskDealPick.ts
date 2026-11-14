@@ -18,8 +18,11 @@ export type DealSummaryLike = {
   customer_id?: string
   executor_id?: string
   started_at?: string
+  completed_at?: string
   review_pending?: boolean
   review_target_user_id?: string
+  hidden_from_landlord_list?: boolean | string
+  hidden_from_tenant_list?: boolean | string
 }
 
 function normDealType(dt: string | undefined | null): string {

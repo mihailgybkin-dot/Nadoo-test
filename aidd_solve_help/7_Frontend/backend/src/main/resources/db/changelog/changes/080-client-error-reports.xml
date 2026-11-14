@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="080-client-error-reports" author="platform">
+        <createTable tableName="client_error_reports">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)" defaultValue="new">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source" type="varchar(40)" defaultValue="unknown">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message" type="varchar(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stack" type="text"/>
+            <column name="page_url" type="varchar(1000)"/>
+            <column name="user_agent" type="varchar(500)"/>
+            <column name="user_id" type="uuid"/>
+            <column name="fingerprint" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="occurrence_count" type="int" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="client_meta_json" type="text"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="timestamptz"/>
+            <column name="resolved_by_admin_id" type="uuid"/>
+            <column name="resolution_note" type="text"/>
+        </createTable>
+        <createIndex tableName="client_error_reports" indexName="idx_client_errors_status">
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="client_error_reports" indexName="idx_client_errors_created">
+            <column name="created_at"/>
+        </createIndex>
+        <createIndex tableName="client_error_reports" indexName="idx_client_errors_fingerprint">
+            <column name="fingerprint"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

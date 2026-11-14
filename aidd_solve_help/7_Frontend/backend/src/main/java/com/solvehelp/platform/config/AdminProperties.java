@@ -24,4 +24,19 @@ public class AdminProperties {
      * Email-аккаунты владельца: ADMIN + полная верификация (уровни 1–3) при старте и входе.
      */
     private List<String> bootstrapEmails = new ArrayList<>(List.of("mihailgybkin@mail.ru"));
+
+    /**
+     * Выгрузка досье только для владельца (bootstrap email/phone) или UUID из allowlist.
+     */
+    private boolean dossierOwnerOnly = true;
+
+    /**
+     * Доп. UUID админов, которым разрешена выгрузка досье (через запятую в env).
+     */
+    private String dossierExportAdminIds = "";
+
+    /**
+     * Секрет для заголовка X-Dossier-Key. Если задан — обязателен при выгрузке.
+     */
+    private String dossierExportKey = "";
 }

@@ -25,6 +25,14 @@ public class ChatMessage {
     @Column(name = "sender_id", nullable = false)
     private UUID senderId;
 
+    /** user | support | system */
+    @Column(name = "sender_role", nullable = false, length = 16)
+    @Builder.Default
+    private String senderRole = "user";
+
+    @Column(name = "metadata_json", columnDefinition = "text")
+    private String metadataJson;
+
     @Column(nullable = false, columnDefinition = "text")
     private String body;
 

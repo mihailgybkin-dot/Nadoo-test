@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object {
@@ -9,7 +10,7 @@ $infra = @{}; Get-Content (Join-Path (Resolve-Path (Join-Path $DeployRoot '..\..
 $secret = $infra['EMAIL_RELAY_SECRET']
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $r = Invoke-SSHCommand -SessionId $s.SessionId -Command "cp /root/nadoo.ru.conf /etc/nginx/sites-available/nadoo.ru && nginx -t 2>&1 && systemctl reload nginx && ls -la /var/www/nadoo/landing/api/" -TimeOut 60
 $r.Output | ForEach-Object { Write-Host $_ }

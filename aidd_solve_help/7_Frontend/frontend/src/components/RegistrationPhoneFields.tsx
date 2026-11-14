@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   REGISTRATION_COUNTRIES,
   buildFullPhone,
@@ -26,13 +27,14 @@ export function RegistrationPhoneFields({
   onCountryIdChange,
   onNationalChange,
 }: Props) {
+  const { t } = useTranslation()
   const dial = getCountryById(countryId)?.dial ?? '+7'
   const maxLen = maxNationalDigits(countryId)
   const placeholder = countryId === 'KG' ? '555 123 456' : '900 123 45 67'
 
   return (
     <div className="space-y-2">
-      <label className="text-xs text-on-surface-variant block">Страна</label>
+      <label className="text-xs text-on-surface-variant block">{t('ui.country')}</label>
       <select
         className={fieldClass}
         value={countryId}
@@ -48,7 +50,7 @@ export function RegistrationPhoneFields({
         ))}
       </select>
 
-      <label className="text-xs text-on-surface-variant block">Телефон</label>
+      <label className="text-xs text-on-surface-variant block">{t('ui.phone')}</label>
       <div className="flex gap-2 items-stretch">
         <span
           className="shrink-0 flex items-center px-3 rounded-lg border border-white/10 bg-surface-container-high text-on-surface text-sm font-bold tabular-nums"
@@ -69,11 +71,11 @@ export function RegistrationPhoneFields({
             onNationalChange(next)
           }}
           placeholder={placeholder}
-          aria-label="Номер телефона без кода страны"
+          aria-label={t('ui.phoneNationalAria')}
         />
       </div>
       <p className="text-[11px] text-on-surface-variant leading-snug">
-        Полный номер:{' '}
+        {t('ui.fullPhone')}{' '}
         <span className="font-mono font-semibold text-on-surface/90">
           {national ? buildFullPhone(countryId, national) : dial}
         </span>

@@ -2,6 +2,8 @@
 .env
 .env.local
 .env.*.local
+**/.env.txt
+Б2П Paygine Кубышка/.env*
 *.jks
 *.keystore
 *.p12
@@ -17,6 +19,7 @@ secrets/
 **/deploy.env
 **/.env.vps
 **/secret_key.txt
+**/.dossier-env-snippet
 
 # YooKassa / local secret folders
 Юкасса/
@@ -65,6 +68,14 @@ Docker/
 
 # Deploy staging (archives, не коммитить)
 .deploy-cache/
+
+# Контент-ферма: секреты оплаты и заказы
+kontent-ferma/api/config.php
+kontent-ferma/data/orders/
+kontent-ferma/data/*.log
+
+# Bundled PDF act font (copied locally for Cyrillic; not a project source)
+aidd_solve_help/7_Frontend/backend/src/main/resources/fonts/*.ttf
 
 # Local load-test / presentation dumps at repo root (optional artifacts)
 /NADOO_LOAD_TEST_*

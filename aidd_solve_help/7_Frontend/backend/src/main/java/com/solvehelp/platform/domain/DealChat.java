@@ -36,6 +36,24 @@ public class DealChat {
     @Column(name = "family_child_id")
     private UUID familyChildId;
 
+    /** Общий чат user ↔ поддержка (без сделки). */
+    @Column(name = "support_requester_id")
+    private UUID supportRequesterId;
+
+    @Column(name = "support_needed", nullable = false)
+    @Builder.Default
+    private boolean supportNeeded = false;
+
+    @Column(name = "support_joined_at")
+    private Instant supportJoinedAt;
+
+    @Column(name = "ai_assisted", nullable = false)
+    @Builder.Default
+    private boolean aiAssisted = false;
+
+    @Column(name = "linked_deal_id")
+    private UUID linkedDealId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

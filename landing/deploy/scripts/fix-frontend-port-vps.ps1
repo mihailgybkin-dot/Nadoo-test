@@ -1,5 +1,6 @@
 Import-Module Posh-SSH
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $RepoRoot = (Resolve-Path (Join-Path $DeployRoot '..\..')).Path
 $InfraDir = Join-Path $RepoRoot 'aidd_solve_help\7_Frontend\infra'
@@ -9,14 +10,14 @@ $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | Fo
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $local = Join-Path $InfraDir 'docker-compose.prod.yml'
 $tmp = Join-Path $env:TEMP 'docker-compose.prod.yml'
 $text = [IO.File]::ReadAllText($local) -replace "`r`n", "`n" -replace "`r", "`n"
 [IO.File]::WriteAllText($tmp, $text, [Text.UTF8Encoding]::new($false))
 
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $tmp -Destination /opt/nadoo/infra/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 

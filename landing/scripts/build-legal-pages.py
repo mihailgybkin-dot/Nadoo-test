@@ -29,14 +29,15 @@ DOCS = [
     ('deposit', 'Порядок работы депозита и выплат'),
     ('tariffs', 'Тарифы, лимиты и комиссии'),
     ('subscription', 'Условия подписки Nadoo Business'),
-    ('yookassa', 'Условия оплаты через ЮKassa'),
+    ('yookassa', 'Условия оплаты'),
+    ('payment-security', 'Политика безопасности платежей'),
     ('rental-contract', 'Типовой договор аренды'),
     ('task-contract', 'Типовой договор выполнения задания'),
     ('offline-safety', 'Правила безопасности offline-сделок'),
 ]
 
-DOCS_VERSION = 'v1.1'
-DOCS_EFFECTIVE = '15.06.2026'
+DOCS_VERSION = 'v2.1'
+DOCS_EFFECTIVE = '29.07.2026'
 
 
 def is_section_heading(paragraph: str) -> bool:

@@ -1,7 +1,4 @@
 import { Icon } from '../../ui/Icon'
-import { staticAssetPath } from '../../lib/staticAssets'
-
-const NADLIK_ICON = staticAssetPath('/brand/nadlik.svg')
 
 export function CaptureHeader({ large = false }: { large?: boolean }) {
   const h = large ? 'h-[120px]' : 'h-14'
@@ -38,7 +35,7 @@ export function CaptureBottomNav({
 }) {
   const items = [
     { key: 'home', label: 'Главная', icon: 'home' },
-    { key: 'tasks', label: 'Задание', icon: 'assignment' },
+    { key: 'tasks', label: 'Задания', icon: 'assignment' },
     { key: 'create', label: 'N+', icon: 'add' },
     { key: 'rentals', label: 'Аренда', icon: 'layers' },
     { key: 'wallet', label: 'Кошелёк', icon: 'account_balance_wallet' },
@@ -73,18 +70,7 @@ export function CaptureBottomNav({
             key={item.key}
             className={`flex flex-col items-center gap-2 px-3 ${isActive ? 'text-secondary' : 'text-on-surface-variant/60'}`}
           >
-            {item.key === 'tasks' ? (
-              <img
-                src={NADLIK_ICON}
-                alt=""
-                width={iconSize}
-                height={iconSize}
-                className="object-contain"
-                style={{ width: iconSize, height: iconSize }}
-              />
-            ) : (
-              <Icon name={item.icon} size={iconSize} filled={isActive} className={isActive ? 'icon-fill' : ''} />
-            )}
+            <Icon name={item.icon} size={iconSize} filled={isActive} className={isActive ? 'icon-fill' : ''} />
             <span className={`font-inter font-bold uppercase tracking-widest ${labelClass}`}>{item.label}</span>
           </span>
         )

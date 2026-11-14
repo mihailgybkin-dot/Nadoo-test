@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 # Только пересборка на VPS (архивы уже в /root)
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -6,7 +7,7 @@ $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | Fo
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 $steps = @(
   'unzip -o /root/nadoo-backend.zip -d /opt/nadoo/backend; test $? -le 1',
   'unzip -o /root/nadoo-frontend.zip -d /opt/nadoo/frontend; test $? -le 1',

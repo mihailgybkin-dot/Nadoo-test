@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { playNotificationChime } from '../lib/notificationSound'
 import { Icon } from '../ui/Icon'
@@ -24,6 +25,14 @@ function parsePayload(json: string): Record<string, unknown> {
 }
 
 function hrefFromPayload(payload: Record<string, unknown>): string | null {
+  const path = payload.path
+  if (typeof path === 'string' && path.startsWith('/app/')) return path
+  const securityEventId = payload.security_event_id
+  if (typeof securityEventId === 'string' && securityEventId.length > 0) {
+    return `/app/admin/security/${securityEventId}`
+  }
+  const reportId = payload.report_id
+  if (typeof reportId === 'string' && reportId.length > 0) return `/app/admin/errors/${reportId}`
   const chatId = payload.chat_id
   if (typeof chatId === 'string' && chatId.length > 0) return `/app/chats/${chatId}`
   const dealId = payload.deal_id
@@ -34,6 +43,10 @@ function hrefFromPayload(payload: Record<string, unknown>): string | null {
   }
   const taskId = payload.task_listing_id
   if (typeof taskId === 'string' && taskId.length > 0) return `/app/tasks/${taskId}`
+  const bindChild = payload.bind_child_card_id
+  if (typeof bindChild === 'string' && bindChild.length > 0) {
+    return `/app/family?bindChild=${encodeURIComponent(bindChild)}`
+  }
   const childTaskId = payload.child_task_id
   if (typeof childTaskId === 'string' && childTaskId.length > 0) return `/app/family`
   const extReq = payload.child_external_task_request_id
@@ -51,6 +64,7 @@ function dedupeNotifications(rows: AppNotificationRow[]): AppNotificationRow[] {
 }
 
 export default function NotificationBell() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [opened, setOpened] = useState(false)
   const [unread, setUnread] = useState(0)
@@ -155,7 +169,7 @@ export default function NotificationBell() {
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Уведомления"
+        aria-label={t('notifications.title')}
         onClick={() => setOpened((o) => !o)}
         className="relative w-10 h-10 rounded-full flex items-center justify-center text-primary hover:bg-white/5 transition-colors"
       >
@@ -173,14 +187,14 @@ export default function NotificationBell() {
           className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-24px)] glass-panel rounded-card overflow-hidden shadow-2xl shadow-black/40 z-50 animate-fade-in"
         >
           <div className="flex items-center justify-between px-md py-sm border-b border-white/5">
-            <span className="text-sm font-bold text-on-surface headline">Уведомления</span>
+            <span className="text-sm font-bold text-on-surface headline">{t('notifications.title')}</span>
             {items.some((n) => !n.read_at) && (
               <button
                 type="button"
                 onClick={() => void markAllRead()}
                 className="text-xs font-semibold text-primary hover:opacity-80 transition-opacity"
               >
-                Прочитать все
+                {t('notifications.markAll')}
               </button>
             )}
           </div>
@@ -189,7 +203,7 @@ export default function NotificationBell() {
               <Spinner size="sm" />
             </div>
           ) : items.length === 0 ? (
-            <div className="px-md py-lg text-sm text-on-surface-variant">Пока нет уведомлений</div>
+            <div className="px-md py-lg text-sm text-on-surface-variant">{t('notifications.empty')}</div>
           ) : (
             <div className="max-h-[360px] overflow-y-auto no-scrollbar">
               {items.map((n) => {
@@ -212,7 +226,7 @@ export default function NotificationBell() {
                     <p className="text-xs text-on-surface-variant line-clamp-3 mt-1">{n.body}</p>
                     {href && (
                       <p className="text-xs text-primary mt-1.5 font-semibold">
-                        {toChat ? 'Открыть чат →' : 'Перейти →'}
+                        {toChat ? t('notifications.openChat') : t('notifications.go')}
                       </p>
                     )}
                   </button>

@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Text, Stack, Button, Center, Loader, Alert, Box, UnstyledButton } from '@mantine/core'
 import { api, useAuth, type ApiRequestError } from '../auth'
 import { fetchUserProfiles, type UserProfile } from '../lib/userProfile'
@@ -17,6 +18,7 @@ import {
   type DealSummaryLike,
 } from '../lib/taskDealPick'
 import { TaskSupportLinks } from '../lib/taskSupport'
+import { trackListingView } from '../lib/analytics'
 import { useAppTheme } from '../hooks/useAppTheme'
 import { NADOO } from '../theme/nadooTokens'
 import { Map2GIS } from '../components/map/Map2GIS'
@@ -42,6 +44,7 @@ type Task = {
   due_at?: string | null
   /** ISO — до какого момента заказчик должен выбрать исполнителя (режим choose). */
   executor_selection_deadline_at?: string | null
+  view_count?: number
 }
 type Chat = { id: string }
 type Deal = { id: string; deal_type: string; status: string }
@@ -58,15 +61,26 @@ type DealSummary = DealSummaryLike & {
 type UserMe = { id: string; parent_id?: string | null }
 
 // ─── Категории ────────────────────────────────────────────────────
-const TASK_CATEGORY_MAP: Record<string, { emoji: string; gradient: string; label: string }> = {
-  repair:   { emoji: '🔨', gradient: 'linear-gradient(135deg,#fff3bf,#ffd43b)',  label: 'Ремонт' },
-  driver:   { emoji: '🚗', gradient: 'linear-gradient(135deg,#e7f5ff,#74c0fc)',  label: 'Водитель' },
-  cleaning: { emoji: '🧹', gradient: 'linear-gradient(135deg,#f0fff4,#69db7c)',  label: 'Уборка' },
-  moving:   { emoji: '📦', gradient: 'linear-gradient(135deg,#f3f0ff,#b197fc)',  label: 'Переезд' },
-  it:       { emoji: '💻', gradient: 'linear-gradient(135deg,#e3fafc,#66d9e8)',  label: 'IT' },
-  elderly:  { emoji: '👴', gradient: 'linear-gradient(135deg,#fff0f6,#f783ac)',  label: 'Помощь' },
-  garden:   { emoji: '🌿', gradient: 'linear-gradient(135deg,#ebfbee,#8ce99a)',  label: 'Сад' },
-  other:    { emoji: '📋', gradient: 'linear-gradient(135deg,#f1f3f5,#ced4da)',  label: 'Другое' },
+const TASK_CATEGORY_STYLE: Record<string, { emoji: string; gradient: string }> = {
+  repair:   { emoji: '🔨', gradient: 'linear-gradient(135deg,#fff3bf,#ffd43b)' },
+  driver:   { emoji: '🚗', gradient: 'linear-gradient(135deg,#e7f5ff,#74c0fc)' },
+  cleaning: { emoji: '🧹', gradient: 'linear-gradient(135deg,#f0fff4,#69db7c)' },
+  moving:   { emoji: '📦', gradient: 'linear-gradient(135deg,#f3f0ff,#b197fc)' },
+  it:       { emoji: '💻', gradient: 'linear-gradient(135deg,#e3fafc,#66d9e8)' },
+  elderly:  { emoji: '👴', gradient: 'linear-gradient(135deg,#fff0f6,#f783ac)' },
+  garden:   { emoji: '🌿', gradient: 'linear-gradient(135deg,#ebfbee,#8ce99a)' },
+  other:    { emoji: '📋', gradient: 'linear-gradient(135deg,#f1f3f5,#ced4da)' },
+}
+
+const TASK_CATEGORY_KEYS: Record<string, string> = {
+  repair: 'task.catRepair',
+  driver: 'task.catDriver',
+  cleaning: 'task.catCleaning',
+  moving: 'task.catMoving',
+  it: 'task.catIT',
+  elderly: 'task.catHelp',
+  garden: 'task.catGarden',
+  other: 'task.catOther',
 }
 
 function parseTaskCategory(description: string) {
@@ -117,7 +131,24 @@ function normalizeMediaUrl(u: string): string {
 }
 
 export default function TaskDetail() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
+  useEffect(() => {
+    if (id) trackListingView('task', id)
+  }, [id])
+  const [viewCount, setViewCount] = useState<number | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let cancelled = false
+    api.post<{ view_count: number }>(`/v1/task-listings/${id}/view`, {})
+      .then((res) => {
+        if (!cancelled && typeof res?.view_count === 'number') setViewCount(res.view_count)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [id])
   const th = useAppTheme()
   const [task, setTask] = useState<Task | null>(null)
   const [me, setMe] = useState<UserMe | null>(null)
@@ -412,7 +443,7 @@ export default function TaskDetail() {
   const customerLabel =
     (customerProfile ? profileFullName(customerProfile) : '')
     || task?.customer_display_name?.trim()
-    || 'Заказчик'
+    || t('task.customerFallback')
 
   const requireAuth = () => {
     if (!token) { navigate('/app/auth/register-request'); return false }
@@ -421,14 +452,14 @@ export default function TaskDetail() {
 
   const submitDelete = async () => {
     if (!id) return
-    if (!window.confirm('Удалить объявление? Оно переместится во вкладку «Удаленные».')) return
+    if (!window.confirm(t('task.deleteConfirm'))) return
     setDeleteError(null)
     setDeleteBusy(true)
     try {
       await api.delete(`/v1/task-listings/${id}`)
       navigate('/app/tasks?tab=deleted')
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'Не удалось удалить задание')
+      setDeleteError(e instanceof Error ? e.message : t('task.deleteFail'))
     } finally {
       setDeleteBusy(false)
     }
@@ -443,12 +474,12 @@ export default function TaskDetail() {
     const awaitingArrivalConfirm = execReported && !executionOn
     const atCustomer = executionOn
     const msg = atCustomer
-      ? 'Снять задание с публикации? Исполнитель уже приступил к выполнению у вас — будет штраф 50% в пользу исполнителя.'
+      ? t('task.unpublishConfirmActive')
       : awaitingArrivalConfirm
-        ? 'Снять задание с публикации? Исполнитель ждёт подтверждения прибытия — возможен штраф 50% в пользу исполнителя.'
+        ? t('task.unpublishConfirmArrival')
         : enRoute
-        ? 'Снять задание с публикации? Исполнитель в пути — будет штраф 50% в пользу исполнителя.'
-        : 'Снять задание с публикации?'
+        ? t('task.unpublishConfirmTravel')
+        : t('task.unpublishConfirm')
     if (!window.confirm(msg)) return
     setDeleteError(null)
     setDeleteBusy(true)
@@ -456,7 +487,7 @@ export default function TaskDetail() {
       await api.post(`/v1/task-listings/${id}/unpublish`, {})
       navigate('/app/tasks?tab=mine')
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'Не удалось снять с публикации')
+      setDeleteError(e instanceof Error ? e.message : t('task.unpublishFail'))
     } finally {
       setDeleteBusy(false)
     }
@@ -475,7 +506,7 @@ export default function TaskDetail() {
 
   const handleWithdrawTaskResponse = async () => {
     if (!id || !requireAuth() || !task) return
-    if (!window.confirm('Отозвать отклик? Заказчик больше не увидит вас в списке откликнувшихся.')) return
+    if (!window.confirm(t('task.withdrawConfirm'))) return
     setWithdrawLoading(true)
     setWithdrawPanelError('')
     try {
@@ -486,11 +517,11 @@ export default function TaskDetail() {
     } catch (e) {
       const ae = e as ApiRequestError
       if (ae.status === 409) {
-        setWithdrawPanelError('Нельзя отозвать: по заданию уже есть активная сделка с вами как исполнителем.')
+        setWithdrawPanelError(t('task.withdrawHasDeal'))
       } else if (ae.status === 404) {
-        setWithdrawPanelError('Отклик не найден или объявление уже недоступно.')
+        setWithdrawPanelError(t('task.withdrawNotFound'))
       } else {
-        setWithdrawPanelError(e instanceof Error ? e.message : 'Не удалось отозвать отклик')
+        setWithdrawPanelError(e instanceof Error ? e.message : t('task.withdrawFail'))
       }
     } finally {
       setWithdrawLoading(false)
@@ -505,7 +536,7 @@ export default function TaskDetail() {
       const meData = await api.get<UserMe>('/v1/users/me')
       const responderId = meData?.id
       if (!responderId) {
-        setBookingError('Не удалось определить профиль')
+        setBookingError(t('task.profileFail'))
         return
       }
       const parentId = meData.parent_id?.trim()
@@ -533,7 +564,7 @@ export default function TaskDetail() {
       await api.post<Deal>('/v1/deals', { deal_type: 'task', listing_id: id })
       navigate({ pathname: '/app/tasks', search: '?tab=active' })
     } catch (e) {
-      setBookingError(e instanceof Error ? e.message : 'Не удалось откликнуться')
+      setBookingError(e instanceof Error ? e.message : t('task.respondFail'))
     } finally {
       setBookingLoading(false)
     }
@@ -560,7 +591,7 @@ export default function TaskDetail() {
       }
       setListingDeal(top)
     } catch (e) {
-      setBookingError(e instanceof Error ? e.message : 'Не удалось выбрать исполнителя')
+      setBookingError(e instanceof Error ? e.message : t('task.selectFail'))
     } finally {
       setSelectingExecutor(null)
     }
@@ -571,21 +602,22 @@ export default function TaskDetail() {
   if (notFound || !task) return (
     <Box style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
       <Text style={{ fontSize: 48 }}>🔍</Text>
-      <Text fw={700} size="lg" style={{ color: th.textMain }}>Задание не найдено</Text>
+      <Text fw={700} size="lg" style={{ color: th.textMain }}>{t('task.notFound')}</Text>
       <Text size="sm" style={{ color: th.textMuted, textAlign: 'center' }}>
-        Возможно, оно было удалено или ещё не опубликовано
+{t('task.notFoundHint')}
       </Text>
       <UnstyledButton
         onClick={() => navigate(-1)}
         style={{ marginTop: 8, padding: '10px 24px', borderRadius: 12, background: NADOO.gradient, color: NADOO.onMint, fontWeight: 700, fontSize: 14 }}
       >
-        ← Назад
+{t('task.backWithArrow')}
       </UnstyledButton>
     </Box>
   )
 
   const cat = parseTaskCategory(task.description)
-  const catInfo = TASK_CATEGORY_MAP[cat] ?? TASK_CATEGORY_MAP.other
+  const catInfo = TASK_CATEGORY_STYLE[cat] ?? TASK_CATEGORY_STYLE.other
+  const catLabel = t(TASK_CATEGORY_KEYS[cat] ?? TASK_CATEGORY_KEYS.other)
   const isChooseMode = shouldShowCustomerExecutorChoice(task.description, task.listing_status)
   const scheduledDate = parseScheduledDate(task.description)
   const dueAtLabel = formatTaskDueAt(task.due_at)
@@ -632,32 +664,32 @@ export default function TaskDetail() {
   let statusBadge: { label: string; color: string; bg: string }
   if (listingDeal) {
     if (isExecutor) {
-      if (dealStatus === 'draft') statusBadge = { label: 'Ожидает оплаты', color: '#e67700', bg: '#fff9db' }
-      else if (dealStatus === 'active') statusBadge = { label: 'В работе', color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
-      else if (dealStatus === 'pending_confirmation') statusBadge = { label: 'На проверке у заказчика', color: NADOO.violet, bg: 'rgba(121,80,242,0.18)' }
-      else if (dealStatus === 'pending_payment') statusBadge = { label: 'Ожидает оплаты', color: '#0d9488', bg: '#e6fffa' }
-      else if (dealStatus === 'completed') statusBadge = { label: 'Завершено', color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
-      else if (dealStatus === 'cancelled') statusBadge = { label: 'Отменено', color: '#e03131', bg: '#fff5f5' }
-      else statusBadge = { label: 'Сделка', color: '#868e96', bg: '#f1f3f5' }
+      if (dealStatus === 'draft') statusBadge = { label: t('task.statusAwaitPayment'), color: '#e67700', bg: '#fff9db' }
+      else if (dealStatus === 'active') statusBadge = { label: t('task.statusInProgress'), color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
+      else if (dealStatus === 'pending_confirmation') statusBadge = { label: t('task.statusCustomerReview'), color: NADOO.violet, bg: 'rgba(121,80,242,0.18)' }
+      else if (dealStatus === 'pending_payment') statusBadge = { label: t('task.statusAwaitPayment'), color: '#0d9488', bg: '#e6fffa' }
+      else if (dealStatus === 'completed') statusBadge = { label: t('task.statusCompleted'), color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
+      else if (dealStatus === 'cancelled') statusBadge = { label: t('task.statusCancelled'), color: '#e03131', bg: '#fff5f5' }
+      else statusBadge = { label: t('task.statusDeal'), color: '#868e96', bg: '#f1f3f5' }
     } else if (isOwner) {
-      if (dealStatus === 'draft') statusBadge = { label: 'Ожидает оплаты', color: '#e67700', bg: '#fff9db' }
-      else if (dealStatus === 'active') statusBadge = { label: 'В работе', color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
-      else if (dealStatus === 'pending_confirmation') statusBadge = { label: 'Проверьте выполнение', color: NADOO.violet, bg: 'rgba(121,80,242,0.18)' }
-      else if (dealStatus === 'pending_payment') statusBadge = { label: 'Подтвердите оплату', color: '#0d9488', bg: '#e6fffa' }
-      else if (dealStatus === 'completed') statusBadge = { label: 'Завершено', color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
-      else if (dealStatus === 'cancelled') statusBadge = { label: 'Отменено', color: '#e03131', bg: '#fff5f5' }
-      else statusBadge = { label: 'Сделка', color: '#868e96', bg: '#f1f3f5' }
+      if (dealStatus === 'draft') statusBadge = { label: t('task.statusAwaitPayment'), color: '#e67700', bg: '#fff9db' }
+      else if (dealStatus === 'active') statusBadge = { label: t('task.statusInProgress'), color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
+      else if (dealStatus === 'pending_confirmation') statusBadge = { label: t('task.statusCheckWork'), color: NADOO.violet, bg: 'rgba(121,80,242,0.18)' }
+      else if (dealStatus === 'pending_payment') statusBadge = { label: t('task.statusConfirmPay'), color: '#0d9488', bg: '#e6fffa' }
+      else if (dealStatus === 'completed') statusBadge = { label: t('task.statusCompleted'), color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
+      else if (dealStatus === 'cancelled') statusBadge = { label: t('task.statusCancelled'), color: '#e03131', bg: '#fff5f5' }
+      else statusBadge = { label: t('task.statusDeal'), color: '#868e96', bg: '#f1f3f5' }
     } else {
       statusBadge = isPaid
-        ? { label: 'Занято', color: '#e03131', bg: '#fff5f5' }
-        : { label: 'Забронировано', color: '#e67700', bg: '#fff9db' }
+        ? { label: t('task.statusBusy'), color: '#e03131', bg: '#fff5f5' }
+        : { label: t('task.statusBooked'), color: '#e67700', bg: '#fff9db' }
     }
   } else {
     statusBadge = isPaid
-      ? { label: 'Занято', color: '#e03131', bg: '#fff5f5' }
+      ? { label: t('task.statusBusy'), color: '#e03131', bg: '#fff5f5' }
       : isBooked
-        ? { label: 'Забронировано', color: '#e67700', bg: '#fff9db' }
-        : { label: 'Открыто', color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
+        ? { label: t('task.statusBooked'), color: '#e67700', bg: '#fff9db' }
+        : { label: t('task.statusOpen'), color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
   }
 
   const activeHero = heroItems[Math.min(heroIdx, Math.max(0, heroItems.length - 1))] ?? null
@@ -712,7 +744,7 @@ export default function TaskDetail() {
         <button
           type="button"
           onClick={() => navigate(-1)}
-          aria-label="Назад"
+          aria-label={t('task.back')}
           className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
         >
           ←
@@ -721,7 +753,7 @@ export default function TaskDetail() {
           <>
             <button
               type="button"
-              aria-label="Предыдущее фото"
+              aria-label={t('task.prevPhoto')}
               className="absolute left-3 top-1/2 -translate-y-1/2 z-10 px-3 py-2 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface"
               onClick={() => setHeroIdx((x) => (x - 1 + heroItems.length) % heroItems.length)}
             >
@@ -729,7 +761,7 @@ export default function TaskDetail() {
             </button>
             <button
               type="button"
-              aria-label="Следующее фото"
+              aria-label={t('task.nextPhoto')}
               className="absolute right-3 top-1/2 -translate-y-1/2 z-10 px-3 py-2 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface"
               onClick={() => setHeroIdx((x) => (x + 1) % heroItems.length)}
             >
@@ -740,7 +772,7 @@ export default function TaskDetail() {
                 <button
                   key={i}
                   type="button"
-                  aria-label={`Слайд ${i + 1}`}
+                  aria-label={t('task.slideN', { n: i + 1 })}
                   onClick={() => setHeroIdx(i)}
                   className={`w-2.5 h-2.5 rounded-full border border-white/30 ${i === heroIdx ? 'bg-white/90' : 'bg-white/30'}`}
                 />
@@ -764,25 +796,25 @@ export default function TaskDetail() {
                 </span>
                 {isOwner && (
                   <span className="glass-panel rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    Вы заказчик
+{t('task.youAreCustomer')}
                   </span>
                 )}
                 {!isOwner && isExecutor && (
                   <span className="glass-panel rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
-                    Вы исполнитель
+{t('task.youAreExecutorBadge')}
                   </span>
                 )}
                 <span className="glass-panel rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-on-surface-variant flex items-center gap-1.5">
                   <span className="text-[14px] leading-none">{catInfo.emoji}</span>
-                  {catInfo.label}
+                  {catLabel}
                 </span>
               </div>
               <h1 className="font-h1 text-h1 text-on-surface leading-tight line-clamp-2">
-                {displayDesc.split('\n')[0] || 'Задание'}
+                {displayDesc.split('\n')[0] || t('task.fallbackTitle')}
               </h1>
             </div>
             <div className="text-right shrink-0">
-              <span className="block font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Вознаграждение</span>
+              <span className="block font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('task.reward')}</span>
               <span className="font-h1 text-h1 text-primary tracking-tight leading-none">
                 {task.reward_amount.toLocaleString('ru-RU')} ₽
               </span>
@@ -797,7 +829,7 @@ export default function TaskDetail() {
                     onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(id!)}`)}
                     className="px-4 py-2 rounded-full bg-primary/20 border border-primary/35 text-primary text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-                    Опубликовать повторно
+{t('create.republishBtn')}
                   </button>
                   <button
                     type="button"
@@ -805,7 +837,7 @@ export default function TaskDetail() {
                     onClick={() => void submitDelete()}
                     className="px-4 py-2 rounded-full bg-danger/15 border border-danger/30 text-danger text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : 'Удалить'}
+                    {deleteBusy ? '...' : t('common.delete')}
                   </button>
                 </>
               ) : (
@@ -815,7 +847,7 @@ export default function TaskDetail() {
                     onClick={() => navigate(`/app/listings/task/${id}/edit`)}
                     className="px-4 py-2 rounded-full bg-surface-container-highest/40 border border-outline-variant/30 text-on-surface text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-                    Редактировать
+{t('task.edit')}
                   </button>
                   <button
                     type="button"
@@ -823,7 +855,7 @@ export default function TaskDetail() {
                     onClick={() => void submitUnpublish()}
                     className="px-4 py-2 rounded-full bg-warning/15 border border-warning/30 text-warning text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : 'Снять с публикации'}
+                    {deleteBusy ? '...' : t('task.unpublish')}
                   </button>
                   <button
                     type="button"
@@ -831,14 +863,14 @@ export default function TaskDetail() {
                     onClick={() => void submitDelete()}
                     className="px-4 py-2 rounded-full bg-danger/15 border border-danger/30 text-danger text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : 'Удалить'}
+                    {deleteBusy ? '...' : t('common.delete')}
                   </button>
                 </>
               )}
             </div>
           )}
           {isOwner && deleteError && (
-            <Alert color="red" title="Ошибка">{deleteError}</Alert>
+            <Alert color="red" title={t('deal.errorTitle')}>{deleteError}</Alert>
           )}
         </section>
 
@@ -847,9 +879,9 @@ export default function TaskDetail() {
             <div className="flex items-start gap-3">
               <span className="material-symbols-outlined text-secondary shrink-0 mt-0.5">check_circle</span>
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-on-surface text-sm">Задание завершено</p>
+                <p className="font-bold text-on-surface text-sm">{t('task.taskCompleted')}</p>
                 <p className="text-xs text-on-surface-variant mt-2 leading-relaxed">
-                  Объявление в архиве. Можно опубликовать повторно или удалить из списка.
+{t('task.archivedHint')}
                 </p>
               </div>
             </div>
@@ -869,21 +901,21 @@ export default function TaskDetail() {
           }}
         >
           <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', border: `1px solid ${panelBorder}`, boxShadow: th.isDark ? '0 2px 12px rgba(0,0,0,0.3)' : '0 4px 16px rgba(0,0,0,0.08)' }}>
-            <Text size="xs" style={{ color: th.textMuted }}>Вознаграждение</Text>
+            <Text size="xs" style={{ color: th.textMuted }}>{t('task.reward')}</Text>
             <Text fw={900} size="xl" style={{ color: th.isDark ? NADOO.mint : '#0d9488' }} mt={2}>
               {task.reward_amount.toLocaleString('ru-RU')} ₽
             </Text>
-            <Text size="xs" style={{ color: th.textMuted }}>Выплата после завершения</Text>
+            <Text size="xs" style={{ color: th.textMuted }}>{t('task.payoutAfterComplete')}</Text>
           </Box>
           {scheduledDate && (
             <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', border: `1px solid ${panelBorder}`, boxShadow: th.isDark ? '0 2px 12px rgba(0,0,0,0.3)' : '0 4px 16px rgba(0,0,0,0.08)' }}>
-              <Text size="xs" style={{ color: th.textMuted }}>Когда (пожелание)</Text>
+              <Text size="xs" style={{ color: th.textMuted }}>{t('task.whenWish')}</Text>
               <Text fw={700} size="sm" style={{ color: th.textMain, marginTop: 4, lineHeight: 1.3 }}>{scheduledDate}</Text>
             </Box>
           )}
           {dueAtLabel && (
             <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', border: `1px solid ${panelBorder}`, boxShadow: th.isDark ? '0 2px 12px rgba(0,0,0,0.3)' : '0 4px 16px rgba(0,0,0,0.08)' }}>
-              <Text size="xs" style={{ color: th.textMuted }}>Сделать до (дедлайн)</Text>
+              <Text size="xs" style={{ color: th.textMuted }}>{t('task.deadlineLabel')}</Text>
               <Text fw={700} size="sm" style={{ color: th.textMain, marginTop: 4, lineHeight: 1.3 }}>{dueAtLabel}</Text>
             </Box>
           )}
@@ -892,7 +924,7 @@ export default function TaskDetail() {
         {/* Заказчик (разместивший объявление) — с рейтингом, как у исполнителя */}
         {task.customer_id && (
           <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
-            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>Заказчик</Text>
+            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>{t('task.customer')}</Text>
             <Box style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               {customerProfile ? (
                 <PublicUserAvatar profile={customerProfile} userId={task.customer_id} />
@@ -917,10 +949,10 @@ export default function TaskDetail() {
               )}
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <Text fw={700} size="sm" style={{ color: th.textMain }} lineClamp={2}>
-                  {isOwner ? 'Вы' : customerLabel}
+                  {isOwner ? t('task.you') : customerLabel}
                 </Text>
                 <Text size="xs" c="dimmed" mt={2}>
-                  {isOwner ? 'Вы разместили задание' : 'Разместил объявление'}
+                  {isOwner ? t('task.youPosted') : t('task.postedListing')}
                 </Text>
                 <Box mt={4}>
                   <ProfileRatingInline
@@ -935,19 +967,19 @@ export default function TaskDetail() {
 
         {/* Описание задания */}
         <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
-          <Text fw={700} size="sm" style={{ color: th.textMain }} mb={8}>Описание задания</Text>
+          <Text fw={700} size="sm" style={{ color: th.textMain }} mb={8}>{t('task.taskDescription')}</Text>
           <Text size="sm" style={{ color: th.textSub, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{displayDesc}</Text>
           {fullAddress && (
             <Box mt={10} style={{ paddingTop: 10, borderTop: `1px solid ${th.divider}` }}>
-              <Text size="xs" style={{ color: th.textMuted }}>Полный адрес</Text>
-              <Text size="sm" fw={600} style={{ color: th.textMain, marginTop: 4 }}>{fullAddress}</Text>
+              <Text size="xs" style={{ color: th.textMuted }}>{t('task.fullAddress')}</Text>
+              <Text size="sm" fw={600} style={{ color: th.textMain, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{fullAddress}</Text>
             </Box>
           )}
         </Box>
 
         {listingDeal?.executor_id && (
           <Box style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
-            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>Исполнитель</Text>
+            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>{t('task.executor')}</Text>
             <Box style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <Box
                 style={{
@@ -968,10 +1000,10 @@ export default function TaskDetail() {
               </Box>
               <Box style={{ flex: 1, minWidth: 0 }}>
                 <Text fw={700} size="sm" style={{ color: th.textMain }}>
-                  {isExecutor ? 'Вы' : (executorProfile?.display_name ?? 'Загрузка…')}
+                  {isExecutor ? t('task.you') : (executorProfile?.display_name ?? t('task.loading'))}
                 </Text>
                 <Text size="xs" c="dimmed" mt={2}>
-                  {isExecutor ? 'Вы назначены исполнителем по этой сделке' : 'Исполнитель по сделке'}
+                  {isExecutor ? t('task.youAreExecutor') : t('task.executorOnDeal')}
                 </Text>
               </Box>
             </Box>
@@ -984,7 +1016,7 @@ export default function TaskDetail() {
         <Box style={{ background: panelBg, borderRadius: 16, overflow: 'hidden', marginBottom: 12, border: `1px solid ${panelBorder}` }}>
           <Box style={{ padding: '12px 16px', borderBottom: `1px solid ${th.divider}`, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Text style={{ fontSize: 16 }}>📍</Text>
-            <Text fw={600} size="sm" style={{ color: th.textMain }}>Местоположение</Text>
+            <Text fw={600} size="sm" style={{ color: th.textMain }}>{t('task.location')}</Text>
           </Box>
           <Map2GIS
             center={[task.latitude, task.longitude]}
@@ -1004,7 +1036,7 @@ export default function TaskDetail() {
 
         {/* Кнопки действий */}
         <Stack gap="sm">
-          {bookingError && <Alert color="red" title="Ошибка">{bookingError}</Alert>}
+          {bookingError && <Alert color="red" title={t('deal.errorTitle')}>{bookingError}</Alert>}
 
           <>
               {isOwner && listingDeal && !showFixedCustomerChooseDock && !isOwnerCompletedListing && (
@@ -1034,11 +1066,8 @@ export default function TaskDetail() {
                     <Box mt={2}>
                       <TaskSupportLinks
                         compact
-                        hint={
-                          dealStatus === 'pending_confirmation'
-                            ? 'Если заказчик не подтверждает без причины — обратитесь в поддержку.'
-                            : undefined
-                        }
+                        taskListingId={id}
+                        hint="Споры и вопросы — только в чате сделки. Поддержка подключается через «Позвать поддержку»."
                       />
                     </Box>
                   )}
@@ -1047,7 +1076,7 @@ export default function TaskDetail() {
 
               {!isOwner && !isExecutor && listingDeal && (
                 <Text size="sm" c="dimmed" ta="center">
-                  Это задание уже в работе у другого исполнителя.
+{t('task.inWorkByOther')}
                 </Text>
               )}
 
@@ -1057,10 +1086,10 @@ export default function TaskDetail() {
         {/* Отклики — владелец; в режиме выбора без сделки список дублируется в нижней мини-панели */}
         {isOwner && taskChats.length > 0 && !(isChooseMode && !listingDeal) && (
           <Box mt="lg" style={{ background: panelBg, borderRadius: 16, padding: '14px 16px', border: `1px solid ${panelBorder}` }}>
-            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>Отклики исполнителей</Text>
+            <Text fw={700} size="sm" style={{ color: th.textMain }} mb={10}>{t('task.responses')}</Text>
             <Stack gap="sm">
               {taskChats.map((row) => {
-                const name = responderProfiles[row.responder_id]?.display_name ?? 'Пользователь'
+                const name = responderProfiles[row.responder_id]?.display_name ?? t('common.user')
                 const isChosenExecutor =
                   !!listingDeal?.executor_id && eqUuid(row.responder_id, listingDeal.executor_id)
                 const selectionClosed = !!listingDeal && ['draft', 'active', 'pending_confirmation', 'pending_payment', 'completed'].includes(dealStatus)
@@ -1070,20 +1099,20 @@ export default function TaskDetail() {
                       <Text size="sm" fw={600} style={{ color: th.textMain }}>{name}</Text>
                       {isChosenExecutor && selectionClosed && (
                         <Text size="xs" fw={700} style={{ color: th.textMain, background: th.isDark ? 'rgba(255,255,255,0.06)' : '#f1f3f5', padding: '2px 8px', borderRadius: 8 }}>
-                          Исполнитель по сделке
+{t('task.chosenExecutorBadge')}
                         </Text>
                       )}
                     </Box>
                     <Box style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
                       <UnstyledButton onClick={() => navigate(`/app/chats/${row.chat_id}`)} style={{ fontSize: 13, fontWeight: 600, color: NADOO.mint }}>
-                        Открыть чат →
+{t('task.openChat')}
                       </UnstyledButton>
                       {isChooseMode && (
                         selectionClosed ? (
                           isChosenExecutor ? (
-                            <Text size="xs" fw={700} style={{ color: th.textMain }}>Выбран исполнителем</Text>
+<Text size="xs" fw={700} style={{ color: th.textMain }}>{t('task.selectedAsExecutor')}</Text>
                           ) : (
-                            <Text size="xs" c="dimmed">Выбрали другого исполнителя</Text>
+<Text size="xs" c="dimmed">{t('task.pickedOtherExecutor')}</Text>
                           )
                         ) : (
                           <Button
@@ -1092,7 +1121,7 @@ export default function TaskDetail() {
                             loading={selectingExecutor === row.responder_id}
                             disabled={isPaid}
                           >
-                            Выбрать исполнителем
+{t('task.selectExecutorBtn')}
                           </Button>
                         )
                       )}
@@ -1104,14 +1133,18 @@ export default function TaskDetail() {
           </Box>
         )}
 
+        <Text size="xs" c="dimmed" ta="center" mt="md" mb="sm">
+          {t('task.views', { count: viewCount ?? task.view_count ?? 0 })}
+        </Text>
+
       </Box>
       </div>
 
       {/* Fixed Bottom Action Bar (как в аренде) */}
       {!isOwner && !isExecutor && !listingDeal && !chooseRespondRecorded && (
-        <div className="fixed bottom-20 left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+        <div className="fixed bottom-[calc(5rem+16px)] left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe flex justify-between items-center shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
           <div className="flex flex-col">
-            <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">Задание</span>
+            <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest mb-1">{t('task.fallbackTitle')}</span>
             <div className="flex items-baseline gap-1">
               <span className="font-h1 text-h1 text-primary text-glow tracking-tight leading-none">
                 {task.reward_amount.toLocaleString('ru-RU')} ₽
@@ -1124,7 +1157,7 @@ export default function TaskDetail() {
             onClick={handleRespond}
             className="bg-gradient-emerald text-background font-label-sm text-[11px] uppercase tracking-widest px-lg py-3.5 rounded-full shadow-[0_0_25px_rgba(0,236,236,0.3)] active:scale-95 transition-all duration-200 font-bold flex items-center gap-2 disabled:opacity-50"
           >
-            {!token ? 'Войти и откликнуться' : 'Откликнуться'}
+            {!token ? t('task.loginRespond') : t('task.respond')}
             <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
           </button>
         </div>
@@ -1136,7 +1169,7 @@ export default function TaskDetail() {
           <div className="max-w-lg mx-auto flex flex-col gap-2 max-h-[min(52vh,420px)]">
             {(listingDeal || (taskChatsLoaded && taskChats.length > 0)) && (
               <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest shrink-0">
-                {listingDeal ? 'Сделка по заданию' : 'Отклики исполнителей'}
+                {listingDeal ? t('task.dealByTask') : t('task.responses')}
               </span>
             )}
             {listingDeal ? (
@@ -1156,24 +1189,24 @@ export default function TaskDetail() {
             ) : !taskChatsLoaded ? (
               <div className="flex items-center justify-center gap-2 py-3 text-on-surface-variant text-xs">
                 <Loader size="sm" />
-                Загрузка откликов…
+{t('task.loadingResponses')}
               </div>
             ) : taskChats.length === 0 ? (
               <p className="text-xs text-on-surface-variant leading-snug">
-                Пока никто не откликнулся. Обновите список позже или откройте страницу задания.
+{t('task.noResponsesYet')}
               </p>
             ) : (
               <>
                 <ExecutorChoiceTimerStrip countdownText={selectionTimerLabel} />
                 <p className="text-xs text-on-surface-variant leading-snug">
-                  Подтвердите исполнителя. Если не выберете вовремя, первый откликнувшийся получит заказ автоматически.
+{t('task.confirmExecutorAuto')}
                 </p>
                 {bookingError ? (
                   <p className="text-xs text-danger font-medium">{bookingError}</p>
                 ) : null}
                 <div className="overflow-y-auto flex flex-col gap-2 pr-0.5 -mr-0.5 min-h-0 flex-1">
                   {taskChats.map((row) => {
-                    const name = responderProfiles[row.responder_id]?.display_name ?? 'Исполнитель'
+                    const name = responderProfiles[row.responder_id]?.display_name ?? t('task.executorFallback')
                     return (
                       <div
                         key={row.chat_id}
@@ -1186,7 +1219,7 @@ export default function TaskDetail() {
                             onClick={() => navigate(`/app/chats/${row.chat_id}`)}
                             className="text-center text-[11px] font-semibold leading-snug text-primary px-2 py-2 rounded-lg border border-primary/30 whitespace-normal break-words max-w-full"
                           >
-                            Чат
+{t('task.chatShort')}
                           </button>
                           <button
                             type="button"
@@ -1194,7 +1227,7 @@ export default function TaskDetail() {
                             disabled={!!selectingExecutor}
                             className="text-center text-[11px] font-semibold leading-snug bg-gradient-emerald text-background px-2 py-2 rounded-lg font-bold disabled:opacity-50 active:scale-95 transition-transform whitespace-normal break-words max-w-full"
                           >
-                            {selectingExecutor === row.responder_id ? '…' : 'Выбрать'}
+                            {selectingExecutor === row.responder_id ? '…' : t('task.select')}
                           </button>
                         </div>
                       </div>
@@ -1212,17 +1245,17 @@ export default function TaskDetail() {
         <div className="fixed bottom-20 left-0 right-0 z-40 bg-surface/90 backdrop-blur-2xl border-t border-white/5 px-container-padding py-md pb-safe shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
           <div className="max-w-lg mx-auto flex flex-col gap-2 max-h-[min(52vh,420px)]">
             <span className="font-label-sm text-[11px] text-on-surface-variant uppercase tracking-widest shrink-0">
-              Сделка по заданию
+{t('task.dealByTask')}
             </span>
             {!listingDeal ? (
               <>
                 <ExecutorChoiceTimerStrip countdownText={selectionTimerLabel} />
                 <p className="text-sm text-on-surface leading-snug">
-                  Вы откликнулись. Дождитесь, пока заказчик выберет исполнителя — здесь же появятся чат и дальнейшие шаги.
+{t('task.respondedWait')}
                 </p>
                 {task.listing_status === 'pending_selection' ? (
                   <p className="text-[11px] text-on-surface-variant leading-snug">
-                    Если заказчик не выберет за 30 минут, задание закрепится за первым откликнувшимся и начнётся этап «время на дорогу».
+{t('task.autoAssignHint')}
                   </p>
                 ) : null}
                 {withdrawPanelError ? (
@@ -1233,7 +1266,7 @@ export default function TaskDetail() {
                   onClick={() => void openChatWithCustomer()}
                   className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-high py-2.5 text-sm font-bold text-on-surface"
                 >
-                  Чат с заказчиком
+{t('task.chatWithCustomer')}
                 </button>
                 <button
                   type="button"
@@ -1241,7 +1274,7 @@ export default function TaskDetail() {
                   onClick={() => void handleWithdrawTaskResponse()}
                   className="self-start text-center text-[11px] font-semibold leading-snug text-on-surface-variant border border-outline-variant/50 rounded-lg px-3 py-2 hover:bg-surface-container-high disabled:opacity-50 max-w-full whitespace-normal break-words"
                 >
-                  {withdrawLoading ? 'Отзыв…' : 'Отказаться от отклика'}
+                  {withdrawLoading ? t('task.withdrawBusy') : t('task.withdraw')}
                 </button>
               </>
             ) : (
@@ -1261,11 +1294,8 @@ export default function TaskDetail() {
                   <div className="mt-2">
                     <TaskSupportLinks
                       compact
-                      hint={
-                        dealStatus === 'pending_confirmation'
-                          ? 'Если заказчик не подтверждает без причины — обратитесь в поддержку.'
-                          : undefined
-                      }
+                      taskListingId={id}
+                      hint="Споры и вопросы — только в чате сделки. Поддержка подключается через «Позвать поддержку»."
                     />
                   </div>
                 )}

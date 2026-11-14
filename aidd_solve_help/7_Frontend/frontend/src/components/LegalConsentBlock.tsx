@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { findLegalDoc, legalDocViewPath, navigationReturnTo } from '../lib/legalDocs'
 import type { RegistrationConsentKey, RegistrationConsents } from '../lib/legalConsents'
 
@@ -63,24 +64,22 @@ export function LegalConsentBlock({
   className = '',
   isChild = false,
 }: Props) {
+  const { t } = useTranslation()
   const location = useLocation()
 
   if (isChild) {
     return (
       <div className={`space-y-3 pt-2 border-t border-white/10 ${className}`}>
-        <p className="text-xs font-bold text-on-surface uppercase tracking-widest">Детский аккаунт</p>
-        <p className="text-[11px] text-on-surface-variant leading-snug">
-          До 14 лет оферту, согласие на ПДн и правила сделок даёт законный представитель при привязке в семейном
-          кабинете.
-        </p>
+        <p className="text-xs font-bold text-on-surface uppercase tracking-widest">{t('legal.childAccount')}</p>
+        <p className="text-[11px] text-on-surface-variant leading-snug">{t('legal.childAccountHint')}</p>
         <LegalCheckbox
           checked={consents.privacyRead}
           onChange={(v) => onChange('privacyRead', v)}
           required
         >
-          Ознакомлен с{' '}
-          <DocLink file="01_privacy_policy.pdf">Политикой обработки персональных данных</DocLink> (упрощённо, для
-          ребёнка)
+          {t('legal.privacyReadChild')}{' '}
+          <DocLink file="01_privacy_policy.pdf">{t('legal.privacyPolicy')}</DocLink>{' '}
+          {t('legal.privacyReadChildSuffix')}
         </LegalCheckbox>
         {showAllDocsLink && (
           <Link
@@ -88,7 +87,7 @@ export function LegalConsentBlock({
             state={navigationReturnTo(location.pathname, location.search)}
             className="block text-[11px] text-primary text-center pt-1"
           >
-            Все юридические документы →
+            {t('legal.allDocs')}
           </Link>
         )}
       </div>
@@ -97,36 +96,34 @@ export function LegalConsentBlock({
 
   return (
     <div className={`space-y-3 pt-2 border-t border-white/10 ${className}`}>
-      <p className="text-xs font-bold text-on-surface uppercase tracking-widest">Юридические согласия</p>
-      <p className="text-[11px] text-on-surface-variant leading-snug">
-        Для регистрации отметьте обязательные пункты. Нажмите на название документа, чтобы прочитать текст.
-      </p>
+      <p className="text-xs font-bold text-on-surface uppercase tracking-widest">{t('legal.consentsTitle')}</p>
+      <p className="text-[11px] text-on-surface-variant leading-snug">{t('legal.consentsHint')}</p>
 
       <LegalCheckbox
         checked={consents.privacyRead}
         onChange={(v) => onChange('privacyRead', v)}
         required
       >
-        Ознакомлен с{' '}
-        <DocLink file="01_privacy_policy.pdf">Политикой обработки персональных данных</DocLink>
+        {t('legal.privacyRead')}{' '}
+        <DocLink file="01_privacy_policy.pdf">{t('legal.privacyPolicy')}</DocLink>
       </LegalCheckbox>
 
       <LegalCheckbox checked={consents.pdConsent} onChange={(v) => onChange('pdConsent', v)} required>
-        Даю{' '}
-        <DocLink file="02_pd_consent.pdf">согласие на обработку персональных данных</DocLink> (отдельный документ)
+        {t('legal.giveConsent')}{' '}
+        <DocLink file="02_pd_consent.pdf">{t('legal.pdConsent')}</DocLink> {t('legal.pdConsentSuffix')}
       </LegalCheckbox>
 
       <LegalCheckbox checked={consents.offer} onChange={(v) => onChange('offer', v)} required>
-        Принимаю <DocLink file="05_public_offer.pdf">Публичную оферту</DocLink>
+        {t('legal.acceptOffer')} <DocLink file="05_public_offer.pdf">{t('legal.publicOffer')}</DocLink>
       </LegalCheckbox>
 
       <LegalCheckbox checked={consents.rules} onChange={(v) => onChange('rules', v)} required>
-        Ознакомлен с{' '}
-        <DocLink file="12_listing_rules.pdf">Правилами размещения объявлений и сделок</DocLink>
+        {t('legal.rulesRead')}{' '}
+        <DocLink file="12_listing_rules.pdf">{t('legal.listingRules')}</DocLink>
       </LegalCheckbox>
 
       <LegalCheckbox checked={consents.marketing} onChange={(v) => onChange('marketing', v)}>
-        Согласен на рекламные рассылки (необязательно)
+        {t('legal.marketing')}
       </LegalCheckbox>
 
       {showAllDocsLink && (
@@ -135,7 +132,7 @@ export function LegalConsentBlock({
           state={navigationReturnTo(location.pathname, location.search)}
           className="block text-[11px] text-primary text-center pt-1"
         >
-          Все юридические документы →
+          {t('legal.allDocs')}
         </Link>
       )}
     </div>

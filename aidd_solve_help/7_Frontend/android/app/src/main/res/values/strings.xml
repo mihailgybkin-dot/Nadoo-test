@@ -4,4 +4,6 @@
     <string name="title_activity_main">Nadoo</string>
     <string name="package_name">com.solvehelp.nadoo</string>
     <string name="custom_url_scheme">com.solvehelp.nadoo</string>
+    <!-- ID проекта из RuStore Консоль → Push-уведомления → Проекты. Пусто — пуши не инициализируются. -->
+    <string name="rustore_push_project_id">nRvARRBWs-y5aLgglk0tMysV9si7r8qh</string>
 </resources>

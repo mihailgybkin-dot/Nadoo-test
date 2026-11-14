@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, resolveApiBaseUrl } from '../auth'
 import { ensureValidAccessToken } from '../lib/authSession'
 import { getTokenSync } from '../lib/authStorage'
@@ -7,22 +8,23 @@ import { Icon } from '../ui/Icon'
 import { GradientButton } from '../ui/GradientButton'
 import { Spinner } from '../ui/Spinner'
 import { ListingPublishGuard } from '../components/ListingPublishGuard'
+import { usePayoutMethodPicker } from '../components/PayoutMethodPicker'
 import { getCurrentMapPosition } from '../lib/nativeGeo'
 import { MapPicker } from '../components/map/MapPicker'
 import { AddressSuggestInput } from '../components/AddressSuggestInput'
 import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2gis'
-import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst } from '../lib/rentalPreviewUrl'
+import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 
 const CATEGORIES = [
-  { value: 'tools', emoji: '🔧', label: 'Инструменты' },
-  { value: 'car', emoji: '🚗', label: 'Авто' },
-  { value: 'moto', emoji: '🏍️', label: 'Мото' },
-  { value: 'electronics', emoji: '🖥️', label: 'Электроника' },
-  { value: 'home', emoji: '🏠', label: 'Дом' },
-  { value: 'baby', emoji: '👶', label: 'Детское' },
-  { value: 'medical', emoji: '🩺', label: 'Медицина' },
-  { value: 'sport', emoji: '🎿', label: 'Спорт' },
-  { value: 'other', emoji: '📦', label: 'Другое' },
+  { value: 'tools', emoji: '🔧', labelKey: 'categories.tools' },
+  { value: 'car', emoji: '🚗', labelKey: 'categories.car' },
+  { value: 'moto', emoji: '🏍️', labelKey: 'categories.moto' },
+  { value: 'electronics', emoji: '🖥️', labelKey: 'categories.electronics' },
+  { value: 'home', emoji: '🏠', labelKey: 'categories.home' },
+  { value: 'baby', emoji: '👶', labelKey: 'categories.baby' },
+  { value: 'medical', emoji: '🩺', labelKey: 'categories.medical' },
+  { value: 'sport', emoji: '🎿', labelKey: 'categories.sport' },
+  { value: 'other', emoji: '📦', labelKey: 'categories.other' },
 ]
 
 const fieldClass =
@@ -41,7 +43,7 @@ function parseMoneyInput(raw: string): number {
 function cleanRentalUserDescription(description: string): string {
   return (description || '')
     .replace(
-      /(^|\n)(Категория|Город|Адрес|Способ получения|Доставка в пределах города|За город по согласованию|Почасовая|Аренда с выкупом|Залог|Режим|Когда|ДоставкаГород|ДоставкаГородЦена|ДоставкаЗаГород|Выкуп|ЦенаВыкупа|ЦенаЧас|Комментарий к адресу): [^\n]*/g,
+      /(^|\n)(Категория|Город|Адрес|Способ получения|Доставка в пределах города|За город по согласованию|Почасовая|Аренда с выкупом|Залог|ЗалогНаличка|ДокументыВстреча|ДокументыВстречаТекст|Режим|Когда|ДоставкаГород|ДоставкаГородЦена|ДоставкаЗаГород|Выкуп|ЦенаВыкупа|ЦенаЧас|Комментарий к адресу): [^\n]*/g,
       '',
     )
     .replace(/\n{3,}/g, '\n\n')
@@ -71,6 +73,10 @@ function parseRentalFormMeta(description?: string, addressFromApi?: string | nul
     const n = parseInt(digits, 10)
     return Number.isFinite(n) ? n : null
   })()
+
+  const cashDepositAllowed = get('ЗалогНаличка')?.toLowerCase() === 'да'
+  const meetupExtraDocs = get('ДокументыВстреча')?.toLowerCase() === 'да'
+  const meetupExtraDocsNote = get('ДокументыВстречаТекст') ?? ''
 
   let hourlyRate: number | null = null
   const priceHourLine = get('ЦенаЧас')
@@ -124,6 +130,9 @@ function parseRentalFormMeta(description?: string, addressFromApi?: string | nul
     address,
     addressComment,
     depositAmount,
+    cashDepositAllowed,
+    meetupExtraDocs,
+    meetupExtraDocsNote,
     hourlyRate,
     deliveryMode,
     cityDeliveryPrice,
@@ -149,6 +158,9 @@ function buildRentalTariffMetaBlock(
   hourlyEnabled: boolean,
   hourlyPrice: number,
   deposit: number,
+  cashDepositAllowed: boolean,
+  meetupExtraDocs: boolean,
+  meetupExtraDocsNote: string,
 ): string {
   const deliveryLabel =
     deliveryMode === 'pickup'
@@ -166,10 +178,19 @@ function buildRentalTariffMetaBlock(
     lines.push(`ЦенаЧас: ${Math.round(hourlyPrice)} ₽`)
   }
   lines.push(`Залог: ${Math.max(0, Math.round(Number(deposit) || 0))} ₽`)
+  if (deposit > 0) {
+    lines.push(`ЗалогНаличка: ${cashDepositAllowed ? 'да' : 'нет'}`)
+  }
+  if (meetupExtraDocs) {
+    lines.push('ДокументыВстреча: да')
+    const note = (meetupExtraDocsNote || '').trim().slice(0, 200)
+    if (note) lines.push(`ДокументыВстречаТекст: ${note}`)
+  }
   return `\n${lines.join('\n')}`
 }
 
 export default function CreateRental({ editId }: { editId?: string | null }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const republishId = useMemo(() => {
@@ -187,6 +208,9 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
   const [category, setCategory] = useState<string>('other')
   const [priceStr, setPriceStr] = useState<string>('500')
   const [depositStr, setDepositStr] = useState<string>('0')
+  const [cashDepositAllowed, setCashDepositAllowed] = useState(false)
+  const [meetupExtraDocs, setMeetupExtraDocs] = useState(false)
+  const [meetupExtraDocsNote, setMeetupExtraDocsNote] = useState('')
   const [hourlyEnabled, setHourlyEnabled] = useState(false)
   const [hourlyPriceStr, setHourlyPriceStr] = useState<string>('150')
   const [deliveryMode, setDeliveryMode] = useState<'pickup' | 'delivery' | 'both'>('pickup')
@@ -208,6 +232,10 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadedTemplate, setLoadedTemplate] = useState(false)
+  const payout = usePayoutMethodPicker({
+    required: !editId,
+    onError: (msg) => setError(msg),
+  })
 
   const draftKey = useMemo(() => {
     if (editId) return null
@@ -273,6 +301,9 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     setCategory(CATEGORIES.some((c) => c.value === category0) ? category0 : 'other')
     if (typeof listing.price_per_period === 'number') setPriceStr(String(listing.price_per_period))
     setDepositStr(meta.depositAmount != null ? String(meta.depositAmount) : '0')
+    setCashDepositAllowed(!!meta.cashDepositAllowed)
+    setMeetupExtraDocs(!!meta.meetupExtraDocs)
+    setMeetupExtraDocsNote(meta.meetupExtraDocsNote || '')
     setHourlyEnabled(meta.hourlyRate != null && meta.hourlyRate > 0)
     if (meta.hourlyRate != null && meta.hourlyRate > 0) setHourlyPriceStr(String(meta.hourlyRate))
     setDeliveryMode(meta.deliveryMode)
@@ -303,8 +334,8 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           e instanceof Error
             ? e.message
             : republishId
-              ? 'Не удалось загрузить объявление для повторной публикации'
-              : 'Не удалось загрузить объявление для редактирования',
+              ? t('create.loadRepublishFail')
+              : t('create.loadEditFail'),
         )
       } finally {
         setLoadedTemplate(true)
@@ -403,7 +434,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     const picked: File[] = []
     for (let i = 0; i < list.length; i++) picked.push(list[i])
     setFiles((prev) => {
-      const cap = Math.max(0, 8 - existingMediaUrls.length)
+      const cap = Math.max(0, MAX_LISTING_MEDIA - existingMediaUrls.length)
       const next = [...prev, ...picked]
       return next.slice(0, cap)
     })
@@ -416,7 +447,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
       return await Promise.race([
         p,
         new Promise<T>((_, rej) => {
-          id = setTimeout(() => rej(new Error(`Таймаут: ${label}`)), ms)
+          id = setTimeout(() => rej(new Error(t('create.timeout', { label }))), ms)
         }),
       ])
     } finally {
@@ -427,7 +458,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !description.trim()) {
-      setError('Заполните название и описание')
+      setError(t('create.fillTitleDesc'))
       return
     }
     const price = parseMoneyInput(priceStr)
@@ -435,24 +466,27 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     const hourlyPrice = parseMoneyInput(hourlyPriceStr)
     const deliveryCityFee = parseMoneyInput(deliveryCityFeeStr)
     if (!Number.isFinite(price) || price < 0) {
-      setError('Укажите цену в ₽/день')
+      setError(t('create.pricePerDay'))
       return
     }
     if (!Number.isFinite(deposit) || deposit < 0) {
-      setError('Укажите залог (можно 0 ₽)')
+      setError(t('create.depositRequired'))
       return
     }
     if (hourlyEnabled && (!Number.isFinite(hourlyPrice) || hourlyPrice <= 0)) {
-      setError('Укажите почасовую ставку больше 0 ₽ или отключите почасовую аренду')
+      setError(t('create.hourlyRequired'))
       return
     }
     if ((deliveryMode === 'delivery' || deliveryMode === 'both') && (!Number.isFinite(deliveryCityFee) || deliveryCityFee < 0)) {
-      setError('Укажите стоимость доставки по городу (0 ₽ — бесплатно)')
+      setError(t('create.deliveryFeeRequired'))
       return
     }
     setError(null)
     setBusy(true)
     try {
+      if (!(await payout.ensurePrimary())) {
+        return
+      }
       await ensureValidAccessToken(getTokenSync(), resolveApiBaseUrl())
       const prevMediaCount = existingMediaUrls.length
       const media_urls: string[] = [...existingMediaUrls]
@@ -464,7 +498,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           const up = await withTimeout(
             api.postForm<{ url?: string }>('/v1/upload', fd),
             45_000,
-            'загрузка файла',
+            t('create.uploadingFile'),
           )
           if (up && up.url) media_urls.push(up.url)
         } catch (uErr) {
@@ -474,7 +508,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
       }
       if (files.length > 0 && media_urls.length === prevMediaCount) {
         const extra = uploadErrors.length ? ` (${uploadErrors[0]})` : ''
-        setError(`Не удалось загрузить фото/видео${extra}`)
+        setError(`${t('create.uploadMediaFail')}${extra}`)
         return
       }
       const primaryPick =
@@ -500,6 +534,9 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         hourlyEnabled,
         hourlyPrice,
         deposit,
+        cashDepositAllowed && deposit > 0,
+        meetupExtraDocs,
+        meetupExtraDocsNote,
       )
       const merged =
         `Категория: ${category}\nГород: ${city.trim() || '—'}\nАдрес: ${addressLine}\nКомментарий к адресу: ${addressComment.trim() || '—'}${meta}\n\n${description.trim()}`
@@ -529,12 +566,12 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             ...(mediaOrdered.length ? { media_urls: mediaOrdered, primary_image_url: primaryOut } : {}),
           }),
         30_000,
-        editId ? 'сохранение аренды' : 'публикация аренды',
+        editId ? t('create.savingRental') : t('create.publishingRental'),
       )
       try { if (draftKey) sessionStorage.removeItem(draftKey) } catch { /* ignore */ }
       navigate('/app/rentals?tab=active')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка')
+      setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setBusy(false)
     }
@@ -547,12 +584,12 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           type="button"
           onClick={() => navigate(-1)}
           className="w-10 h-10 rounded-full flex items-center justify-center text-secondary"
-          aria-label="Назад"
+          aria-label={t('create.back')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
         <h1 className="headline text-h2 font-extrabold text-on-surface">
-          {editId ? 'Редактирование аренды' : republishId ? 'Повторная публикация' : 'Новая аренда'}
+          {editId ? t('create.editRental') : republishId ? t('create.republish') : t('create.newRental')}
         </h1>
       </div>
 
@@ -560,7 +597,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-on-surface-variant">
           <Spinner size="md" />
           <p className="text-sm font-medium text-center px-4">
-            {republishId ? 'Подгружаем данные прошлого объявления…' : 'Загрузка объявления…'}
+            {republishId ? t('create.loadingPast') : t('create.loadingListing')}
           </p>
         </div>
       ) : null}
@@ -568,18 +605,18 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
       <form onSubmit={submit} className={`space-y-md ${templateId && !loadedTemplate ? 'hidden' : ''}`} noValidate>
         {!editId && <ListingPublishGuard />}
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Название</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.title')}</label>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Например: DeWalt Drill"
+            placeholder={t('create.titlePlaceholderRental')}
             className={fieldClass}
             maxLength={120}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Категория</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.category')}</label>
           <select
             value={category}
             onChange={(e) => setCategory(e.currentTarget.value)}
@@ -587,18 +624,18 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           >
             {CATEGORIES.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.emoji} {c.label}
+                {c.emoji} {t(c.labelKey)}
               </option>
             ))}
           </select>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Описание</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.description')}</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Состояние, комплектация, условия..."
+            placeholder={t('create.descPlaceholderRental')}
             rows={4}
             className={`${fieldClass} resize-none`}
           />
@@ -606,7 +643,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Цена, ₽/день</label>
+            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.priceDayLabel')}</label>
             <input
               type="number"
               value={priceStr}
@@ -617,7 +654,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             />
           </div>
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Залог, ₽</label>
+            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.depositLabel')}</label>
             <input
               type="number"
               value={depositStr}
@@ -629,8 +666,69 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           </div>
         </div>
 
+        {Number(depositStr) > 0 && (
+          <div className="glass-panel rounded-card p-md space-y-3">
+            <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
+              {t('create.depositHowTitle')}
+            </span>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="radio"
+                name="deposit-accept"
+                checked={!cashDepositAllowed}
+                onChange={() => setCashDepositAllowed(false)}
+                className="accent-secondary w-4 h-4 mt-0.5"
+              />
+              <span className="text-sm text-on-surface leading-snug">
+                {t('create.depositCardOnly')}
+              </span>
+            </label>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="radio"
+                name="deposit-accept"
+                checked={cashDepositAllowed}
+                onChange={() => setCashDepositAllowed(true)}
+                className="accent-secondary w-4 h-4 mt-0.5"
+              />
+              <span className="text-sm text-on-surface leading-snug">
+                {t('create.depositAllowCash')}
+              </span>
+            </label>
+            <p className="text-[11px] text-on-surface-variant leading-relaxed">
+              {cashDepositAllowed ? t('create.cashDepositHint') : t('create.depositCardOnlyHint')}
+            </p>
+          </div>
+        )}
+
         <div className="glass-panel rounded-card p-md space-y-3">
-          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Почасовая аренда</span>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={meetupExtraDocs}
+              onChange={(e) => setMeetupExtraDocs(e.currentTarget.checked)}
+              className="accent-secondary w-4 h-4 rounded-inner mt-0.5"
+            />
+            <span className="text-sm text-on-surface leading-snug">
+              {t('create.meetupDocsOffer')}
+            </span>
+          </label>
+          {meetupExtraDocs && (
+            <input
+              value={meetupExtraDocsNote}
+              onChange={(e) => setMeetupExtraDocsNote(e.target.value.slice(0, 200))}
+              placeholder={t('create.meetupDocsNote')}
+              className={fieldClass}
+              maxLength={200}
+            />
+          )}
+          <p className="text-[11px] text-on-surface-variant leading-relaxed">
+            {t('create.meetupDocsDisclaimer')}
+          </p>
+        </div>
+
+        <div className="glass-panel rounded-card p-md space-y-3">
+          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.hourlyTitle')}</span>
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
@@ -638,11 +736,11 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
               onChange={(e) => setHourlyEnabled(e.currentTarget.checked)}
               className="accent-secondary w-4 h-4 rounded-inner"
             />
-            <span className="text-sm text-on-surface">Предлагать почасовую оплату</span>
+            <span className="text-sm text-on-surface">{t('create.hourlyOffer')}</span>
           </label>
           {hourlyEnabled && (
             <div className="space-y-2">
-              <label className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">Ставка, ₽/час</label>
+              <label className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">{t('create.hourlyRate')}</label>
               <input
                 type="number"
                 value={hourlyPriceStr}
@@ -656,14 +754,14 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Адрес</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.address')}</label>
           <div className="space-y-2">
-            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">Город</span>
+            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">{t('create.city')}</span>
             <AddressSuggestInput
               value={city}
               onChange={setCity}
               cityPrefix=""
-              placeholder="Начните ввод — подсказки из 2GIS"
+              placeholder={t('create.citySuggest')}
               inputClassName={fieldClass}
               onPick={(s) => {
                 const parts = splitAddressFromGeocodeLabel(s.label)
@@ -674,12 +772,12 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             />
           </div>
           <div className="space-y-2">
-            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">Улица и место</span>
+            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">{t('create.streetPlace')}</span>
             <AddressSuggestInput
               value={street}
               onChange={setStreet}
               cityPrefix={city}
-              placeholder="Улица, площадь, ЖК…"
+              placeholder={t('create.streetPlaceholderRental')}
               inputClassName={fieldClass}
               onPick={(s) => {
                 const parts = splitAddressFromGeocodeLabel(s.label)
@@ -694,13 +792,13 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             <input
               value={house}
               onChange={(e) => setHouse(e.target.value)}
-              placeholder="Дом"
+              placeholder={t('create.house')}
               className={fieldClass}
             />
             <input
               value={flat}
               onChange={(e) => setFlat(e.target.value)}
-              placeholder="Квартира (необязательно)"
+              placeholder={t('create.flatOptional')}
               className={fieldClass}
             />
           </div>
@@ -708,28 +806,28 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             <input
               value={entrance}
               onChange={(e) => setEntrance(e.target.value)}
-              placeholder="Подъезд (необязательно)"
+              placeholder={t('create.entranceOptional')}
               className={fieldClass}
             />
             <input
               value={floor}
               onChange={(e) => setFloor(e.target.value)}
-              placeholder="Этаж (необязательно)"
+              placeholder={t('create.floorOptional')}
               className={fieldClass}
             />
           </div>
           <input
             value={addressComment}
             onChange={(e) => setAddressComment(e.target.value)}
-            placeholder="Комментарий (домофон, ориентир…)"
+            placeholder={t('create.commentPlaceholder')}
             className={fieldClass}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Точка на карте</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.mapPoint')}</label>
           <p className="text-xs text-on-surface-variant -mt-1">
-            Нажмите на карту — координаты обновятся, адрес подставится из геокодера (при наличии).
+            {t('create.mapHintCoords')}
           </p>
           <MapPicker
             latitude={latitude}
@@ -748,12 +846,12 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             }
             className="w-full py-2 rounded-card text-xs font-bold uppercase tracking-widest text-secondary border border-secondary/30 bg-secondary/5 active:scale-[0.98]"
           >
-            Использовать моё местоположение
+            {t('create.useMyLocation')}
           </button>
         </div>
 
         <div className="glass-panel rounded-card p-md space-y-3">
-          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Способ передачи</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.transferMode')}</span>
           <div className="flex gap-2">
             {(['pickup', 'delivery', 'both'] as const).map((mode) => (
               <button
@@ -766,7 +864,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                     : 'bg-surface-container-highest text-on-surface-variant'
                 }`}
               >
-                {mode === 'pickup' ? 'Самовывоз' : mode === 'delivery' ? 'Доставка' : 'Оба варианта'}
+                {mode === 'pickup' ? t('create.pickup') : mode === 'delivery' ? t('create.delivery') : t('create.bothModes')}
               </button>
             ))}
           </div>
@@ -774,7 +872,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             <div className="space-y-3 pt-1">
               <div className="space-y-2">
                 <label className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Доставка по городу, ₽
+                  {t('create.deliveryCityFeeLabel')}
                 </label>
                 <input
                   type="number"
@@ -784,7 +882,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                   onChange={(e) => setDeliveryCityFeeStr(e.currentTarget.value)}
                   className={fieldClass}
                 />
-                <p className="text-[11px] text-on-surface-variant">0 ₽ — бесплатная доставка по городу.</p>
+                <p className="text-[11px] text-on-surface-variant">{t('create.deliveryCityFreeHint')}</p>
               </div>
               <label className="flex items-center gap-3 cursor-pointer">
                 <input
@@ -793,7 +891,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                   onChange={(e) => setOutOfCityNegotiated(e.currentTarget.checked)}
                   className="accent-secondary w-4 h-4 rounded-inner"
                 />
-                <span className="text-sm text-on-surface">За город — по согласованию</span>
+                <span className="text-sm text-on-surface">{t('create.outOfCity')}</span>
               </label>
             </div>
           )}
@@ -801,10 +899,10 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
 
         <div className="space-y-2">
           <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-            Фото / видео (до 8)
+            {t('create.photosVideos')}
           </label>
           <p className="text-[11px] text-on-surface-variant -mt-1">
-            Нажмите «Главная» на миниатюре, чтобы выбрать обложку объявления.
+            {t('create.coverHint')}
           </p>
           {(existingMediaUrls.length > 0 || files.length > 0) && (
             <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -826,13 +924,13 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                         isCover ? 'bg-secondary text-on-secondary' : 'bg-background/80 text-on-background'
                       }`}
                     >
-                      Главная
+                      {t('create.coverMain')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setExistingMediaUrls((prev) => prev.filter((_, i) => i !== idx))}
                       className="absolute top-1 right-1 w-6 h-6 rounded-full bg-background/70 text-on-background flex items-center justify-center text-sm leading-none"
-                      aria-label="Удалить фото"
+                      aria-label={t('create.deletePhoto')}
                     >
                       ×
                     </button>
@@ -858,13 +956,13 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                         isCover ? 'bg-secondary text-on-secondary' : 'bg-background/80 text-on-background'
                       }`}
                     >
-                      Главная
+                      {t('create.coverMain')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setFiles((prev) => prev.filter((_, i) => i !== j))}
                       className="absolute top-1 right-1 w-6 h-6 rounded-full bg-background/70 text-on-background flex items-center justify-center text-sm leading-none"
-                      aria-label="Удалить файл"
+                      aria-label={t('create.deleteFile')}
                     >
                       ×
                     </button>
@@ -876,7 +974,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-card border-2 border-dashed border-outline-variant/40 bg-surface-container-highest hover:border-secondary/40 cursor-pointer transition-colors">
             <Icon name="cloud_upload" size={32} className="text-secondary" />
             <span className="text-sm font-semibold text-on-surface">
-              {files.length ? `${files.length} файл(ов) выбрано` : 'Выбрать файлы'}
+              {files.length ? t('create.filesSelected', { count: files.length }) : t('create.chooseFiles')}
             </span>
             <input
               type="file"
@@ -888,6 +986,8 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
           </label>
         </div>
 
+        {payout.ui}
+
         {error && (
           <div className="rounded-card border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
             {error}
@@ -895,15 +995,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         )}
 
         <GradientButton variant="cta" fullWidth disabled={busy} type="submit">
-          {busy ? (
-            <Spinner size="xs" />
-          ) : editId ? (
-            'Сохранить'
-          ) : republishId ? (
-            'Опубликовать повторно'
-          ) : (
-            'Опубликовать аренду'
-          )}
+          {busy ? <Spinner size="xs" /> : (editId ? t('create.save') : republishId ? t('create.republishBtn') : t('create.publishRental'))}
         </GradientButton>
       </form>
     </div>

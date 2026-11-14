@@ -103,6 +103,56 @@ public class EscrowPaymentProperties {
     @Value("${app.escrow.modulbank.account-id:}")
     private String modulbankAccountId;
 
+    // Paygine «Кубышка» (Best2Pay) — тестовый сектор после онбординга
+    @Value("${app.escrow.paygine.api-url:}")
+    private String paygineApiUrl;
+
+    @Value("${app.escrow.paygine.sector:}")
+    private String paygineSector;
+
+    @Value("${app.escrow.paygine.password:}")
+    private String payginePassword;
+
+    @Value("${app.escrow.paygine.token:}")
+    private String paygineToken;
+
+    @Value("${app.escrow.paygine.webhook-secret:}")
+    private String paygineWebhookSecret;
+
+    @Value("${app.escrow.paygine.currency:643}")
+    private String paygineCurrency;
+
+    /** TCP-хост для TLS (туннель), SNI остаётся из api-url. */
+    @Value("${app.escrow.paygine.connect-host:}")
+    private String paygineConnectHost;
+
+    @Value("${app.escrow.paygine.connect-port:443}")
+    private int paygineConnectPort;
+
+    /** Тестовая карта для SDPayOut, если у получателя ещё нет PAN (только test.best2pay.net). */
+    @Value("${app.escrow.paygine.test-payout-pan:2200019999000007}")
+    private String paygineTestPayoutPan;
+
+    /** НСПК bank_id для SDPayOutSBP. На тесте по умолчанию значение из письма Paygine. */
+    @Value("${app.escrow.paygine.sbp-bank-id:}")
+    private String paygineSbpBankId;
+
+    /** Тестовый телефон СБП-выплаты (письмо Paygine). */
+    @Value("${app.escrow.paygine.test-sbp-phone:70115110123}")
+    private String paygineTestSbpPhone;
+
+    /** case_id для webapi/test/SBPTestCase (Anna: 150 = успешная имитация оплаты). */
+    @Value("${app.escrow.paygine.sbp-test-case-id:150}")
+    private int paygineSbpTestCaseId;
+
+    /** Кнопка «Имитировать оплату СБП» и POST /escrow/sbp-simulate. По умолчанию выключено. */
+    @Value("${app.escrow.paygine.sbp-simulate-enabled:false}")
+    private boolean paygineSbpSimulateEnabled;
+
+    /** Р/с ИП для SDPurchase (acc_number + FiscalData). Пусто — списание на сектор без acc_number. */
+    @Value("${app.escrow.paygine.platform-account:}")
+    private String payginePlatformAccount;
+
     public boolean enabled() {
         return enabled;
     }
@@ -224,5 +274,89 @@ public class EscrowPaymentProperties {
         return modulbankApiUrl != null && !modulbankApiUrl.isBlank()
                 && modulbankApiKey != null && !modulbankApiKey.isBlank()
                 && modulbankAccountId != null && !modulbankAccountId.isBlank();
+    }
+
+    public String paygineApiUrl() {
+        return paygineApiUrl;
+    }
+
+    public String paygineSector() {
+        return paygineSector;
+    }
+
+    public String payginePassword() {
+        return payginePassword;
+    }
+
+    public String paygineToken() {
+        return paygineToken;
+    }
+
+    public String paygineWebhookSecret() {
+        return paygineWebhookSecret;
+    }
+
+    public String paygineCurrency() {
+        return paygineCurrency == null || paygineCurrency.isBlank() ? "643" : paygineCurrency;
+    }
+
+    public String paygineConnectHost() {
+        return paygineConnectHost == null ? "" : paygineConnectHost.trim();
+    }
+
+    public int paygineConnectPort() {
+        return paygineConnectPort > 0 ? paygineConnectPort : 443;
+    }
+
+    public boolean paygineConfigured() {
+        return paygineApiUrl != null && !paygineApiUrl.isBlank()
+                && paygineSector != null && !paygineSector.isBlank()
+                && payginePassword != null && !payginePassword.isBlank();
+    }
+
+    public boolean isPaygineProvider() {
+        String p = provider == null ? "" : provider.trim().toLowerCase();
+        return "paygine".equals(p) || "best2pay".equals(p) || "kubyshka".equals(p);
+    }
+
+    public boolean paygineTestApi() {
+        String u = paygineApiUrl == null ? "" : paygineApiUrl.toLowerCase();
+        return u.contains("test.best2pay.net") || u.contains("test.");
+    }
+
+    /** Имитация СБП только у Paygine, только на тестовом API и только если флаг явно включён. */
+    public boolean paygineSbpSimulateAllowed() {
+        return paygineSbpSimulateEnabled && isPaygineProvider() && paygineTestApi();
+    }
+
+    public String paygineTestPayoutPan() {
+        String pan = paygineTestPayoutPan == null ? "" : paygineTestPayoutPan.replaceAll("\\D", "");
+        return pan.length() >= 16 ? pan : "2200019999000007";
+    }
+
+    public String paygineSbpBankId() {
+        if (paygineTestApi()) {
+            return "1crt88888881";
+        }
+        return paygineSbpBankId == null ? "" : paygineSbpBankId.trim();
+    }
+
+    public String paygineTestSbpPhone() {
+        String p = paygineTestSbpPhone == null ? "" : paygineTestSbpPhone.replaceAll("\\D", "");
+        return p.length() >= 10 ? p : "70115110123";
+    }
+
+    public int paygineSbpTestCaseId() {
+        return paygineSbpTestCaseId > 0 ? paygineSbpTestCaseId : 150;
+    }
+
+    /** 20-значный р/с для SDPurchase в ЮЛ площадки; иначе SBER_IP_ACCOUNT_NUMBER. */
+    public String payginePlatformAccount() {
+        String a = payginePlatformAccount == null ? "" : payginePlatformAccount.replaceAll("\\D", "");
+        if (a.length() == 20) {
+            return a;
+        }
+        String sber = sberIpAccountNumber == null ? "" : sberIpAccountNumber.replaceAll("\\D", "");
+        return sber.length() == 20 ? sber : "";
     }
 }

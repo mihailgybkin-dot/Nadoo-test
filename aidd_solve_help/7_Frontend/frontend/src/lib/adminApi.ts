@@ -64,6 +64,14 @@ export type AdminAuditRow = {
   created_at?: string
 }
 
+export type PassportRequisitesBody = {
+  last_name: string
+  first_name: string
+  middle_name?: string
+  passport_series: string
+  passport_number: string
+}
+
 export const adminApi = {
   getDashboard: () => api.get<AdminDashboard>('/v1/admin/dashboard'),
 
@@ -76,37 +84,119 @@ export const adminApi = {
   verificationFileUrl: (id: string, index = 0) =>
     `${resolveApiBaseUrl()}/v1/admin/verification/${id}/file?index=${index}`,
 
-  approveVerification: (id: string) => api.post(`/v1/admin/verification/${id}/approve`),
+  approveVerification: (id: string, body: PassportRequisitesBody) =>
+    api.post<{ ok: boolean; files_purge_at?: string }>(`/v1/admin/verification/${id}/approve`, body),
+
+  correctVerification: (id: string, body: PassportRequisitesBody) =>
+    api.post<{ ok: boolean; files_purge_at?: string }>(`/v1/admin/verification/${id}/correct`, body),
 
   rejectVerification: (id: string, reason: string) =>
     api.post(`/v1/admin/verification/${id}/reject`, { reason }),
 
   listUsers: (query: string, page: number) =>
-    api.get<{ items: Array<Record<string, string>>; total: number; page: number }>(
-      `/v1/admin/users?query=${encodeURIComponent(query)}&page=${page}&size=20`
-    ),
+    api.get<{
+      items: Array<Record<string, string | number | boolean | null>>
+      total: number
+      page: number
+      online_count?: number
+    }>(`/v1/admin/users?query=${encodeURIComponent(query)}&page=${page}&size=20`),
 
   getUser: (id: string) => api.get<Record<string, unknown>>(`/v1/admin/users/${id}`),
+
+  getUserVerificationHistory: (userId: string) =>
+    api.get<Array<Record<string, unknown>>>(`/v1/admin/users/${userId}/verification/history`),
+
+  /** ZIP-досье пользователя (профиль, документы, сделки, подтверждения личности). */
+  downloadUserDossier: async (userId: string, dossierKey?: string): Promise<void> => {
+    const headers: Record<string, string> = { ...(adminAuthHeaders() as Record<string, string>) }
+    const key = (dossierKey ?? '').trim()
+    if (key) {
+      headers['X-Dossier-Key'] = key
+    }
+    const res = await fetch(`${resolveApiBaseUrl()}/v1/admin/users/${userId}/dossier-export`, {
+      headers,
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      let msg = `Не удалось скачать досье (${res.status})`
+      if (text) {
+        try {
+          const body = JSON.parse(text) as { message?: string; error?: string }
+          if (body?.message) msg = String(body.message)
+          else if (body?.error) msg = String(body.error)
+          else msg = text
+        } catch {
+          msg = text
+        }
+      }
+      throw new Error(msg)
+    }
+    const blob = await res.blob()
+    let filename = `nadoo_dossier_${userId.slice(0, 8)}.zip`
+    const cd = res.headers.get('Content-Disposition')
+    if (cd) {
+      const utf = /filename\*=UTF-8''([^;]+)/i.exec(cd)
+      const plain = /filename="?([^";]+)"?/i.exec(cd)
+      if (utf?.[1]) {
+        try {
+          filename = decodeURIComponent(utf[1])
+        } catch {
+          filename = utf[1]
+        }
+      } else if (plain?.[1]) {
+        filename = plain[1]
+      }
+    }
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  },
 
   suspendUser: (id: string, reason: string) =>
     api.post(`/v1/admin/users/${id}/suspend`, { reason }),
 
   reactivateUser: (id: string) => api.post(`/v1/admin/users/${id}/reactivate`),
 
-  listDeals: (status: string, dealType: string, page: number) => {
+  setUserRole: (id: string, role: 'USER' | 'CEO' | 'ADMIN') =>
+    api.put<{ ok?: boolean; role?: string; message?: string; error?: string }>(
+      `/v1/admin/users/${id}/role`,
+      { role },
+    ),
+
+  listDeals: (status: string, dealType: string, page: number, query = '') => {
     const params = new URLSearchParams({ page: String(page), size: '20' })
     if (status) params.set('status', status)
     if (dealType) params.set('deal_type', dealType)
+    if (query.trim()) params.set('query', query.trim())
     return api.get<{ items: Array<Record<string, string>>; total: number }>(`/v1/admin/deals?${params}`)
   },
 
-  getDeal: (id: string) => api.get<Record<string, string>>(`/v1/admin/deals/${id}`),
+  getDeal: (id: string) => api.get<Record<string, unknown>>(`/v1/admin/deals/${id}`),
+
+  listDealDepositClaims: (dealId: string) =>
+    api.get<{ claims: Array<Record<string, unknown>> }>(`/v1/admin/deals/${dealId}/deposit-claims`),
+
+  resolveDepositClaim: (
+    claimId: string,
+    body: { approved_amount_rub?: string; comment?: string; reject?: boolean },
+  ) => api.post(`/v1/admin/deals/deposit-claims/${claimId}/resolve`, body),
 
   cancelDeal: (id: string, refund: 'full' | 'deposit_only' | 'none', reason: string) =>
     api.post<Record<string, string>>(`/v1/admin/deals/${id}/cancel`, { refund, reason }),
 
   completeDeal: (id: string, reason: string) =>
     api.post<Record<string, string>>(`/v1/admin/deals/${id}/complete`, { reason }),
+
+  forcePayout: (
+    id: string,
+    target: 'landlord_period' | 'landlord_delivery' | 'landlord_due' | 'tenant_leftover',
+    reason: string,
+  ) => api.post<Record<string, unknown>>(`/v1/admin/deals/${id}/force-payout`, { target, reason }),
 
   resolveDispute: (
     id: string,
@@ -146,6 +236,94 @@ export const adminApi = {
 
   listAudit: (page: number) =>
     api.get<{ items: AdminAuditRow[]; total: number }>(`/v1/admin/audit?page=${page}&size=50`),
+
+  listInbox: (status: string, type: string, page: number) => {
+    const params = new URLSearchParams({ page: String(page), size: '20' })
+    if (status && status !== 'all') params.set('status', status)
+    if (type && type !== 'all') params.set('type', type)
+    return api.get<{
+      items: Array<Record<string, string | null>>
+      total: number
+      page: number
+      size: number
+      total_pages?: number
+    }>(`/v1/admin/inbox?${params}`)
+  },
+
+  getInboxOpenCount: () => api.get<{ open_count: number }>('/v1/admin/inbox/open-count'),
+
+  getInboxDetail: (id: string) => api.get<Record<string, unknown>>(`/v1/admin/inbox/${id}`),
+
+  replyInbox: (id: string, body: string) =>
+    api.post<Record<string, string>>(`/v1/admin/inbox/${id}/messages`, { body }),
+
+  inboxAction: (
+    id: string,
+    payload: {
+      action: string
+      comment?: string
+      amount?: string | number
+      user_id?: string
+      template_key?: string
+      approved_amount_rub?: string | number
+      deposit_claim_id?: string
+      body?: string
+      reject?: boolean
+      reason?: string
+    },
+  ) => api.post<Record<string, unknown>>(`/v1/admin/inbox/${id}/actions`, payload),
+
+  listClientErrors: (status: string, page: number, size = 20) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) })
+    if (status) params.set('status', status)
+    return api.get<{
+      items: Array<Record<string, string | number | null>>
+      total: number
+      page: number
+      size: number
+    }>(`/v1/admin/errors?${params}`)
+  },
+
+  getClientErrorsOpenCount: () =>
+    api.get<{ open_count: number }>('/v1/admin/errors/open-count'),
+
+  getClientError: (id: string) =>
+    api.get<Record<string, unknown>>(`/v1/admin/errors/${id}`),
+
+  markClientErrorSeen: (id: string) =>
+    api.post<{ ok: boolean }>(`/v1/admin/errors/${id}/seen`, {}),
+
+  resolveClientError: (id: string, note?: string) =>
+    api.post<{ ok: boolean }>(`/v1/admin/errors/${id}/resolve`, note ? { note } : {}),
+
+  resolveClientErrorsBatch: (ids: string[], note?: string) =>
+    api.post<{ ok: boolean; resolved: number }>('/v1/admin/errors/resolve-batch', {
+      ids,
+      ...(note ? { note } : {}),
+    }),
+
+  listSecurityEvents: (status: string, page: number) => {
+    const params = new URLSearchParams({ page: String(page), size: '20' })
+    if (status) params.set('status', status)
+    return api.get<{
+      items: Array<Record<string, string | number | null>>
+      total: number
+      page: number
+      size: number
+    }>(`/v1/admin/security?${params}`)
+  },
+
+  getSecurityEventsOpenCount: () =>
+    api.get<{ open_count: number }>('/v1/admin/security/open-count'),
+
+  getSecurityEvent: (id: string) =>
+    api.get<Record<string, unknown>>(`/v1/admin/security/${id}`),
+
+  markSecurityEventSeen: (id: string) =>
+    api.post<{ ok: boolean }>(`/v1/admin/security/${id}/seen`, {}),
+
+  resolveSecurityEvent: (id: string, note?: string) =>
+    api.post<{ ok: boolean }>(`/v1/admin/security/${id}/resolve`, note ? { note } : {}),
 }
 
 /** Заголовок Authorization для просмотра файла верификации (img/iframe). */

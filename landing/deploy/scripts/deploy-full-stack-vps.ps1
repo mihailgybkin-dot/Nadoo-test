@@ -1,5 +1,6 @@
 # Полный деплой: backend + frontend (админка) + nginx app.nadoo.ru
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -15,7 +16,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 Write-Host '=== Pack backend + frontend + infra ===' -ForegroundColor Cyan
 $WorkDir = Get-NadooDeployWorkDir -DeployRoot $DeployRoot
@@ -48,7 +49,7 @@ Remove-Item -Recurse -Force $staging
 Write-Host "Archive: $([math]::Round((Get-Item $zipPath).Length/1MB, 1)) MB" -ForegroundColor Cyan
 
 Invoke-SSHCommand -SessionId $s.SessionId -Command 'rm -f /root/nadoo-full-stack.zip' | Out-Null
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $zipPath -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 
@@ -56,7 +57,7 @@ Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 $appConf = Join-Path $WorkDir 'app.nadoo.ru.conf'
 $text = [IO.File]::ReadAllText((Join-Path $DeployRoot 'nginx\app.nadoo.ru.conf')) -replace "`r`n", "`n" -replace "`r", "`n"
 [IO.File]::WriteAllText($appConf, $text, [Text.UTF8Encoding]::new($false))
-$sf2 = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf2 = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf2.SessionId -Path $appConf -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf2.SessionId | Out-Null
 

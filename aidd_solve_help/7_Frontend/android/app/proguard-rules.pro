@@ -16,3 +16,5 @@
 # AndroidX / annotations used by Capacitor
 -dontwarn com.getcapacitor.**
 -dontwarn org.apache.cordova.**
+-keep class ru.rustore.sdk.** { *; }
+-dontwarn ru.rustore.sdk.**

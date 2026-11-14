@@ -5,8 +5,10 @@
 services:
   postgres:
     ports: []
+    restart: unless-stopped
 
   backend:
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: prod
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required for production}
@@ -15,14 +17,16 @@ services:
   # Фронт только на localhost:3000 — порты 80/443 заняты системным nginx (SSL, api/app).
   # !override — иначе merge с docker-compose.yml дублирует :3000 и :5173 (address already in use).
   frontend:
+    restart: unless-stopped
     build:
       context: ../frontend
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api.nadoo.ru}
-        VITE_2GIS_MAPS_API_KEY: ${VITE_2GIS_MAPS_API_KEY:-225a2cb8-d2d6-4867-b1fa-ad545a110f9f}
+        VITE_2GIS_KEY: ${VITE_2GIS_KEY:-}
+        VITE_2GIS_MAPS_API_KEY: ${VITE_2GIS_MAPS_API_KEY:-}
         VITE_2GIS_STYLE_ID: ${VITE_2GIS_STYLE_ID:-a3cb171e-51b8-40a6-94e2-1bfcaf918aed}
-        VITE_SMS_STUB_CODE: ${VITE_SMS_STUB_CODE:-}
+        VITE_METRIKA_ID: ${VITE_METRIKA_ID:-}
         VITE_VKID_APP_ID: ${VITE_VKID_APP_ID:-54668706}
         VITE_VKID_REDIRECT_URL: ${VITE_VKID_REDIRECT_URL:-https://app.nadoo.ru/}
     ports: !override

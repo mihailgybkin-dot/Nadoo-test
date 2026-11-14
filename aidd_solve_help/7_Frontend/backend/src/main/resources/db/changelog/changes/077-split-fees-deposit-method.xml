@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="077-deal-fee-breakdown-deposit-method" author="platform">
+        <addColumn tableName="deals">
+            <column name="deposit_method" type="varchar(16)"/>
+            <column name="guest_fee_rub" type="numeric(12,2)"/>
+            <column name="host_fee_rub" type="numeric(12,2)"/>
+            <column name="hold_fee_rub" type="numeric(12,2)"/>
+            <column name="deposit_hold_fee_payment_id" type="varchar(100)"/>
+            <column name="deposit_hold_fee_status" type="varchar(32)"/>
+            <column name="meetup_extra_docs_accepted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

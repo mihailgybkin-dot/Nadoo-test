@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { isChildAgeFromDob } from '../lib/childProfile'
 import { GradientButton } from '../ui/GradientButton'
@@ -11,6 +12,7 @@ const fieldClass =
 const PIN_EMAIL_KEY = 'nadoo_pin_email'
 
 export default function PinSetup() {
+  const { t } = useTranslation()
   const location = useLocation()
   const state = (location.state as { isChild?: boolean } | null) ?? {}
   const [wantPin, setWantPin] = useState<boolean | null>(null)
@@ -46,11 +48,11 @@ export default function PinSetup() {
     e.preventDefault()
     setError('')
     if (!/^\d{4}$/.test(pin)) {
-      setError('PIN должен состоять из 4 цифр')
+      setError(t('auth.pinMustBeFour'))
       return
     }
     if (pin !== pinConfirm) {
-      setError('PIN не совпадает')
+      setError(t('auth.pinMismatch'))
       return
     }
     setLoading(true)
@@ -65,7 +67,7 @@ export default function PinSetup() {
       }
       await finish()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось сохранить PIN')
+      setError(err instanceof Error ? err.message : t('auth.savePinFailed'))
     } finally {
       setLoading(false)
     }
@@ -75,16 +77,14 @@ export default function PinSetup() {
     <div className="px-5 pt-6 pb-10 max-w-md mx-auto">
       <div className="glass-panel rounded-xl p-6 space-y-4">
         <div className="space-y-1">
-          <h1 className="headline text-2xl font-extrabold text-on-surface">Быстрый вход</h1>
-          <p className="text-sm text-on-surface-variant">
-            Хотите добавить быстрый вход из 4 цифр (PIN)? Можно пропустить и войти позже по паролю.
-          </p>
+          <h1 className="headline text-2xl font-extrabold text-on-surface">{t('auth.pinSetupTitle')}</h1>
+          <p className="text-sm text-on-surface-variant">{t('auth.pinSetupHint')}</p>
         </div>
 
         {wantPin === null && (
           <div className="space-y-3">
             <GradientButton variant="cta" fullWidth disabled={loading} type="button" onClick={() => setWantPin(true)}>
-              Да, добавить PIN
+              {t('auth.yesAddPin')}
             </GradientButton>
             <button
               type="button"
@@ -92,7 +92,7 @@ export default function PinSetup() {
               onClick={skip}
               className="w-full rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 text-sm font-bold text-on-surface transition hover:bg-white/[0.1]"
             >
-              Нет, спасибо
+              {t('auth.noThanks')}
             </button>
           </div>
         )}
@@ -100,7 +100,7 @@ export default function PinSetup() {
         {wantPin === true && (
           <form onSubmit={savePin} className="space-y-3">
             <div>
-              <label className="text-xs text-on-surface-variant block mb-1">PIN (4 цифры)</label>
+              <label className="text-xs text-on-surface-variant block mb-1">{t('auth.pinLabel')}</label>
               <input
                 required
                 className={`${fieldClass} text-center text-lg tracking-[0.5em] font-bold`}
@@ -113,7 +113,7 @@ export default function PinSetup() {
               />
             </div>
             <div>
-              <label className="text-xs text-on-surface-variant block mb-1">Повторите PIN</label>
+              <label className="text-xs text-on-surface-variant block mb-1">{t('auth.pinRepeat')}</label>
               <input
                 required
                 className={`${fieldClass} text-center text-lg tracking-[0.5em] font-bold`}
@@ -132,10 +132,10 @@ export default function PinSetup() {
               </div>
             )}
             <GradientButton variant="cta" fullWidth disabled={loading} type="submit">
-              {loading ? 'Сохраняем…' : 'Сохранить PIN'}
+              {loading ? t('auth.savingPassword') : t('auth.savePin')}
             </GradientButton>
             <button type="button" className="w-full text-sm text-on-surface-variant" onClick={skip} disabled={loading}>
-              Пропустить
+              {t('auth.skip')}
             </button>
           </form>
         )}

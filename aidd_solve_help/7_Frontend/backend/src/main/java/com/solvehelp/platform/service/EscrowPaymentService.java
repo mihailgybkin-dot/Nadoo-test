@@ -4,6 +4,7 @@ import com.solvehelp.platform.config.EscrowPaymentProperties;
 import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.DealEscrow;
+import com.solvehelp.platform.payment.PaygineFeeMath;
 import com.solvehelp.platform.payment.EscrowPaymentProvider;
 import com.solvehelp.platform.payment.EscrowProviderSelector;
 import com.solvehelp.platform.payment.PaygineKubyshkaEscrowProvider;
@@ -11,6 +12,7 @@ import com.solvehelp.platform.payment.SberNominalAccountClient;
 import com.solvehelp.platform.payment.SberNominalEscrowProvider;
 import com.solvehelp.platform.payment.YooKassaClient;
 import com.solvehelp.platform.payment.paygine.PaygineKubyshkaClient;
+import com.solvehelp.platform.repository.ChildTaskRepository;
 import com.solvehelp.platform.repository.DealEscrowRepository;
 import com.solvehelp.platform.repository.DealRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
@@ -18,17 +20,20 @@ import com.solvehelp.platform.repository.TaskListingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Оркестрация эскроу на номинальном счёте Сбера.
@@ -53,9 +58,14 @@ public class EscrowPaymentService {
     private final NotificationService notificationService;
     private final RentalListingRepository rentalListingRepository;
     private final CardPaymentsService cardPaymentsService;
+    private final ChildTaskRepository childTaskRepository;
 
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
+
+    /** Повторный опрос Кубышки, если баланс неизвестен, не чаще раза в 10 минут на сделку. */
+    private final Map<UUID, Instant> piggyUnknownBackoffUntil = new ConcurrentHashMap<>();
+    private static final Duration PIGGY_UNKNOWN_BACKOFF = Duration.ofMinutes(10);
 
     private EscrowPaymentProvider escrowProvider() {
         return escrowProviderSelector.active();
@@ -91,14 +101,14 @@ public class EscrowPaymentService {
         m.put("wallet_topup_disabled", true);
         if (escrowProperties.isPaygineProvider()) {
             m.put("message", p.isConfigured()
-                    ? "Тестовый Best2Pay (Кубышка): оплата сделок на test.best2pay.net тестовыми картами"
+                    ? "Тестовый Best2Pay: оплата сделок тестовыми картами"
                     : "Paygine выбран, но не настроен — задайте PAYGINE_API_URL, PAYGINE_SECTOR, PAYGINE_PASSWORD");
         } else {
-            m.put("message", p.isConfigured()
-                    ? "Короткие сделки — карта ЮKassa (аренда + холд залога); длинные — номинальный счёт Сбера"
-                    : p.isStubMode()
-                    ? "Dev: карта/эскроу в stub-режиме (подключите SBER_* и YUKASSA_* для prod)"
-                    : "Подключите API номинального счёта Сбера и ключи ЮKassa");
+        m.put("message", p.isConfigured()
+                ? "Короткие сделки — карта ЮKassa (аренда и резерв залога); длинные — номинальный счёт Сбера"
+                : p.isStubMode()
+                ? "Dev: карта/эскроу в stub-режиме (подключите SBER_* и YUKASSA_* для prod)"
+                : "Подключите API номинального счёта Сбера и ключи ЮKassa");
         }
         if (!escrowProperties.sberSigningConfigured()) {
             m.put("warning", "Нет SBER_SIGN_URL / SBER_SIGN_COMMAND / ГОСТ PKCS12 — POST в Сбер (подпись) недоступны");
@@ -254,6 +264,8 @@ public class EscrowPaymentService {
         String returnUrl = frontendUrl.replaceAll("/$", "")
                 + ("rental".equals(deal.getDealType())
                 ? "/app/rentals/active/" + dealId + "?escrow=done"
+                : "family".equals(deal.getDealType())
+                ? "/app/family?escrow=done"
                 : "/app/deals/" + dealId + "?escrow=done");
         Map<String, String> meta = new HashMap<>();
         meta.put("deal_id", dealId.toString());
@@ -270,7 +282,9 @@ public class EscrowPaymentService {
             meta.put("payout_recipient_user_id", payoutRecipientId.toString());
         }
         String desc = "task".equals(deal.getDealType())
-                ? "Оплата задания NADOO"
+                ? "Гарант оплаты задания NADOO"
+                : "family".equals(deal.getDealType())
+                ? "Семейное поручение NADOO"
                 : "Оплата аренды NADOO";
 
         EscrowPaymentProvider provider = escrowProvider();
@@ -311,7 +325,7 @@ public class EscrowPaymentService {
         }
         Map<String, Object> out = paymentResultMap(escrow, deal, h.confirmationUrl());
         if (h.confirmationUrl() != null && !h.confirmationUrl().isBlank()) {
-            out.put("confirmation_url", h.confirmationUrl());
+        out.put("confirmation_url", h.confirmationUrl());
         }
         if (h.hasAutoPost()) {
             Map<String, Object> auto = new HashMap<>();
@@ -328,7 +342,8 @@ public class EscrowPaymentService {
      */
     @Transactional
     public Optional<Map<String, Object>> simulatePaygineSbpTestCase(UUID dealId, UUID userId) {
-        if (!escrowProperties.isPaygineProvider() || !escrowProperties.paygineTestApi()
+        if (!escrowProperties.paygineSbpSimulateAllowed()
+                || !escrowProperties.isPaygineProvider()
                 || !paygineKubyshkaClient.isConfigured()) {
             return Optional.empty();
         }
@@ -454,7 +469,7 @@ public class EscrowPaymentService {
     }
 
     private void enrichPaygineSbpTestFlags(Map<String, Object> out, Deal deal) {
-        if (!escrowProperties.isPaygineProvider() || !escrowProperties.paygineTestApi()) {
+        if (!escrowProperties.paygineSbpSimulateAllowed()) {
             return;
         }
         if (deal != null && RentalCardPaymentService.isPaygineSbp(deal.getPaymentRail())) {
@@ -463,11 +478,14 @@ public class EscrowPaymentService {
         }
     }
 
+    public boolean sbpSimulateAllowed() {
+        return escrowProperties.paygineSbpSimulateAllowed();
+    }
+
     @Transactional(readOnly = true)
     public boolean isPaygineSbpTestDeal(Deal deal) {
         return deal != null
-                && escrowProperties.isPaygineProvider()
-                && escrowProperties.paygineTestApi()
+                && escrowProperties.paygineSbpSimulateAllowed()
                 && RentalCardPaymentService.isPaygineSbp(deal.getPaymentRail());
     }
 
@@ -486,6 +504,7 @@ public class EscrowPaymentService {
             tryIdentifyAcquiringPayment(escrow, externalPaymentId);
             activateDealAfterEscrowHold(already);
             savePayginePayerCard(dealId, null);
+            savePayginePayerSbp(already);
             return true;
         }
         Deal deal = dealRepository.findById(dealId).orElse(null);
@@ -517,6 +536,7 @@ public class EscrowPaymentService {
         log.info("Deal {} escrow held: {} RUB (provider={})", dealId, escrow.getAmountRub(), escrow.getProviderId());
         tryIdentifyAcquiringPayment(escrow, externalPaymentId);
         savePayginePayerCard(dealId, null);
+        savePayginePayerSbp(deal);
         return true;
     }
 
@@ -551,13 +571,33 @@ public class EscrowPaymentService {
                 || "pending_payment".equals(deal.getStatus())) {
             deal.setStatus("active");
             becameActive = true;
-            if ("task".equals(deal.getDealType()) && deal.getTaskListingId() != null) {
+            if ("task".equals(deal.getDealType()) && deal.getExecutorId() == null && deal.getTaskListingId() != null) {
+                deal.setStatus("guaranteed");
+                becameActive = false;
+                taskListingRepository.findById(deal.getTaskListingId()).ifPresent(t -> {
+                    String st = t.getListingStatus() != null ? t.getListingStatus() : "";
+                    if ("pending_payment".equals(st) || "open".equals(st) || "pending_selection".equals(st)) {
+                        t.setListingStatus("open");
+                        taskListingRepository.save(t);
+                    }
+                });
+            } else if ("task".equals(deal.getDealType()) && deal.getTaskListingId() != null) {
                 taskListingRepository.findById(deal.getTaskListingId()).ifPresent(t -> {
                     String st = t.getListingStatus() != null ? t.getListingStatus() : "open";
                     if ("open".equals(st) || "pending_selection".equals(st)) {
                         t.setListingStatus("active");
                         t.setExecutorSelectionDeadlineAt(null);
                         taskListingRepository.save(t);
+                    }
+                });
+            } else if ("family".equals(deal.getDealType())) {
+                childTaskRepository.findByDealId(deal.getId()).ifPresent(t -> {
+                    if ("pending_payment".equals(t.getStatus())) {
+                        t.setStatus("pending");
+                        childTaskRepository.save(t);
+                        notificationService.notifyFamilyChildNewTask(
+                                t.getChildId(), t.getParentId(), t.getId(),
+                                t.getDescription() != null ? t.getDescription() : "");
                     }
                 });
             }
@@ -588,7 +628,8 @@ public class EscrowPaymentService {
             return;
         }
         Deal deal = dealRepository.findById(dealId).orElse(null);
-        if (deal == null || deal.getTenantId() == null) {
+        UUID payerId = deal == null ? null : (deal.getTenantId() != null ? deal.getTenantId() : deal.getCustomerId());
+        if (payerId == null) {
             return;
         }
         try {
@@ -625,9 +666,24 @@ public class EscrowPaymentService {
             String methodId = (orderId != null && !orderId.isBlank())
                     ? CardPaymentsService.paygineBindMethodId(orderId)
                     : "paygine-" + last4;
-            cardPaymentsService.upsertPaygineCard(deal.getTenantId(), last4, methodId, brand, true, token);
+            cardPaymentsService.upsertPaygineCard(payerId, last4, methodId, brand, true, token);
         } catch (Exception e) {
             log.warn("Paygine payer card save skipped for deal {}: {}", dealId, e.getMessage());
+        }
+    }
+
+    private void savePayginePayerSbp(Deal deal) {
+        UUID payerId = deal == null ? null : (deal.getTenantId() != null ? deal.getTenantId() : deal.getCustomerId());
+        if (payerId == null) {
+            return;
+        }
+        if (!RentalCardPaymentService.isPaygineSbp(deal.getPaymentRail())) {
+            return;
+        }
+        try {
+            cardPaymentsService.saveSbpAfterPayIn(payerId);
+        } catch (Exception e) {
+            log.warn("Paygine payer SBP save skipped for deal {}: {}", deal.getId(), e.getMessage());
         }
     }
 
@@ -715,10 +771,14 @@ public class EscrowPaymentService {
             if (!"settled".equals(escrow.getStatus()) && !"refunded".equals(escrow.getStatus())) {
                 escrow.setStatus(nz(escrow.getRefundedGrossRub()).compareTo(BigDecimal.ZERO) > 0
                         && already.compareTo(BigDecimal.ZERO) <= 0 ? "refunded" : "settled");
-                escrow.setSettledAt(Instant.now());
-                dealEscrowRepository.save(escrow);
+            escrow.setSettledAt(Instant.now());
+            dealEscrowRepository.save(escrow);
             }
-            return "out".equals(kind) || "fee".equals(kind);
+            if ("out".equals(kind) || "fee".equals(kind)) {
+            return true;
+        }
+            // Первый период уже в settled_gross — не считаем это новой ошибкой выплаты.
+            return already.compareTo(grossRub.setScale(2, RoundingMode.HALF_UP)) >= 0;
         }
         if (!"held".equals(escrow.getStatus())) {
             escrow.setStatus("held");
@@ -798,6 +858,15 @@ public class EscrowPaymentService {
 
     @Transactional
     public boolean refundHeldEscrow(UUID dealId, BigDecimal amountRub, String reason, String uniqueKey) {
+        return refundHeldEscrow(dealId, amountRub, reason, uniqueKey, null);
+    }
+
+    /**
+     * rail: {@code card} — остаток залога только на карту, {@code sbp} — только СБП.
+     * Пустое значение оставляет обычный порядок возврата.
+     */
+    @Transactional
+    public boolean refundHeldEscrow(UUID dealId, BigDecimal amountRub, String reason, String uniqueKey, String rail) {
         DealEscrow escrow = dealEscrowRepository.findByDealId(dealId).orElse(null);
         if (escrow == null) {
             return true;
@@ -831,7 +900,9 @@ public class EscrowPaymentService {
                     escrow.getBeneficiaryUserId(), toRefund, reason);
         } else if (uniqueKey != null && !uniqueKey.isBlank()
                 && provider instanceof PaygineKubyshkaEscrowProvider paygine) {
-            result = paygine.refund(dealId, toRefund, reason, uniqueKey);
+            result = rail != null && !rail.isBlank()
+                    ? paygine.refund(dealId, toRefund, reason, uniqueKey, rail)
+                    : paygine.refund(dealId, toRefund, reason, uniqueKey);
         } else {
             result = provider.refund(dealId, toRefund, reason);
         }
@@ -877,9 +948,9 @@ public class EscrowPaymentService {
         // Неоплаченный pending — не дергать Paygine refund, только снять бронь.
         if (escrow != null && !"refunded".equals(escrow.getStatus()) && !"settled".equals(escrow.getStatus())) {
             if ("pending_payment".equals(escrow.getStatus()) || "failed".equals(escrow.getStatus())) {
-                escrow.setStatus("refunded");
-                escrow.setRefundedAt(Instant.now());
-                dealEscrowRepository.save(escrow);
+        escrow.setStatus("refunded");
+        escrow.setRefundedAt(Instant.now());
+        dealEscrowRepository.save(escrow);
             } else {
                 abandonOpenEscrow(deal.getId(), reason != null ? reason : "Оплата не завершена");
             }
@@ -1071,7 +1142,20 @@ public class EscrowPaymentService {
     }
 
     @Transactional(readOnly = true)
+    public BigDecimal settledGrossRub(UUID dealId) {
+        return dealEscrowRepository.findByDealId(dealId)
+                .map(e -> nz(e.getSettledGrossRub()))
+                .orElse(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<BigDecimal> livePiggyBalanceRub(UUID dealId) {
+        DealEscrow escrow = dealEscrowRepository.findByDealId(dealId).orElse(null);
+        if (escrow != null && remainingOf(escrow).compareTo(BigDecimal.ZERO) <= 0
+                && ("settled".equals(escrow.getStatus()) || "refunded".equals(escrow.getStatus()))) {
+            return Optional.of(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        }
         EscrowPaymentProvider p = escrowProvider();
         if (p instanceof PaygineKubyshkaEscrowProvider paygine) {
             return paygine.piggyBalanceRub(dealId);
@@ -1168,10 +1252,30 @@ public class EscrowPaymentService {
         return due.setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** Guest 5% + сбор за залог: при отмене брони не возвращаются арендатору. */
+    public BigDecimal platformKeepOnCancelRub(Deal d) {
+        if (d == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return nz(d.getGuestFeeRub()).add(nz(d.getHoldFeeRub())).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** Возврат арендатору при отмене: всё кроме сборов площадки и штрафа. */
+    public BigDecimal tenantRefundOnCancelRub(Deal d, BigDecimal penalty) {
+        if (d == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return nz(d.getTotalAmountRub())
+                .subtract(platformKeepOnCancelRub(d))
+                .subtract(nz(penalty))
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
     /**
      * Что можно вернуть арендатору с Кубышки: живой остаток минус залог/недоставленная
      * доставка (пока сделка жива) и минус комиссия площадки.
-     * Отмена до выплаты арендодателю — весь остаток копилки.
+     * Отмена до выплаты арендодателю — остаток минус guest/hold (сборы за помещение в Кубышку).
      */
     public BigDecimal paygineTenantRefundableRub(Deal d) {
         if (d == null) {
@@ -1180,10 +1284,6 @@ public class EscrowPaymentService {
         Optional<BigDecimal> live = livePiggyBalanceRub(d.getId());
         BigDecimal ledger = nz(escrowRemainingRub(d.getId()));
         BigDecimal piggy = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0).orElse(ledger);
-        boolean cancelledUnpaid = "cancelled".equals(d.getStatus()) && !d.isFirstPeriodPaidToLandlord();
-        if (cancelledUnpaid) {
-            return piggy;
-        }
         boolean done = "completed".equals(d.getStatus()) || d.getCompletedAt() != null
                 || "cancelled".equals(d.getStatus());
         BigDecimal reserved = platformFeesDueRub(d);
@@ -1199,6 +1299,19 @@ public class EscrowPaymentService {
             reserved = reserved.add(nz(d.getDeliveryFeeRub()));
         }
         return piggy.subtract(reserved).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** SDPurchase произвольной суммы комиссии (guest/cover продления и т.п.). */
+    @Transactional
+    public boolean capturePaygineFeeAmount(UUID dealId, BigDecimal amountRub, String uniqueKind) {
+        if (dealId == null || amountRub == null || amountRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        EscrowPaymentProvider p = escrowProvider();
+        if (!(p instanceof PaygineKubyshkaEscrowProvider paygine)) {
+            return true;
+        }
+        return paygine.capturePlatformFee(dealId, amountRub.setScale(2, RoundingMode.HALF_UP), uniqueKind);
     }
 
     /** Догнать SDPurchase комиссии, если при выплате аренды р/с ещё не был задан. */
@@ -1228,6 +1341,118 @@ public class EscrowPaymentService {
         return ok;
     }
 
+    /**
+     * Комиссия банка за второй перевод залога. Если она уже ушла из Кубышки,
+     * повторно не списываем остаток арендатора.
+     */
+    @Transactional
+    public boolean captureDepositTransferFee(Deal d, BigDecimal fee, BigDecimal tenantNet) {
+        if (d == null || fee == null || fee.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        Optional<BigDecimal> bal = livePiggyBalanceRub(d.getId());
+        if (bal != null && bal.isPresent()
+                && bal.get().add(new BigDecimal("0.05")).compareTo(fee) < 0) {
+            return bal.get().add(new BigDecimal("0.05")).compareTo(nz(tenantNet)) >= 0;
+        }
+        EscrowPaymentProvider p = escrowProvider();
+        if (p instanceof PaygineKubyshkaEscrowProvider paygine) {
+            return paygine.capturePlatformFeeExact(d.getId(), fee, "dsfee");
+        }
+        return p.isStubMode();
+    }
+
+    /** Списать указанную комиссию площадки из Кубышки сделки. */
+    @Transactional
+    public boolean capturePayginePlatformFeesAmount(Deal d, BigDecimal amount) {
+        if (d == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        EscrowPaymentProvider p = escrowProvider();
+        if (p instanceof PaygineKubyshkaEscrowProvider paygine) {
+            return paygine.capturePlatformFee(d.getId(), amount, "ff");
+        }
+        return p.isStubMode();
+    }
+
+    /** Удержать guest+hold при отмене до выплаты арендодателю (SDPurchase). */
+    @Transactional
+    public boolean capturePaygineKeepFeesOnCancel(Deal d) {
+        if (d == null) {
+            return true;
+        }
+        BigDecimal keep = platformKeepOnCancelRub(d);
+        if (keep.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        EscrowPaymentProvider p = escrowProvider();
+        if (!(p instanceof PaygineKubyshkaEscrowProvider paygine)) {
+            return true;
+        }
+        return paygine.capturePlatformFee(d.getId(), keep, "cx");
+    }
+
+    /**
+     * После отмены брони: списать guest+hold один раз, если они ещё в копилке,
+     * затем вернуть арендатору весь живой остаток. Идемпотентно для шедулера.
+     */
+    @Transactional
+    public void settlePaygineCancelKeepFeesAndRefund(UUID dealId) {
+        if (dealId == null) {
+            return;
+        }
+        Deal d = dealRepository.findById(dealId).orElse(null);
+        if (d == null || !"cancelled".equals(d.getStatus())) {
+            return;
+        }
+        if (!RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+            return;
+        }
+        Instant now = Instant.now();
+        Instant backoffUntil = piggyUnknownBackoffUntil.get(dealId);
+        if (backoffUntil != null && now.isBefore(backoffUntil)) {
+            return;
+        }
+        Optional<BigDecimal> liveOpt = livePiggyBalanceRub(dealId);
+        if (liveOpt.isEmpty()) {
+            piggyUnknownBackoffUntil.put(dealId, now.plus(PIGGY_UNKNOWN_BACKOFF));
+            log.warn("Paygine cancel settle skip: piggy balance unknown deal {}", dealId);
+            return;
+        }
+        piggyUnknownBackoffUntil.remove(dealId);
+        BigDecimal live = liveOpt.get().max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        boolean cardRail = !RentalCardPaymentService.isPaygineSbp(d.getPaymentRail());
+        PaygineFeeMath.CancelSplit split = PaygineFeeMath.cancelSplit(
+                platformKeepOnCancelRub(d), live, nz(d.getTaskCancelPenaltyRub()), cardRail);
+        if (split.keep().compareTo(BigDecimal.ZERO) > 0) {
+            EscrowPaymentProvider provider = escrowProvider();
+            if (provider instanceof PaygineKubyshkaEscrowProvider paygine) {
+                paygine.capturePlatformFee(d.getId(), split.keep(), "cx");
+            }
+        }
+        if (split.counterparty().compareTo(BigDecimal.ZERO) > 0) {
+            UUID recipient = "task".equals(d.getDealType()) ? d.getExecutorId() : d.getLandlordId();
+            if (recipient != null) {
+                payoutHeldNoCommission(dealId, recipient, split.counterparty(),
+                        PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "pen"));
+            }
+        }
+        if (split.refund().compareTo(BigDecimal.ZERO) > 0) {
+            refundHeldEscrow(dealId, split.refund(), "Возврат Кубышка после отмены",
+                    PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc"));
+        }
+    }
+
+    @Async
+    @Transactional
+    public void settlePaygineCancelKeepFeesAndRefundAsync(UUID dealId) {
+        try {
+            settlePaygineCancelKeepFeesAndRefund(dealId);
+        } catch (Exception e) {
+            log.warn("Paygine cancel settlement failed deal {}: {}", dealId, e.getMessage());
+        }
+    }
+
     @Transactional(readOnly = true)
     public Optional<Map<String, Object>> getDealEscrowInfo(UUID dealId) {
         return dealEscrowRepository.findByDealId(dealId).map(e -> {
@@ -1238,7 +1463,7 @@ public class EscrowPaymentService {
             m.put("provider", e.getProviderId() != null ? e.getProviderId() : "");
             m.put("held_at", e.getHeldAt() != null ? e.getHeldAt().toString() : null);
             m.put("settled_at", e.getSettledAt() != null ? e.getSettledAt().toString() : null);
-            if (escrowProperties.isPaygineProvider() && escrowProperties.paygineTestApi()) {
+            if (escrowProperties.paygineSbpSimulateAllowed()) {
                 dealRepository.findById(dealId).ifPresent(deal -> {
                     if (RentalCardPaymentService.isPaygineSbp(deal.getPaymentRail())) {
                         m.put("paygine_sbp_test", true);

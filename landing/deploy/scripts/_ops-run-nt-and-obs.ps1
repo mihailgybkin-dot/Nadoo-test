@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH -ErrorAction Stop
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -35,7 +36,7 @@ function Write-Step([string]$Msg) {
   Write-Host "`n========== $Msg ==========" -ForegroundColor Cyan
 }
 
-$script:Session = New-SSHSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+$script:Session = New-SSHSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 $recon = @{}
 $reconLines = @()
 
@@ -67,7 +68,7 @@ if (-not $SkipBackendDeploy) {
   if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $null) {
     Write-Host "quick-deploy exit code: $LASTEXITCODE (continuing if health OK)" -ForegroundColor Yellow
   }
-  $script:Session = New-SSHSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+  $script:Session = New-SSHSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
   Invoke-Vps 'cd /opt/nadoo/infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate backend' -Timeout 300 | Out-Null
   Start-Sleep -Seconds 30
 }
@@ -83,7 +84,7 @@ Copy-Item -Recurse -Force $LoadDir (Join-Path $stage 'load-tests')
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipObs -Force
 Remove-Item -Recurse -Force $stage
 
-$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $zipObs -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 Invoke-Vps 'rm -rf /opt/nadoo/observability /opt/nadoo/load-tests; unzip -o /root/nadoo-obs-load.zip -d /opt/nadoo; test $? -le 1' -Timeout 60 | Out-Null
@@ -137,7 +138,7 @@ $r = Invoke-Vps 'grep -E "^RATE_LIMIT" /opt/nadoo/infra/.env 2>/dev/null || echo
 $recon.rate_after = ($r.Output -join "`n")
 
 Write-Step 'Download k6 artifacts'
-$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 $remoteFiles = @(
   '/tmp/k6-500vu-summary.json',
   '/tmp/k6-500vu.log',

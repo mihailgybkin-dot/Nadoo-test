@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -25,10 +26,11 @@ public class FamilyController {
     private final FamilyLinkService familyLinkService;
     private final ChildExternalTaskRequestService childExternalTaskRequestService;
     private final com.solvehelp.platform.service.NadoMarketService nadoMarketService;
+    private final com.solvehelp.platform.service.CardPaymentsService cardPaymentsService;
 
     /**
-     * Родитель отправляет приглашение ребёнку по номеру телефона.
-     * Ребёнок подтверждает в своём аккаунте ({@code POST /family/invitations/{id}/accept}).
+     * Родитель добавляет ребёнка: по детскому ID — сразу привязка;
+     * по телефону — приглашение, ребёнок подтверждает в своём кабинете.
      */
     @PostMapping("/children/invite")
     public ResponseEntity<?> inviteChild(@AuthenticationPrincipal UUID parentId,
@@ -51,10 +53,14 @@ public class FamilyController {
         if (!r.ok()) {
             return ResponseEntity.badRequest().body(Map.of("message", r.message()));
         }
-        return ResponseEntity.ok(Map.of(
-                "id", r.inviteId() != null ? r.inviteId().toString() : "",
-                "message", r.message()
-        ));
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("id", r.inviteId() != null ? r.inviteId().toString() : "");
+        resp.put("message", r.message());
+        resp.put("linked", r.linked());
+        if (r.childId() != null) {
+            resp.put("child_id", r.childId().toString());
+        }
+        return ResponseEntity.ok(resp);
     }
 
     @DeleteMapping("/children/{childId}")
@@ -95,6 +101,48 @@ public class FamilyController {
         return familyLinkService.bindChildPayout(parentId, childId, type, dest)
                 .map(msg -> ResponseEntity.badRequest().<Object>body(Map.of("message", msg)))
                 .orElse(ResponseEntity.ok(Map.of("ok", true)));
+    }
+
+    /**
+     * Привязка карты ребёнка через ЮKassa-карту родителя.
+     * Если карты ещё нет — стартует привязку (confirmation_url) с возвратом в семейный кабинет.
+     */
+    @PostMapping("/children/{childId}/card/bind-yookassa")
+    public ResponseEntity<?> bindChildCardYooKassa(@AuthenticationPrincipal UUID parentId,
+                                                   @PathVariable UUID childId) {
+        if (parentId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        Optional<String> bound = familyLinkService.bindChildFromParentYooKassaCard(parentId, childId);
+        if (bound.isEmpty()) {
+            return ResponseEntity.ok(Map.of("ok", true, "bound", true));
+        }
+        String msg = bound.get();
+        if (!msg.contains("Сначала привяжите")) {
+            return ResponseEntity.badRequest().body(Map.of("message", msg));
+        }
+        if (!cardPaymentsService.walletBindAvailable()) {
+            return ResponseEntity.status(503).body(Map.of(
+                    "error", "payments_unavailable",
+                    "message", "Платёжный сервис не подключён."));
+        }
+        String returnPath = "/app/family?bindChild=" + childId + "&card_bind=done";
+        return cardPaymentsService.startBindCard(parentId, returnPath)
+                .<ResponseEntity<?>>map(m -> {
+                    Map<String, Object> out = new java.util.HashMap<>(m);
+                    out.put("ok", true);
+                    out.put("bound", false);
+                    out.put("needs_yookassa", true);
+                    return ResponseEntity.ok(out);
+                })
+                .orElseGet(() -> {
+                    String hint = cardPaymentsService.lastBindError();
+                    return ResponseEntity.status(503).body(Map.of(
+                            "error", "bind_failed",
+                            "message", hint != null && !hint.isBlank()
+                                    ? hint
+                                    : "Не удалось начать привязку."));
+                });
     }
 
     @PostMapping("/children/{childId}/card/reject")

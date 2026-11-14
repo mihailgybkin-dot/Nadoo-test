@@ -1,4 +1,7 @@
-import { Preferences } from '@capacitor/preferences'
+/**
+ * Auth tokens: localStorage always; Capacitor Preferences when native plugin is available.
+ * Never throw — missing Preferences on Android must not crash the app (RuStore).
+ */
 
 export const TOKEN_KEY = 'solvehelp_token'
 export const REFRESH_KEY = 'solvehelp_refresh_token'
@@ -37,26 +40,61 @@ function lsRemove(key: string) {
   }
 }
 
+function isPluginMissingError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? '')
+  return /plugin is not implemented/i.test(msg) || /not implemented on/i.test(msg)
+}
+
+async function prefsApi(): Promise<typeof import('@capacitor/preferences').Preferences | null> {
+  if (!isCapacitorNative()) return null
+  try {
+    const { Preferences } = await import('@capacitor/preferences')
+    return Preferences
+  } catch {
+    return null
+  }
+}
+
 async function prefGet(key: string): Promise<string | null> {
   const fromLs = lsGet(key)
   if (fromLs) return fromLs
-  if (!isCapacitorNative()) return null
-  const { value } = await Preferences.get({ key })
-  if (value) lsSet(key, value)
-  return value
+  const Preferences = await prefsApi()
+  if (!Preferences) return null
+  try {
+    const { value } = await Preferences.get({ key })
+    if (value) lsSet(key, value)
+    return value
+  } catch (e) {
+    if (!isPluginMissingError(e)) {
+      console.warn('Preferences.get failed', key, e)
+    }
+    return null
+  }
 }
 
 async function prefSet(key: string, value: string): Promise<void> {
   lsSet(key, value)
-  if (isCapacitorNative()) {
+  const Preferences = await prefsApi()
+  if (!Preferences) return
+  try {
     await Preferences.set({ key, value })
+  } catch (e) {
+    if (!isPluginMissingError(e)) {
+      console.warn('Preferences.set failed', key, e)
+    }
   }
 }
 
 async function prefRemove(key: string): Promise<void> {
   lsRemove(key)
-  if (isCapacitorNative()) {
+  const Preferences = await prefsApi()
+  if (!Preferences) return
+  try {
     await Preferences.remove({ key })
+  } catch (e) {
+    if (!isPluginMissingError(e)) {
+      console.warn('Preferences.remove failed', key, e)
+    }
   }
 }
 

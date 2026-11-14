@@ -1,5 +1,6 @@
 package com.solvehelp.platform.security;
 
+import com.solvehelp.platform.service.SecurityEventService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,14 +13,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Простое ограничение частоты для /auth/*, /upload и webhook платежей.
+ * Ограничение частоты для /auth/*, /upload и webhook платежей.
+ * Для confirm/password/pin — более жёсткий лимит (антибрут).
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
+
+    private static final Set<String> STRICT_AUTH_PATHS = Set.of(
+            "/auth/login-password",
+            "/auth/login-pin",
+            "/auth/login-confirm",
+            "/auth/login-email-confirm",
+            "/auth/register-confirm",
+            "/auth/register-email-confirm",
+            "/auth/forgot-password-confirm"
+    );
 
     private static final class Window {
         volatile long windowStartMs;
@@ -27,15 +40,26 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private final Map<String, Window> buckets = new ConcurrentHashMap<>();
+    private final SecurityEventService securityEventService;
 
-    @Value("${app.rate-limit.auth-per-minute:30}")
+    @Value("${app.rate-limit.auth-per-minute:20}")
     private int authPerMinute;
+
+    @Value("${app.rate-limit.auth-strict-per-minute:10}")
+    private int authStrictPerMinute;
 
     @Value("${app.rate-limit.upload-per-minute:20}")
     private int uploadPerMinute;
 
     @Value("${app.rate-limit.webhook-per-minute:120}")
     private int webhookPerMinute;
+
+    @Value("${app.rate-limit.client-errors-per-minute:10}")
+    private int clientErrorsPerMinute;
+
+    public RateLimitFilter(SecurityEventService securityEventService) {
+        this.securityEventService = securityEventService;
+    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -48,17 +72,34 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         int limit = 0;
         String bucketKey = null;
-        if (path.startsWith("/auth/")) {
+        if (STRICT_AUTH_PATHS.contains(path) && "POST".equalsIgnoreCase(request.getMethod())) {
+            limit = authStrictPerMinute;
+            bucketKey = "auth-strict:" + clientKey(request);
+        } else if (path.startsWith("/auth/")) {
             limit = authPerMinute;
             bucketKey = "auth:" + clientKey(request);
         } else if ("/upload".equals(path) && "POST".equalsIgnoreCase(request.getMethod())) {
             limit = uploadPerMinute;
             bucketKey = "upload:" + clientKey(request);
-        } else if (path.startsWith("/payments/yookassa-webhook")) {
+        } else if (path.startsWith("/payments/yookassa-webhook")
+                || path.startsWith("/payments/paygine-escrow-webhook")
+                || path.startsWith("/payments/modulbank-escrow-webhook")) {
             limit = webhookPerMinute;
             bucketKey = "webhook:" + clientKey(request);
+        } else if ("/client-errors".equals(path) && "POST".equalsIgnoreCase(request.getMethod())) {
+            limit = clientErrorsPerMinute;
+            bucketKey = "client-errors:" + clientKey(request);
         }
         if (bucketKey != null && !allow(bucketKey, limit)) {
+            try {
+                securityEventService.reportRateLimit(
+                        path,
+                        clientKey(request),
+                        request.getHeader("User-Agent"),
+                        bucketKey);
+            } catch (Exception ignored) {
+                /* never block response on telemetry */
+            }
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"rate_limit_exceeded\"}");
@@ -83,7 +124,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    private static String clientKey(HttpServletRequest request) {
+    public static String clientKey(HttpServletRequest request) {
         String xff = request.getHeader("X-Forwarded-For");
         if (xff != null && !xff.isBlank()) {
             return xff.split(",")[0].trim();

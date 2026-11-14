@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}
@@ -7,7 +8,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $steps = @(
   'curl -s -o /dev/null -w "http3000:%{http_code}\n" http://127.0.0.1:3000/',

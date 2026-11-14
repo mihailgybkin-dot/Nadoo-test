@@ -129,7 +129,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_GLASSES_CODE,
                 "Очки Nexus",
                 "face",
-                200,
+                2000,
                 1,
                 "fox"
         );
@@ -141,7 +141,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_MASK_CODE,
                 "Маска Pulse",
                 "face",
-                350,
+                3500,
                 2,
                 "fox"
         );
@@ -153,7 +153,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_CROWN_CODE,
                 "Корона Nexus",
                 "head",
-                500,
+                5000,
                 3,
                 "fox"
         );
@@ -165,7 +165,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_WINGS_CODE,
                 "Крылья Cyber",
                 "back",
-                650,
+                6500,
                 4,
                 "fox"
         );
@@ -177,7 +177,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_HELMET_CODE,
                 "Шлем Neon",
                 "head",
-                450,
+                4500,
                 5,
                 "fox"
         );
@@ -189,7 +189,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_SWORD_CODE,
                 "Меч Pulse",
                 "accessory",
-                550,
+                5500,
                 6,
                 "fox"
         );
@@ -201,7 +201,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 FOX_BACKPACK_CODE,
                 "Рюкзак Circuit",
                 "back",
-                600,
+                6000,
                 7,
                 "fox"
         );
@@ -213,7 +213,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 BEAR_MASK_CODE,
                 "Маска Pulse (Миша)",
                 "face",
-                350,
+                3500,
                 101,
                 "bear"
         );
@@ -225,7 +225,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 BEAR_HELMET_CODE,
                 "Шлем Aurora (Миша)",
                 "head",
-                450,
+                4500,
                 102,
                 "bear"
         );
@@ -237,7 +237,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 BEAR_BACKPACK_CODE,
                 "Рюкзак Flux (Миша)",
                 "back",
-                600,
+                6000,
                 103,
                 "bear"
         );
@@ -249,7 +249,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 BEAR_HAMMER_CODE,
                 "Молот Neon (Миша)",
                 "accessory",
-                550,
+                5500,
                 104,
                 "bear"
         );
@@ -261,7 +261,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 EAGLE_GOGGLES_CODE,
                 "Визор Cosmic (Орел)",
                 "face",
-                250,
+                2500,
                 201,
                 "eagle"
         );
@@ -273,7 +273,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 EAGLE_HELMET_CODE,
                 "Шлем Hawk (Орел)",
                 "head",
-                450,
+                4500,
                 202,
                 "eagle"
         );
@@ -285,7 +285,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 EAGLE_ARMOR_CODE,
                 "Экзокостюм Neon (Орел)",
                 "body",
-                700,
+                7000,
                 203,
                 "eagle"
         );
@@ -297,7 +297,7 @@ public class NadoMarketCatalogSeeder implements ApplicationRunner {
                 EAGLE_HARVESTER_CODE,
                 "Жатва Arc (Орел)",
                 "accessory",
-                650,
+                6500,
                 204,
                 "eagle"
         );

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="087-kubyshka-guarantee" author="platform">
+        <addColumn tableName="deals">
+            <column name="cancel_terms_accepted" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="users">
+            <column name="task_drop_strikes" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="task_accept_blocked_until" type="timestamp"/>
+        </addColumn>
+        <addColumn tableName="child_tasks">
+            <column name="deal_id" type="uuid"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

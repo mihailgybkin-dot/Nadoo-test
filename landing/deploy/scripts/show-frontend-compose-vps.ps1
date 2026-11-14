@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object {
@@ -5,7 +6,7 @@ $cfg = @{}; Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | Fo
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 $r = Invoke-SSHCommand -SessionId $s.SessionId -Command 'cd /opt/nadoo/infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml config | grep -A30 "^  frontend:"' -TimeOut 60
 $r.Output | ForEach-Object { Write-Host $_ }
 Remove-SSHSession -SessionId $s.SessionId | Out-Null

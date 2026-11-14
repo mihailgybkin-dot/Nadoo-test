@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { adminApi, type AdminPayoutRow } from '../../lib/adminApi'
 import { GradientButton } from '../../ui/GradientButton'
 import { Modal } from '../../ui/Modal'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminPayouts() {
+  const { t } = useTranslation()
   const [items, setItems] = useState<AdminPayoutRow[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
@@ -31,10 +33,10 @@ export default function AdminPayouts() {
     setMessage('')
     try {
       await adminApi.completePayout(id)
-      setMessage('Выплата отмечена выполненной')
+      setMessage(t('admin.payoutCompleted'))
       load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Ошибка')
+      setMessage(e instanceof Error ? e.message : t('admin.error'))
     } finally {
       setBusyId('')
     }
@@ -48,10 +50,10 @@ export default function AdminPayouts() {
       await adminApi.rejectPayout(rejectId, comment.trim())
       setRejectId(null)
       setComment('')
-      setMessage('Заявка отклонена, средства возвращены')
+      setMessage(t('admin.payoutRejected'))
       load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Ошибка')
+      setMessage(e instanceof Error ? e.message : t('admin.error'))
     } finally {
       setBusyId('')
     }
@@ -60,7 +62,7 @@ export default function AdminPayouts() {
   return (
     <div className="space-y-md">
       <p className="text-sm text-on-surface-variant">
-        После фактического перевода средств пользователю нажмите «Выполнено».
+        {t('admin.payoutHint')}
       </p>
 
       {message && (
@@ -72,7 +74,7 @@ export default function AdminPayouts() {
           <Spinner />
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-on-surface-variant">Нет ожидающих выплат</p>
+        <p className="text-sm text-on-surface-variant">{t('admin.payoutsEmpty')}</p>
       ) : (
         <div className="glass-panel rounded-xl overflow-hidden divide-y divide-outline-variant/20">
           {items.map((p) => (
@@ -82,7 +84,7 @@ export default function AdminPayouts() {
                 {p.destination_type}: {p.destination}
               </p>
               <p className="text-xs text-on-surface-variant">
-                Пользователь:{' '}
+                {t('admin.labelUser')}{' '}
                 <Link to={`/app/admin/users/${p.user_id}`} className="text-primary">
                   {p.user_id}
                 </Link>
@@ -94,14 +96,14 @@ export default function AdminPayouts() {
                   disabled={busyId === p.id}
                   onClick={() => void complete(p.id)}
                 >
-                  Выполнено
+                  {t('admin.done')}
                 </GradientButton>
                 <button
                   type="button"
                   className="px-4 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm font-semibold"
                   onClick={() => setRejectId(p.id)}
                 >
-                  Отклонить
+                  {t('admin.reject')}
                 </button>
               </div>
             </div>
@@ -109,16 +111,16 @@ export default function AdminPayouts() {
         </div>
       )}
 
-      <Modal open={!!rejectId} onClose={() => setRejectId(null)} title="Отклонение выплаты">
+      <Modal open={!!rejectId} onClose={() => setRejectId(null)} title={t('admin.payoutRejectTitle')}>
         <textarea
           className="w-full rounded-lg bg-surface-container-high border border-outline-variant/40 p-3 text-sm text-on-surface min-h-[80px]"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Комментарий (необязательно)"
+          placeholder={t('admin.payoutRejectComment')}
         />
         <div className="mt-3 flex justify-end">
           <GradientButton type="button" disabled={!!busyId} onClick={() => void reject()}>
-            Отклонить
+            {t('admin.reject')}
           </GradientButton>
         </div>
       </Modal>

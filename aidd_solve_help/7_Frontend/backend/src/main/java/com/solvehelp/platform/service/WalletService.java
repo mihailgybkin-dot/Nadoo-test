@@ -1,8 +1,13 @@
 package com.solvehelp.platform.service;
 
 import com.solvehelp.platform.config.PlatformFinanceProperties;
+import com.solvehelp.platform.domain.Deal;
+import com.solvehelp.platform.domain.DepositPenaltyClaim;
 import com.solvehelp.platform.domain.PlatformAccount;
 import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.domain.WalletLedgerEntry;
+import com.solvehelp.platform.repository.DealRepository;
+import com.solvehelp.platform.repository.DepositPenaltyClaimRepository;
 import com.solvehelp.platform.repository.PlatformAccountRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.repository.WalletLedgerEntryRepository;
@@ -37,15 +42,18 @@ public class WalletService {
     private final NadoMarketService nadoMarketService;
     private final PlatformAccountRepository platformAccountRepository;
     private final PlatformFinanceProperties financeProperties;
+    private final InstantPayoutService instantPayoutService;
+    private final DealRepository dealRepository;
+    private final DepositPenaltyClaimRepository depositPenaltyClaimRepository;
 
     private static BigDecimal nz(BigDecimal b) {
         return b != null ? b : BigDecimal.ZERO;
     }
 
-    /** Сервисный сбор по конфигу platform.commission-percent: [0]=к получателю, [1]=сбор. */
+    /** Host fee (10%) с gross; guest fee учитывается отдельно при списании с заказчика. */
     private BigDecimal[] netAndServiceFee(BigDecimal gross) {
         gross = nz(gross).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal fee = financeProperties.commissionOf(gross);
+        BigDecimal fee = financeProperties.hostFeeOf(gross);
         BigDecimal net = gross.subtract(fee);
         return new BigDecimal[]{net, fee};
     }
@@ -94,6 +102,90 @@ public class WalletService {
                 .orElse(BigDecimal.ZERO);
     }
 
+    /**
+     * Guest/service fee на счёт платформы. Если {@code fromUserId} задан — списывает fee
+     * с доступного баланса пользователя (после зачисления полной суммы с карты).
+     */
+    @Transactional
+    public void creditPlatformServiceFee(BigDecimal fee, UUID dealId, UUID rentalListingId, String title) {
+        creditPlatformServiceFee(null, fee, dealId, rentalListingId, title);
+    }
+
+    @Transactional
+    public void creditPlatformServiceFee(UUID fromUserId, BigDecimal fee, UUID dealId,
+                                         UUID rentalListingId, String title) {
+        if (fee == null || fee.signum() <= 0) {
+            return;
+        }
+        fee = fee.setScale(2, RoundingMode.HALF_UP);
+        if (fromUserId != null) {
+            User u = lockUser(fromUserId);
+            if (u != null) {
+                BigDecimal bal = nz(u.getBalanceRub());
+                BigDecimal take = fee.min(bal);
+                if (take.compareTo(BigDecimal.ZERO) > 0) {
+                    u.setBalanceRub(bal.subtract(take));
+                    userRepository.save(u);
+                    walletLedgerService.record(fromUserId, take, "DEBIT", "GUEST_FEE",
+                            title != null ? title : "Сервисный сбор Nadoo", dealId, null, rentalListingId);
+                }
+            }
+        }
+        creditPlatformCommission(fee);
+    }
+
+    /**
+     * Учесть заработок в ledger и сразу выплатить на карту/СБП (без хранения на балансе).
+     */
+    @Transactional
+    public boolean payoutEarning(UUID userId, BigDecimal amount, String category,
+                                 String title, UUID dealId, UUID rentalListingId) {
+        if (userId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
+        String cat = category != null ? category : "EARN";
+        if (dealId != null && alreadyRecorded(dealId, cat)) {
+            return true;
+        }
+        walletLedgerService.record(userId, amount, "CREDIT", cat,
+                title != null ? title : "Зачисление", dealId, null, rentalListingId);
+        instantPayoutService.payNow(userId, amount, title != null ? title : "Выплата Nadoo", dealId);
+        return true;
+    }
+
+    /** Сбросить старый баланс кошелька на реквизиты пользователя. */
+    @Transactional
+    public boolean flushAndPayoutUser(UUID userId) {
+        return instantPayoutService.flushAvailableBalance(userId);
+    }
+
+    /**
+     * Зачисление на доступный баланс (временный учёт оплаты картой до заморозки).
+     * Идемпотентно по (deal_id, category), если dealId и category заданы.
+     */
+    @Transactional
+    public boolean creditUserBalance(UUID userId, BigDecimal amount, String category,
+                                     String title, UUID dealId, UUID rentalListingId) {
+        if (userId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
+        String cat = category != null ? category : "CREDIT";
+        if (dealId != null && alreadyRecorded(dealId, cat)) {
+            return true;
+        }
+        User u = lockUser(userId);
+        if (u == null) {
+            return false;
+        }
+        u.setBalanceRub(nz(u.getBalanceRub()).add(amount));
+        userRepository.save(u);
+        walletLedgerService.record(userId, amount, "CREDIT", cat,
+                title != null ? title : "Зачисление", dealId, null, rentalListingId);
+        return true;
+    }
+
     private boolean alreadyRecorded(UUID dealId, String category) {
         return dealId != null && walletLedgerEntryRepository.existsByDealIdAndCategory(dealId, category);
     }
@@ -137,7 +229,12 @@ public class WalletService {
         if (total.compareTo(BigDecimal.ZERO) <= 0) {
             return true;
         }
-        if (alreadyRecorded(dealId, "NOMINAL_ESCROW_HELD")) {
+        if (alreadyRecorded(dealId, "NOMINAL_ESCROW_HELD")
+                || alreadyRecorded(dealId, "RENTAL_FREEZE_RENT")
+                || alreadyRecorded(dealId, "RENTAL_FREEZE_DEPOSIT")
+                || alreadyRecorded(dealId, "RENTAL_FREEZE_DELIVERY")) {
+            // Повторный webhook/redirect: вставка дубля нарушала ux_wallet_ledger_deal_category
+            // и помечала всю транзакцию rollback-only (500 и потеря токена карты плательщика).
             return true;
         }
         User u = lockUser(tenantId);
@@ -217,10 +314,14 @@ public class WalletService {
      * Списание с заморозки (и при необходимости с доступного баланса — для сделок до введения эскроу)
      * и зачисление исполнителю. Идемпотентно по (deal_id, TASK_PAY_OUT).
      */
+    /**
+     * Оплата задания: с заказчика списывается W + guest fee (5%), исполнителю W − host fee (10%),
+     * платформе 15% суммарно. {@code amount} = вознаграждение W из объявления.
+     */
     @Transactional
     public boolean payExecutorFromTaskEscrow(UUID customerId, UUID executorId, BigDecimal amount,
-                                            UUID dealId, UUID taskListingId,
-                                            String customerTitle, String executorTitle) {
+                                             UUID dealId, UUID taskListingId,
+                                             String customerTitle, String executorTitle) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return true;
         }
@@ -228,6 +329,10 @@ public class WalletService {
             return true;
         }
         amount = amount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal guestFee = financeProperties.guestFeeOf(amount);
+        BigDecimal hostFee = financeProperties.hostFeeOf(amount);
+        BigDecimal totalFromCustomer = amount.add(guestFee);
+        BigDecimal netToExecutor = amount.subtract(hostFee).max(BigDecimal.ZERO);
         User[] pair = lockPair(customerId, executorId);
         User customer = pair[0];
         User executor = pair[1];
@@ -236,27 +341,29 @@ public class WalletService {
         }
         BigDecimal fr = nz(customer.getFrozenBalanceRub());
         BigDecimal bal = nz(customer.getBalanceRub());
-        BigDecimal fromFrozen = fr.min(amount);
-        BigDecimal rest = amount.subtract(fromFrozen);
+        BigDecimal fromFrozen = fr.min(totalFromCustomer);
+        BigDecimal rest = totalFromCustomer.subtract(fromFrozen);
         if (bal.compareTo(rest) < 0) {
             return false;
         }
         customer.setFrozenBalanceRub(fr.subtract(fromFrozen));
         customer.setBalanceRub(bal.subtract(rest));
-        BigDecimal[] split = netAndServiceFee(amount);
-        BigDecimal netToExecutor = split[0];
-        BigDecimal serviceFee = split[1];
-        executor.setBalanceRub(nz(executor.getBalanceRub()).add(netToExecutor));
         userRepository.save(customer);
-        userRepository.save(executor);
-        walletLedgerService.record(customerId, amount, "DEBIT", "TASK_PAY_OUT",
+        walletLedgerService.record(customerId, totalFromCustomer, "DEBIT", "TASK_PAY_OUT",
                 customerTitle != null ? customerTitle : "Оплата исполнителю по заданию", dealId, taskListingId);
         walletLedgerService.record(executorId, netToExecutor, "CREDIT", "TASK_EARN",
                 executorTitle != null ? executorTitle : "Вознаграждение по заданию", dealId, taskListingId);
-        if (serviceFee.compareTo(BigDecimal.ZERO) > 0) {
-            walletLedgerService.record(executorId, serviceFee, "DEBIT", "SERVICE_FEE",
-                    "Сервисный сбор", dealId, taskListingId, null);
-            creditPlatformCommission(serviceFee);
+        if (hostFee.compareTo(BigDecimal.ZERO) > 0) {
+            walletLedgerService.record(executorId, hostFee, "DEBIT", "SERVICE_FEE",
+                    "Комиссия Nadoo 10%", dealId, taskListingId, null);
+            creditPlatformCommission(hostFee);
+        }
+        if (guestFee.compareTo(BigDecimal.ZERO) > 0) {
+            creditPlatformCommission(guestFee);
+        }
+        if (netToExecutor.compareTo(BigDecimal.ZERO) > 0) {
+            instantPayoutService.payNow(executorId, netToExecutor,
+                    executorTitle != null ? executorTitle : "Вознаграждение по заданию", dealId);
         }
         return true;
     }
@@ -314,6 +421,181 @@ public class WalletService {
     }
 
     /**
+     * Учёт заработка арендодателя по Кубышке: деньги уже ушли SDPayOut, баланс кошелька не трогаем.
+     * Счётчик «Заработано» в ЛК читает CREDIT RENTAL_EARN_* / RENTAL_RENEWAL_EARN.
+     */
+    @Transactional
+    public void recordPaygineLandlordEarn(UUID landlordId, BigDecimal grossRub, UUID dealId,
+                                          UUID rentalListingId, String kind, String title) {
+        recordPaygineLandlordEarn(landlordId, grossRub, dealId, rentalListingId, kind, title, true);
+    }
+
+    /**
+     * @param creditPlatform {@code false} — только счётчик заработка (исторические сделки),
+     *                       без повторного начисления комиссии на счёт платформы.
+     */
+    public void recordPaygineLandlordEarn(UUID landlordId, BigDecimal grossRub, UUID dealId,
+                                          UUID rentalListingId, String kind, String title,
+                                          boolean creditPlatform) {
+        if (landlordId == null || grossRub == null || grossRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal[] split = netAndServiceFee(grossRub);
+        boolean delivery = kind != null && kind.toLowerCase().startsWith("del");
+        boolean first = kind == null || kind.isBlank()
+                || "p0".equals(kind) || "out".equals(kind);
+        String creditCat = delivery ? "RENTAL_EARN_DELIVERY"
+                : (first ? "RENTAL_EARN_RENT" : "RENTAL_RENEWAL_EARN");
+        if ((delivery || first) && alreadyRecorded(dealId, creditCat)) {
+            return;
+        }
+        String t = title != null && !title.isBlank() ? title : "аренда";
+        walletLedgerService.record(landlordId, split[0], "CREDIT", creditCat,
+                delivery ? "Доход: доставка — " + t
+                        : (first ? "Доход: аренда (первый период) — " + t
+                                : "Доход: продление — " + t),
+                dealId, null, rentalListingId);
+        if (creditPlatform && split[1].compareTo(BigDecimal.ZERO) > 0) {
+            walletLedgerService.record(landlordId, split[1], "DEBIT", "SERVICE_FEE",
+                    "Сервисный сбор — " + t, dealId, null, rentalListingId);
+            creditPlatformCommission(split[1]);
+        }
+    }
+
+    /**
+     * Старые Paygine-сделки не писали RENTAL_EARN_* — досчитываем в «заработано за всё время».
+     * Комиссия платформы уже была удержана при выплате, повторно её не начисляем.
+     */
+    @Transactional
+    public void backfillMissingDealEarnings(UUID userId) {
+        if (userId == null || dealRepository == null) {
+            return;
+        }
+        for (Deal d : dealRepository.findByLandlordId(userId)) {
+            if (d == null || !"rental".equals(d.getDealType())) {
+                continue;
+            }
+            if (d.isFirstPeriodPaidToLandlord()) {
+                recordPaygineLandlordEarn(userId, nz(d.getEscrowFirstPeriodRub()), d.getId(),
+                        d.getRentalListingId(), "p0", "аренда", false);
+            }
+            if (d.isDeliveryFeePaidToLandlord()) {
+                recordPaygineLandlordEarn(userId, nz(d.getDeliveryFeeRub()), d.getId(),
+                        d.getRentalListingId(), "del", "доставка", false);
+            }
+            backfillDepositWithhold(userId, d);
+        }
+        for (Deal d : dealRepository.findByExecutorId(userId)) {
+            if (d == null || !"task".equals(d.getDealType())) {
+                continue;
+            }
+            if (alreadyRecorded(d.getId(), "TASK_EARN")) {
+                continue;
+            }
+            if (!alreadyRecorded(d.getId(), "TASK_PAY_OUT")) {
+                continue;
+            }
+            BigDecimal net = financeProperties.hostPayoutOf(nz(d.getTotalAmountRub()));
+            if (net.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+            walletLedgerService.record(userId, net, "CREDIT", "TASK_EARN",
+                    "Вознаграждение по заданию", d.getId(), d.getTaskListingId());
+        }
+    }
+
+    /**
+     * Удержание из залога уже ушло арендодателю через Кубышку (без комиссии площадки).
+     * Пишем только ledger: счётчик «Заработано» и история сделки. Баланс кошелька не трогаем.
+     */
+    @Transactional
+    public void recordPaygineDepositWithhold(UUID landlordId, UUID tenantId, BigDecimal amountRub,
+                                            UUID dealId, UUID rentalListingId) {
+        if (landlordId == null || amountRub == null || amountRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        if (depositWithholdAlreadyRecorded(dealId, landlordId)) {
+            return;
+        }
+        BigDecimal amount = amountRub.setScale(2, RoundingMode.HALF_UP);
+        walletLedgerService.record(landlordId, amount, "CREDIT", "RENTAL_DEPOSIT_CLAIM",
+                "Удержание из залога", dealId, null, rentalListingId);
+        if (tenantId != null) {
+            walletLedgerService.record(tenantId, amount, "DEBIT", "RENTAL_DEPOSIT_WITHHELD",
+                    "Удержание из залога арендодателю", dealId, null, rentalListingId);
+        }
+    }
+
+    /**
+     * Остаток залога уже вернулся арендатору картой (SDRefund). Только история, без кошелька и очереди выплат.
+     */
+    @Transactional
+    public void recordPaygineDepositRefundToTenant(UUID tenantId, BigDecimal amountRub,
+                                                  UUID dealId, UUID rentalListingId) {
+        if (tenantId == null || amountRub == null || amountRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        if (alreadyRecorded(dealId, "RENTAL_DEPOSIT_RELEASE")) {
+            return;
+        }
+        walletLedgerService.record(tenantId, amountRub.setScale(2, RoundingMode.HALF_UP), "CREDIT",
+                "RENTAL_DEPOSIT_RELEASE", "Возврат залога (остаток)", dealId, null, rentalListingId);
+    }
+
+    private void backfillDepositWithhold(UUID landlordId, Deal d) {
+        if (d == null || d.getId() == null || depositPenaltyClaimRepository == null) {
+            return;
+        }
+        BigDecimal withheld = settledDepositWithheld(d.getId()).min(nz(d.getEscrowDepositRub()));
+        if (withheld.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        recordPaygineDepositWithhold(landlordId, d.getTenantId(), withheld, d.getId(), d.getRentalListingId());
+        BigDecimal refund = nz(d.getEscrowDepositRub()).subtract(withheld).max(BigDecimal.ZERO);
+        if (refund.compareTo(BigDecimal.ZERO) > 0) {
+            recordPaygineDepositRefundToTenant(d.getTenantId(), refund, d.getId(), d.getRentalListingId());
+        }
+    }
+
+    private boolean depositWithholdAlreadyRecorded(UUID dealId, UUID landlordId) {
+        if (alreadyRecorded(dealId, "RENTAL_DEPOSIT_CLAIM")) {
+            return true;
+        }
+        if (dealId == null || landlordId == null) {
+            return false;
+        }
+        for (WalletLedgerEntry e : walletLedgerEntryRepository.findByDealIdOrderByCreatedAtAsc(dealId)) {
+            if (e.getUserId() == null || !e.getUserId().equals(landlordId)) {
+                continue;
+            }
+            if (!"CREDIT".equals(e.getDirection())) {
+                continue;
+            }
+            String cat = e.getCategory();
+            if (cat != null && cat.startsWith("RENTAL_DEPOSIT_COMPENSATION")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private BigDecimal settledDepositWithheld(UUID dealId) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (DepositPenaltyClaim c : depositPenaltyClaimRepository.findByDealIdOrderByCreatedAtDesc(dealId)) {
+            if (c.getResolvedAt() == null) {
+                continue;
+            }
+            String st = c.getStatus();
+            if (!"accepted".equals(st) && !"resolved".equals(st)) {
+                continue;
+            }
+            BigDecimal part = c.getApprovedAmountRub() != null ? c.getApprovedAmountRub() : c.getClaimedAmountRub();
+            sum = sum.add(nz(part));
+        }
+        return sum.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
      * После передачи вещи: с заморозки арендатора — арендодателю, отдельно аренда и доставка (разные проводки).
      * Идемпотентно по (deal_id, RENTAL_PAYOUT_RENT/RENTAL_PAYOUT_DELIVERY).
      */
@@ -345,9 +627,8 @@ public class WalletService {
         BigDecimal[] delSplit = netAndServiceFee(del);
         BigDecimal netToLandlord = rentSplit[0].add(delSplit[0]);
         tenant.setFrozenBalanceRub(fr.subtract(sum));
-        landlord.setBalanceRub(nz(landlord.getBalanceRub()).add(netToLandlord));
+        // Не копим на балансе кошелька — сразу выплата арендодателю; на счёте Оператора только комиссия.
         userRepository.save(tenant);
-        userRepository.save(landlord);
         String t = listingShortTitle != null ? listingShortTitle : "аренда";
         if (rent.compareTo(BigDecimal.ZERO) > 0) {
             walletLedgerService.record(tenantId, rent, "DEBIT", "RENTAL_PAYOUT_RENT",
@@ -370,6 +651,10 @@ public class WalletService {
                         "Сервисный сбор — доставка", dealId, null, rentalListingId);
                 creditPlatformCommission(delSplit[1]);
             }
+        }
+        if (netToLandlord.compareTo(BigDecimal.ZERO) > 0) {
+            instantPayoutService.payNow(landlordId, netToLandlord,
+                    "Выплата за аренду — " + t, dealId);
         }
         return true;
     }
@@ -400,9 +685,7 @@ public class WalletService {
         BigDecimal netToLandlord = split[0];
         BigDecimal fee = split[1];
         tenant.setBalanceRub(bal.subtract(amount));
-        landlord.setBalanceRub(nz(landlord.getBalanceRub()).add(netToLandlord));
         userRepository.save(tenant);
-        userRepository.save(landlord);
         String t = listingShortTitle != null ? listingShortTitle : "аренда";
         String label = periodLabel != null ? periodLabel : "период";
         walletLedgerService.record(tenantId, amount, "DEBIT", "RENTAL_RENEWAL_PAY",
@@ -414,11 +697,15 @@ public class WalletService {
                     "Сервисный сбор — продление аренды", dealId, null, rentalListingId);
             creditPlatformCommission(fee);
         }
+        if (netToLandlord.compareTo(BigDecimal.ZERO) > 0) {
+            instantPayoutService.payNow(landlordId, netToLandlord,
+                    "Выплата продления — " + t, dealId);
+        }
         return true;
     }
 
     /**
-     * Возврат залога на доступный баланс арендатора после приёмки возврата.
+     * Возврат залога арендатору после приёмки. Не копится на балансе — сразу выплата на карту/СБП.
      * Идемпотентно по (deal_id, RENTAL_DEPOSIT_RELEASE).
      */
     @Transactional
@@ -437,10 +724,13 @@ public class WalletService {
         BigDecimal fr = nz(u.getFrozenBalanceRub());
         BigDecimal release = depositAmount.min(fr);
         u.setFrozenBalanceRub(fr.subtract(release));
-        u.setBalanceRub(nz(u.getBalanceRub()).add(release));
         userRepository.save(u);
         walletLedgerService.record(tenantId, release, "CREDIT", "RENTAL_DEPOSIT_RELEASE",
                 title != null ? title : "Возврат залога с заморозки", dealId, null, rentalListingId);
+        if (release.compareTo(BigDecimal.ZERO) > 0) {
+            instantPayoutService.payNow(tenantId, release,
+                    title != null ? title : "Возврат залога", dealId);
+        }
         return true;
     }
 
@@ -478,9 +768,7 @@ public class WalletService {
         BigDecimal netBuyout = buySplit[0];
         BigDecimal buyFee = buySplit[1];
         tenant.setBalanceRub(bal.subtract(buyoutPrice));
-        landlord.setBalanceRub(nz(landlord.getBalanceRub()).add(netBuyout));
         userRepository.save(tenant);
-        userRepository.save(landlord);
         if (unfreeze.compareTo(BigDecimal.ZERO) > 0) {
             walletLedgerService.record(tenantId, unfreeze, "CREDIT", "RENTAL_ESCROW_RELEASE",
                     "Разморозка перед выкупом", dealId, null, rentalListingId);
@@ -493,6 +781,10 @@ public class WalletService {
             walletLedgerService.record(landlordId, buyFee, "DEBIT", "SERVICE_FEE",
                     "Сервисный сбор — выкуп", dealId, null, rentalListingId);
             creditPlatformCommission(buyFee);
+        }
+        if (netBuyout.compareTo(BigDecimal.ZERO) > 0) {
+            instantPayoutService.payNow(landlordId, netBuyout,
+                    "Выплата выкупа — " + (shortTitle != null ? shortTitle : "вещь"), dealId);
         }
         return true;
     }
@@ -510,6 +802,12 @@ public class WalletService {
         if (alreadyRecorded(dealId, "RENTAL_CANCEL_REFUND")) {
             return true;
         }
+        if (dealId != null && dealRepository != null) {
+            Deal deal = dealRepository.findById(dealId).orElse(null);
+            if (deal != null && RentalCardPaymentService.isPaygineRail(deal.getPaymentRail())) {
+                return true;
+            }
+        }
         total = total.setScale(2, RoundingMode.HALF_UP);
         User u = lockUser(tenantId);
         if (u == null) {
@@ -521,10 +819,11 @@ public class WalletService {
             return false;
         }
         u.setFrozenBalanceRub(fr.subtract(release));
-        u.setBalanceRub(nz(u.getBalanceRub()).add(release));
         userRepository.save(u);
         walletLedgerService.record(tenantId, release, "CREDIT", "RENTAL_CANCEL_REFUND",
                 title != null ? title : "Возврат заморозки при отмене аренды", dealId, null, rentalListingId);
+        instantPayoutService.payNow(tenantId, release,
+                title != null ? title : "Возврат при отмене аренды", dealId);
         return true;
     }
 
@@ -562,8 +861,8 @@ public class WalletService {
     }
 
     /**
-     * Семейное задание: списание заморозки/баланса родителя, выплата ребёнку (за вычетом комиссии),
-     * начисление надликов (по целым рублям выплаты, мин. 1).
+     * Семейное задание: родитель платит R + 6%, ребёнок получает R целиком.
+     * Заморозка должна быть на familyChargeOf(R).
      */
     @Transactional
     public boolean settleChildTaskReward(UUID parentId, UUID childId, BigDecimal grossReward, UUID childTaskId) {
@@ -571,8 +870,9 @@ public class WalletService {
             return false;
         }
         grossReward = grossReward.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal fee = financeProperties.commissionOf(grossReward);
-        BigDecimal toChildRub = grossReward.subtract(fee);
+        BigDecimal fee = financeProperties.familyFeeOf(grossReward);
+        BigDecimal charge = grossReward.add(fee);
+        BigDecimal toChildRub = grossReward;
         User[] pair = lockPair(parentId, childId);
         User parent = pair[0];
         User child = pair[1];
@@ -581,8 +881,8 @@ public class WalletService {
         }
         BigDecimal fr = nz(parent.getFrozenBalanceRub());
         BigDecimal bal = nz(parent.getBalanceRub());
-        BigDecimal fromFrozen = fr.min(grossReward);
-        BigDecimal rest = grossReward.subtract(fromFrozen);
+        BigDecimal fromFrozen = fr.min(charge);
+        BigDecimal rest = charge.subtract(fromFrozen);
         if (bal.compareTo(rest) < 0) {
             return false;
         }
@@ -596,25 +896,24 @@ public class WalletService {
         nadoMarketService.creditNadliksForCurrentMascot(child, nd);
         userRepository.save(parent);
         userRepository.save(child);
-        walletLedgerService.record(parentId, grossReward, "DEBIT", "CHILD_TASK_PAY",
+        walletLedgerService.record(parentId, charge, "DEBIT", "CHILD_TASK_PAY",
                 "Оплата семейного задания", null, childTaskId);
         walletLedgerService.record(childId, toChildRub, "CREDIT", "CHILD_TASK_EARN",
                 "Вознаграждение за семейное задание", null, childTaskId);
         if (fee.compareTo(BigDecimal.ZERO) > 0) {
-            walletLedgerService.record(childId, fee, "DEBIT", "SERVICE_FEE",
-                    "Сервисный сбор", null, childTaskId);
             creditPlatformCommission(fee);
         }
         return true;
     }
 
-    /** Семейное задание: ребёнок отказался, деньги возвращаются из заморозки родителю. */
+    /** Семейное задание: ребёнок отказался, деньги возвращаются из заморозки родителю (R + 6%). */
     @Transactional
     public boolean declineChildTaskAndRelease(UUID parentId, BigDecimal grossReward, UUID childTaskId) {
         if (grossReward == null || grossReward.compareTo(BigDecimal.ZERO) <= 0) {
             return false;
         }
-        unfreezeTaskEscrow(parentId, grossReward, childTaskId, "Возврат: ребёнок отказался от задания");
+        BigDecimal charge = financeProperties.familyChargeOf(grossReward);
+        unfreezeTaskEscrow(parentId, charge, childTaskId, "Возврат: ребёнок отказался от задания");
         return true;
     }
 
@@ -777,14 +1076,13 @@ public class WalletService {
             return false;
         }
         tenant.setFrozenBalanceRub(fr.subtract(take));
-        landlord.setBalanceRub(nz(landlord.getBalanceRub()).add(take));
         userRepository.save(tenant);
-        userRepository.save(landlord);
         String t = title != null ? title : "Компенсация арендодателю из залога";
         walletLedgerService.record(tenantId, take, "DEBIT", category,
                 t, dealId, null, rentalListingId);
         walletLedgerService.record(landlordId, take, "CREDIT", category + "_IN",
                 t, dealId, null, rentalListingId);
+        instantPayoutService.payNow(landlordId, take, t, dealId);
         return true;
     }
 }

@@ -12,7 +12,9 @@ import java.util.UUID;
 
 /**
  * Претензия по залогу аренды (дефекты / ущерб) с частичным раскрытием.
- * Статусы: open | accepted | rejected | resolved | cancelled
+ * Статусы: open | countered | disputed | accepted | rejected | resolved | cancelled
+ * open = ждём ответа арендатора; countered = ждём ответа арендодателя;
+ * disputed = арендатор не согласился и позвал поддержку.
  */
 @Entity
 @Table(name = "deposit_penalty_claims")
@@ -41,6 +43,10 @@ public class DepositPenaltyClaim {
     @Column(name = "approved_amount_rub", precision = 14, scale = 2)
     private BigDecimal approvedAmountRub;
 
+    /** Комиссия банка за второй перевод, удержанная из остатка арендатора. */
+    @Column(name = "transfer_fee_rub", precision = 14, scale = 2)
+    private BigDecimal transferFeeRub;
+
     @Column(nullable = false, columnDefinition = "text")
     private String reason;
 
@@ -48,9 +54,17 @@ public class DepositPenaltyClaim {
     @Column(name = "evidence_urls", columnDefinition = "jsonb")
     private List<String> evidenceUrls;
 
-    /** open | accepted | rejected | resolved | cancelled */
+    /** open | countered | accepted | rejected | resolved | cancelled */
     @Column(nullable = false, length = 32)
     private String status;
+
+    /** Кто сделал текущее предложение суммы: landlord | tenant */
+    @Column(name = "offer_side", nullable = false, length = 16)
+    @Builder.Default
+    private String offerSide = "landlord";
+
+    @Column(name = "offer_comment", columnDefinition = "text")
+    private String offerComment;
 
     @Column(name = "resolution_comment", columnDefinition = "text")
     private String resolutionComment;

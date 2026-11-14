@@ -4,6 +4,7 @@ import com.solvehelp.platform.domain.VerificationDocument;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +14,13 @@ public interface VerificationDocumentRepository extends JpaRepository<Verificati
 
     List<VerificationDocument> findByStatusOrderByCreatedAtAsc(String status);
 
+    List<VerificationDocument> findByStatusOrderByCreatedAtDesc(String status);
+
+    List<VerificationDocument> findAllByOrderByCreatedAtDesc();
+
     long countByStatus(String status);
 
     java.util.Optional<VerificationDocument> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    List<VerificationDocument> findByFilesPurgeAtNotNullAndFilesPurgeAtBeforeAndFilesPurgedAtIsNull(Instant moment);
 }

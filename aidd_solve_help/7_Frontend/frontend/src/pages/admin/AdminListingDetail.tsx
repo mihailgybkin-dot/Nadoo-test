@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { adminApi, moderationStatusLabel } from '../../lib/adminApi'
 import { GradientButton } from '../../ui/GradientButton'
 import { Modal } from '../../ui/Modal'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminListingDetail() {
+  const { t } = useTranslation()
   const { listingType, listingId } = useParams<{ listingType: 'rental' | 'task'; listingId: string }>()
   const type = listingType === 'task' ? 'task' : 'rental'
   const [data, setData] = useState<Record<string, unknown> | null>(null)
@@ -32,21 +34,21 @@ export default function AdminListingDetail() {
     try {
       if (action === 'approve') {
         await adminApi.approveListing(type, listingId)
-        setMessage('Объявление одобрено')
+        setMessage(t('admin.listingApproved'))
       } else if (action === 'reject') {
         await adminApi.rejectListing(type, listingId, reason.trim())
         setRejectOpen(false)
         setReason('')
-        setMessage('Объявление отклонено')
+        setMessage(t('admin.listingRejected'))
       } else {
         await adminApi.hideListing(type, listingId, reason.trim())
         setHideOpen(false)
         setReason('')
-        setMessage('Объявление скрыто')
+        setMessage(t('admin.listingHidden'))
       }
       load()
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Ошибка')
+      setMessage(e instanceof Error ? e.message : t('admin.error'))
     } finally {
       setBusy(false)
     }
@@ -66,7 +68,7 @@ export default function AdminListingDetail() {
   return (
     <div className="space-y-md">
       <Link to="/app/admin/listings" className="text-sm text-primary">
-        ← Объявления
+        ← {t('admin.tabListings')}
       </Link>
 
       {message && (
@@ -78,34 +80,34 @@ export default function AdminListingDetail() {
           <img src={imageUrl} alt="" className="w-full max-h-64 object-cover rounded-lg" />
         )}
         <p className="headline text-lg font-bold">
-          {type === 'rental' ? String(data.title ?? '') : 'Задание'}
+          {type === 'rental' ? String(data.title ?? '') : t('admin.typeTaskSingular')}
         </p>
         <p className="text-sm">
-          <span className="text-on-surface-variant">Тип: </span>
-          {type === 'rental' ? 'Аренда' : 'Задание'}
+          <span className="text-on-surface-variant">{t('admin.labelType')} </span>
+          {type === 'rental' ? t('admin.typeRental') : t('admin.typeTaskSingular')}
         </p>
         <p className="text-sm">
-          <span className="text-on-surface-variant">Модерация: </span>
+          <span className="text-on-surface-variant">{t('admin.labelModeration')} </span>
           {moderationStatusLabel(String(data.moderation_status ?? ''))}
         </p>
         {data.moderation_note ? (
           <p className="text-sm text-red-300">
-            <span className="text-on-surface-variant">Примечание: </span>
+            <span className="text-on-surface-variant">{t('admin.labelNote')} </span>
             {String(data.moderation_note)}
           </p>
         ) : null}
         <p className="text-sm">
-          <span className="text-on-surface-variant">Статус: </span>
+          <span className="text-on-surface-variant">{t('admin.labelStatus')} </span>
           {String(data.listing_status ?? '')}
         </p>
         <p className="text-sm">
-          <span className="text-on-surface-variant">Автор: </span>
+          <span className="text-on-surface-variant">{t('admin.labelAuthor')} </span>
           {String(data.owner_display_name ?? '')}
           {ownerId && (
             <>
               {' '}
               <Link to={`/app/admin/users/${ownerId}`} className="text-primary">
-                профиль
+                {t('admin.profileLink')}
               </Link>
             </>
           )}
@@ -115,61 +117,61 @@ export default function AdminListingDetail() {
         ) : null}
         {data.address ? (
           <p className="text-sm">
-            <span className="text-on-surface-variant">Адрес: </span>
+            <span className="text-on-surface-variant">{t('admin.labelAddress')} </span>
             {String(data.address)}
           </p>
         ) : null}
         <p className="text-sm">
-          <span className="text-on-surface-variant">Цена: </span>
+          <span className="text-on-surface-variant">{t('admin.labelPrice')} </span>
           {String(data.price_per_period ?? data.reward_amount ?? '0')} ₽
         </p>
-        <p className="text-xs text-on-surface-variant">Создано: {String(data.created_at ?? '')}</p>
+        <p className="text-xs text-on-surface-variant">{t('admin.labelCreated')} {String(data.created_at ?? '')}</p>
 
         <div className="flex flex-wrap gap-2 pt-2">
           <GradientButton type="button" disabled={busy} onClick={() => void act('approve')}>
-            Одобрить
+            {t('admin.approve')}
           </GradientButton>
           <button
             type="button"
             className="px-4 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm font-semibold"
             onClick={() => setRejectOpen(true)}
           >
-            Отклонить
+            {t('admin.reject')}
           </button>
           <button
             type="button"
             className="px-4 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm font-semibold"
             onClick={() => setHideOpen(true)}
           >
-            Скрыть
+            {t('admin.hide')}
           </button>
         </div>
       </div>
 
-      <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title="Причина отклонения">
+      <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title={t('admin.rejectReasonTitle')}>
         <textarea
           className="w-full rounded-lg bg-surface-container-high border border-outline-variant/40 p-3 text-sm text-on-surface min-h-[100px]"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Укажите причину"
+          placeholder={t('admin.rejectReasonPlaceholder')}
         />
         <div className="mt-3 flex justify-end">
           <GradientButton type="button" disabled={busy || !reason.trim()} onClick={() => void act('reject')}>
-            Отклонить
+            {t('admin.reject')}
           </GradientButton>
         </div>
       </Modal>
 
-      <Modal open={hideOpen} onClose={() => setHideOpen(false)} title="Причина скрытия">
+      <Modal open={hideOpen} onClose={() => setHideOpen(false)} title={t('admin.hideReasonTitle')}>
         <textarea
           className="w-full rounded-lg bg-surface-container-high border border-outline-variant/40 p-3 text-sm text-on-surface min-h-[100px]"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Укажите причину (необязательно)"
+          placeholder={t('admin.hideReasonPlaceholder')}
         />
         <div className="mt-3 flex justify-end">
           <GradientButton type="button" disabled={busy} onClick={() => void act('hide')}>
-            Скрыть
+            {t('admin.hide')}
           </GradientButton>
         </div>
       </Modal>

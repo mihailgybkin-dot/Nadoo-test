@@ -15,10 +15,12 @@ document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
 // Мобильное меню
 const burger = document.getElementById('burger');
 const nav = document.querySelector('.nav');
-burger.addEventListener('click', () => nav.classList.toggle('is-open'));
-nav.querySelectorAll('a').forEach((a) =>
-  a.addEventListener('click', () => nav.classList.remove('is-open'))
-);
+if (burger && nav) {
+  burger.addEventListener('click', () => nav.classList.toggle('is-open'));
+  nav.querySelectorAll('a').forEach((a) =>
+    a.addEventListener('click', () => nav.classList.remove('is-open'))
+  );
+}
 
 // FAQ: закрывать остальные при открытии нового
 document.querySelectorAll('.faq__item').forEach((item) => {

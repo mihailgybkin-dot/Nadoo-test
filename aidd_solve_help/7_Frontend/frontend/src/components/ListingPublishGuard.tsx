@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 
 type Me = {
@@ -8,6 +9,7 @@ type Me = {
 }
 
 export function ListingPublishGuard() {
+  const { t } = useTranslation()
   const [me, setMe] = useState<Me | null>(null)
   const [subLoading, setSubLoading] = useState(false)
   const [subError, setSubError] = useState('')
@@ -24,12 +26,10 @@ export function ListingPublishGuard() {
   if (level < 2) {
     return (
       <div className="glass-panel rounded-xl p-4 border border-warning/30 bg-warning/10 space-y-2">
-        <p className="text-sm font-bold text-on-surface">Нужна верификация уровня 2</p>
-        <p className="text-xs text-on-surface-variant leading-relaxed">
-          Для публикации объявлений пройдите идентификацию: документ, email, оферта и согласие на ПЭП.
-        </p>
+        <p className="text-sm font-bold text-on-surface">{t('rental.level2Title')}</p>
+        <p className="text-xs text-on-surface-variant leading-relaxed">{t('rental.level2Required')}</p>
         <Link to="/app/verification" className="inline-block text-sm font-bold text-primary">
-          Пройти верификацию →
+          {t('rental.goVerification')}
         </Link>
       </div>
     )
@@ -48,19 +48,17 @@ export function ListingPublishGuard() {
           window.location.href = res.confirmation_url
           return
         }
-        setSubError(res?.message || 'Не удалось создать платёж')
+        setSubError(res?.message || t('rental.paymentCreateFail'))
       } catch (e) {
-        setSubError(e instanceof Error ? e.message : 'Ошибка оплаты')
+        setSubError(e instanceof Error ? e.message : t('rental.paymentError'))
       } finally {
         setSubLoading(false)
       }
     }
     return (
       <div className="glass-panel rounded-xl p-4 border border-primary/30 bg-primary/10 space-y-2">
-        <p className="text-sm font-bold text-on-surface">Лимит 10 объявлений в месяц исчерпан</p>
-        <p className="text-xs text-on-surface-variant leading-relaxed">
-          Оформите подписку уровня 3 — 199 ₽/мес через ЮKassa для публикации без лимита.
-        </p>
+        <p className="text-sm font-bold text-on-surface">{t('rental.monthlyLimitTitle')}</p>
+        <p className="text-xs text-on-surface-variant leading-relaxed">{t('rental.monthlyLimitHint')}</p>
         {subError && <p className="text-xs text-red-300">{subError}</p>}
         <button
           type="button"
@@ -68,7 +66,7 @@ export function ListingPublishGuard() {
           onClick={() => void startSubscription()}
           className="text-sm font-bold text-primary disabled:opacity-50"
         >
-          {subLoading ? 'Создаём платёж…' : 'Подключить подписку 199 ₽/мес →'}
+          {subLoading ? t('rental.subscriptionLoading') : t('rental.subscriptionBtn')}
         </button>
       </div>
     )
@@ -77,7 +75,7 @@ export function ListingPublishGuard() {
   if (typeof remaining === 'number' && remaining > 0 && remaining < 999) {
     return (
       <p className="text-xs text-on-surface-variant">
-        Осталось публикаций в этом месяце: <span className="font-bold text-on-surface">{remaining}</span> из 10
+        {t('rental.publicationsRemaining', { remaining: String(remaining) })}
       </p>
     )
   }

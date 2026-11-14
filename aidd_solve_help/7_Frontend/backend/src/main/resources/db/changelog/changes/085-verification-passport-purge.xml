@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="085-users-middle-name" author="platform">
+        <addColumn tableName="users">
+            <column name="middle_name" type="varchar(100)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="085-verification-passport-and-purge" author="platform">
+        <addColumn tableName="verification_documents">
+            <column name="confirmed_last_name" type="varchar(100)"/>
+            <column name="confirmed_first_name" type="varchar(100)"/>
+            <column name="confirmed_middle_name" type="varchar(100)"/>
+            <column name="passport_series" type="varchar(4)"/>
+            <column name="passport_number" type="varchar(6)"/>
+            <column name="files_purge_at" type="timestamptz"/>
+            <column name="files_purged_at" type="timestamptz"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

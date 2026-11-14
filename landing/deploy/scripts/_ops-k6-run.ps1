@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH -ErrorAction Stop
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 $RepoRoot = (Resolve-Path (Join-Path $DeployRoot '..\..')).Path
@@ -12,7 +13,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
 $VpsHost = $cfg['VPS_HOST']
-$s = New-SSHSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 function Run-Vps([string]$Cmd, [int]$Timeout = 120) {
   Write-Host ">> $Cmd" -ForegroundColor DarkGray
@@ -41,7 +42,7 @@ $prom = Run-Vps 'curl -sf "http://127.0.0.1:9090/api/v1/query?query=sum(rate(htt
 Remove-SSHSession -SessionId $s.SessionId | Out-Null
 
 Write-Host '=== Download artifacts ===' -ForegroundColor Cyan
-$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $VpsHost -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 foreach ($rf in @('/tmp/k6-500vu-summary.json','/tmp/k6-stress-summary.json','/tmp/k6-500vu.log','/tmp/k6-stress.log','/tmp/k6-smoke-summary.json')) {
   try {
     Get-SFTPItem -SessionId $sf.SessionId -Path $rf -Destination $ReportsDir -Force

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../auth'
 
@@ -20,15 +22,26 @@ import {
 
   formatHms,
 
+  rentalBookingStartMs,
+
   rentalRemainingToNextChargeMs,
+
+  RENTAL_BOOKING_MS,
+
+  RENTAL_FREE_CANCEL_MS,
 
 } from '../lib/rentalElapsed'
 
-import { mediaSrcForDisplay, listingPreviewUrl, type ListingPreviewFields } from '../lib/rentalPreviewUrl'
+import { mediaSrcForDisplay, listingPreviewUrl, listingPublicBlurb, type ListingPreviewFields } from '../lib/rentalPreviewUrl'
 
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
-import { DepositClaimPanel } from '../components/DepositClaimPanel'
+import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
+import { TaskSupportLinks } from '../lib/taskSupport'
+
+const PaygineSbpTestPanel = lazy(() =>
+  import('../components/PaygineSbpTestPanel').then((m) => ({ default: m.PaygineSbpTestPanel })),
+)
 
 
 
@@ -52,25 +65,27 @@ type RentalListing = ListingPreviewFields & {
 
 
 
-function statusLabel(status: string, inBookingPhase: boolean): string {
+function statusLabel(status: string, inBookingPhase: boolean, t: (k: string) => string): string {
 
-  if (inBookingPhase) return 'БРОНЬ'
+  if (inBookingPhase) return t('rental.bookingBadge')
 
   switch (status) {
 
-    case 'draft': return 'ОЖИДАЕТ'
+    case 'draft': return t('rental.waitingBadge')
 
-    case 'pending_confirmation': return 'ПОДТВЕРЖДЕНИЕ'
+    case 'pending_confirmation': return t('rental.confirmBadge')
 
-    case 'active': return 'АКТИВНО'
+    case 'active': return t('rental.activeBadge')
 
-    case 'return_requested': return 'ВОЗВРАТ'
+    case 'return_requested': return t('rental.returnBadge')
 
-    case 'completed': return 'ЗАВЕРШЕНО'
+    case 'completed': return t('rental.completedBadge')
 
-    case 'cancelled': return 'ОТМЕНЕНО'
+    case 'pending_escrow': return t('deal.statusPendingEscrow')
+    case 'pending_payment': return t('deal.statusDraft')
+    case 'cancelled': return t('rental.cancelledBadge')
 
-    default: return status.toUpperCase()
+    default: return t('deal.statusWaiting')
 
   }
 
@@ -104,9 +119,13 @@ function parseHourlyRateFromDesc(description?: string): number {
 
 export default function ActiveRental() {
 
+  const { t } = useTranslation()
+
   const { dealId } = useParams<{ dealId: string }>()
 
   const navigate = useNavigate()
+
+  const [searchParams] = useSearchParams()
 
   const [deal, setDeal] = useState<Deal | null>(null)
 
@@ -117,6 +136,10 @@ export default function ActiveRental() {
   const [, setTick] = useState(0)
 
   const [meId, setMeId] = useState<string | null>(null)
+  const [abandonBusy, setAbandonBusy] = useState(false)
+  const [payCheckMsg, setPayCheckMsg] = useState('')
+  const [payFailed, setPayFailed] = useState(false)
+  const [payAgainBusy, setPayAgainBusy] = useState(false)
 
 
 
@@ -147,16 +170,17 @@ export default function ActiveRental() {
         setDeal(d)
 
         if (d?.deal_type === 'rental' && d.rental_listing_id) {
-
+          try {
           const l = await api.get<RentalListing>(`/v1/rental-listings/${d.rental_listing_id}`)
-
           if (!cancelled) setListing(l)
-
+          } catch {
+            /* название возьмём из сделки */
+          }
         }
 
       } catch (e) {
 
-        if (!cancelled) setErr(e instanceof Error ? e.message : 'Не удалось загрузить сделку')
+        if (!cancelled) setErr(e instanceof Error ? e.message : t('rental.loadDealFail'))
 
       }
 
@@ -168,7 +192,41 @@ export default function ActiveRental() {
 
 
 
-  const preview = useMemo(() => (listing ? mediaSrcForDisplay(listingPreviewUrl(listing)) : null), [listing])
+  useEffect(() => {
+    if (searchParams.get('escrow') === 'fail') setPayFailed(true)
+  }, [searchParams])
+
+  useEffect(() => {
+    if (!dealId) return
+    const escrowDone = searchParams.get('escrow') === 'done'
+    if (!escrowDone) return
+    let cancelled = false
+    void (async () => {
+      for (let i = 0; i < 8; i++) {
+        try {
+          await api.post(`/v1/deals/${dealId}/deposit`, {})
+        } catch { /* webhook may have already confirmed */ }
+        if (cancelled) return
+        try {
+          const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+          setDeal(d)
+          const st = (d.status ?? '').trim().toLowerCase()
+          if (st !== 'pending_escrow' && st !== 'pending_payment' && st !== 'draft') {
+            return
+          }
+        } catch { /* ignore */ }
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+    })()
+    return () => { cancelled = true }
+  }, [dealId, searchParams])
+
+
+
+  const preview = useMemo(() => {
+    if (listing) return mediaSrcForDisplay(listingPreviewUrl(listing)) ?? null
+    return mediaSrcForDisplay(deal?.listing_primary_image_url) ?? null
+  }, [listing, deal?.listing_primary_image_url])
 
 
 
@@ -177,6 +235,13 @@ export default function ActiveRental() {
     if (!dealId) return
 
     try {
+
+      const current = deal?.status?.trim().toLowerCase()
+      if (current === 'pending_escrow' || current === 'pending_payment') {
+        try {
+          await api.post(`/v1/deals/${dealId}/deposit`, {})
+        } catch { /* webhook may have already confirmed */ }
+      }
 
       const d = await api.get<Deal>(`/v1/deals/${dealId}`)
 
@@ -188,7 +253,7 @@ export default function ActiveRental() {
 
     }
 
-  }, [dealId])
+  }, [dealId, deal?.status])
 
 
 
@@ -200,7 +265,9 @@ export default function ActiveRental() {
 
 
 
-  const periodPaid = deal?.first_period_paid_to_landlord === true
+  const periodPaid =
+    deal?.first_period_paid_to_landlord === true ||
+    (!!(deal?.landlord_handover_confirmed_at?.trim()) && !!(deal?.tenant_receipt_confirmed_at?.trim()))
 
   const landlordHandoverConfirmed = !!(deal?.landlord_handover_confirmed_at?.trim())
 
@@ -236,11 +303,11 @@ export default function ActiveRental() {
 
 
 
-  const startedMs = deal?.started_at ? Date.parse(deal.started_at) : NaN
+  const startedMs = deal ? rentalBookingStartMs(deal) : NaN
 
-  const cancelLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + 10 * 60 * 1000 - Date.now()) : 0
+  const cancelLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_FREE_CANCEL_MS - Date.now()) : 0
 
-  const arriveLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + 60 * 60 * 1000 - Date.now()) : 0
+  const arriveLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_BOOKING_MS - Date.now()) : 0
 
   const isPickup = !deal?.delivery_choice || deal.delivery_choice === 'pickup'
 
@@ -266,7 +333,7 @@ export default function ActiveRental() {
 
   const periodLabel =
 
-    deal?.rental_period_mode === 'hourly' ? 'час' : 'сутки'
+    deal?.rental_period_mode === 'hourly' ? t('rental.hourUnit') : t('rental.dayUnit')
 
   const periodRate =
 
@@ -276,13 +343,15 @@ export default function ActiveRental() {
 
       : listing?.price_per_period ?? 0
 
-  const frozenTotal = Number(deal?.total_amount ?? 0)
-
   const depositRub = Number(deal?.escrow_deposit_rub ?? 0)
 
   const firstPeriodRub = Number(deal?.escrow_first_period_rub ?? 0)
 
   const deliveryRub = Number(deal?.delivery_fee_rub ?? 0)
+
+  const guestFeeRub = Number(deal?.guest_fee_rub ?? 0)
+
+  const rentPaymentRub = firstPeriodRub + deliveryRub
 
 
 
@@ -290,7 +359,7 @@ export default function ActiveRental() {
 
     if (!deal) return
 
-    if (inBookingPhase || (periodPaid && deal.rental_next_charge_at)) {
+    if (inBookingPhase || periodPaid) {
 
       const id = window.setInterval(() => setTick((x) => x + 1), 1000)
 
@@ -312,11 +381,11 @@ export default function ActiveRental() {
 
         <div className="glass-panel rounded-card p-md">
 
-          <p className="text-sm text-on-surface-variant mb-3">Ошибка: {err}</p>
+          <p className="text-sm text-on-surface-variant mb-3">{t('common.error')}: {err}</p>
 
           <button className="bg-gradient-cta text-white rounded-card px-4 py-2 font-bold" onClick={() => navigate(-1)}>
 
-            Назад
+            {t('rental.back')}
 
           </button>
 
@@ -330,7 +399,7 @@ export default function ActiveRental() {
 
 
 
-  if (!deal || !listing) {
+  if (!deal) {
 
     return (
 
@@ -347,6 +416,9 @@ export default function ActiveRental() {
 
 
   const status = deal.status ?? 'loading'
+  const awaitingPay = ['pending_escrow', 'pending_payment'].includes(status.trim().toLowerCase())
+  const isTenant = !!meId && !!deal.tenant_id && meId === deal.tenant_id
+  const listingTitle = (listing?.title ?? '').trim() || (deal.listing_title ?? '').trim()
 
 
 
@@ -358,21 +430,124 @@ export default function ActiveRental() {
 
         <span className="glass-panel rounded-full px-3 py-1 flex items-center gap-1 z-10 glow-cyan font-label-sm text-[11px] text-secondary uppercase tracking-widest">
 
-          {statusLabel(status, inBookingPhase)}
+          {statusLabel(status, inBookingPhase, t)}
 
         </span>
 
       </div>
 
+      {awaitingPay && isTenant && (
+        <div className="glass-panel rounded-card p-md border border-warning/30">
+          <p className="text-sm font-bold text-on-surface mb-1">{t('deal.payBooking')}</p>
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            {payFailed ? t('deal.payFailedRetry') : t('deal.escrowPayHint')}
+          </p>
+          <p className="text-xs text-on-surface-variant leading-relaxed mt-2">{t('deal.cancelUnpaidHint')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={payAgainBusy}
+              className="bg-gradient-emerald text-background rounded-card px-4 py-2 font-bold text-sm disabled:opacity-60"
+              onClick={() => {
+                if (!dealId) return
+                setPayAgainBusy(true)
+                setPayFailed(false)
+                setPayCheckMsg('')
+                void api.post<{
+                  confirmation_url?: string
+                  charged?: boolean
+                  paygine_sbp_test?: boolean
+                  paygine_auto_post?: PaygineAutoPost
+                }>(`/v1/deals/${dealId}/escrow/pay`, {})
+                  .then(async (res) => {
+                    if (res.charged) {
+                      await refreshDeal()
+                      return
+                    }
+                    if (submitPaygineAutoPost(res.paygine_auto_post)) return
+                    if (res.paygine_sbp_test) {
+                      await refreshDeal()
+                      return
+                    }
+                    if (res.confirmation_url) {
+                      window.location.href = res.confirmation_url
+                      return
+                    }
+                    await refreshDeal()
+                  })
+                  .catch((e) => setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentInitFail')))
+                  .finally(() => setPayAgainBusy(false))
+              }}
+            >
+              {payAgainBusy ? '...' : t('deal.payAgain')}
+            </button>
+            <button
+              type="button"
+              className="bg-gradient-cta text-white rounded-card px-4 py-2 font-bold text-sm"
+              onClick={() => {
+                if (!dealId) return
+                setPayCheckMsg('')
+                void (async () => {
+                  try {
+                    await api.post(`/v1/deals/${dealId}/deposit`, {})
+                    setPayCheckMsg('')
+                  } catch (e) {
+                    setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentNotConfirmed'))
+                  }
+                  await refreshDeal()
+                })()
+              }}
+            >
+              {t('deal.iPaidCheck')}
+            </button>
+            <button
+              type="button"
+              disabled={abandonBusy}
+              className="rounded-card px-4 py-2 font-bold text-sm border border-red-400/40 text-red-300"
+              onClick={() => {
+                if (!dealId) return
+                setAbandonBusy(true)
+                void api.post<{ listing_id?: string; rental_listing_id?: string }>(
+                  `/v1/deals/${dealId}/escrow/abandon`,
+                  {},
+                )
+                  .then((res) => {
+                    const listingId = res.listing_id || res.rental_listing_id || deal.rental_listing_id
+                    if (listingId) navigate(`/app/rentals/${listingId}`, { replace: true })
+                    else void refreshDeal()
+                  })
+                  .catch((e) => setErr(e instanceof Error ? e.message : t('deal.cancelFail')))
+                  .finally(() => setAbandonBusy(false))
+              }}
+            >
+              {t('deal.cancelUnpaidBooking')}
+            </button>
+          </div>
+          {payCheckMsg && (
+            <p className="mt-2 text-xs text-red-300 leading-relaxed">{payCheckMsg}</p>
+          )}
+          <Suspense fallback={null}>
+            <PaygineSbpTestPanel dealId={dealId!} deal={deal} onRefresh={refreshDeal} />
+          </Suspense>
+        </div>
+      )}
 
+      <div className="glass-panel rounded-card p-md">
+        <TaskSupportLinks
+          dealId={deal.id}
+          rentalListingId={deal.rental_listing_id}
+        />
+      </div>
 
       <h1 className="font-h1 text-[28px] text-on-surface leading-tight">
+
+        {listingTitle ? <span className="block mb-2">{listingTitle}</span> : null}
 
         {inBookingPhase ? (
 
           <>
 
-            Бронь: <br />
+            {t('rental.bookingHeading')} <br />
 
             <span className="text-warning text-glow">
 
@@ -382,11 +557,11 @@ export default function ActiveRental() {
 
           </>
 
-        ) : periodPaid && deal.rental_next_charge_at ? (
+        ) : periodPaid ? (
 
           <>
 
-            В аренде: <br />
+            {t('rental.inRentalHeading')} <br />
 
             <span className="text-secondary text-glow">{formatHms(activeElapsed)}</span>
 
@@ -396,9 +571,9 @@ export default function ActiveRental() {
 
           <>
 
-            Сделка: <br />
+            {t('rental.dealHeading')} <br />
 
-            <span className="text-secondary text-glow">{statusLabel(status, false)}</span>
+            <span className="text-secondary text-glow">{statusLabel(status, false, t)}</span>
 
           </>
 
@@ -428,13 +603,13 @@ export default function ActiveRental() {
 
                   <div className="text-[11px] uppercase tracking-widest font-bold text-warning">
 
-                    Отмена без удержаний (10 минут)
+                    {t('rental.freeCancel10Title')}
 
                   </div>
 
                   <div className="text-sm text-on-surface mt-1 font-semibold">
 
-                    Осталось: <span className="text-warning">{formatCountdownMs(cancelLeft)}</span>
+                    {t('deal.inspectionLeft')}{' '}<span className="text-warning">{formatCountdownMs(cancelLeft)}</span>
 
                   </div>
 
@@ -444,13 +619,13 @@ export default function ActiveRental() {
 
               <div className="text-[11px] uppercase tracking-widest font-bold text-warning mt-3">
 
-                {isPickup ? 'Время на прибытие (60 минут)' : 'Время брони'}
+                {isPickup ? t('rental.arrivalTimer') : t('rental.bookingTimer')}
 
               </div>
 
               <div className="text-sm text-on-surface mt-1 font-semibold">
 
-                Осталось:{' '}
+                {t('deal.inspectionLeft')}{' '}
 
                 <span className="text-warning">
 
@@ -466,9 +641,7 @@ export default function ActiveRental() {
 
               <div className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
 
-                Платная аренда начнётся только после передачи вещи и подтверждения получения. До этого автосписания
-
-                по таймеру нет.
+                {t('rental.bookingBeforePaidHint')}
 
               </div>
 
@@ -482,21 +655,25 @@ export default function ActiveRental() {
 
 
 
-      {periodPaid && deal.rental_next_charge_at && (
+      {periodPaid && (
 
         <div className="glass-panel rounded-card p-md border border-secondary/30 bg-secondary/10">
 
-          <div className="text-[11px] uppercase tracking-widest font-bold text-secondary mb-1">Аренда идёт</div>
+          <div className="text-[11px] uppercase tracking-widest font-bold text-secondary mb-1">{t('deal.rentalRunning')}</div>
 
           <div className="text-sm text-on-surface font-semibold">
 
-            Текущий период ({periodLabel}): <span className="text-secondary">{formatHms(activeElapsed)}</span>
+            {t('rental.currentPeriodElapsed', { label: periodLabel })} <span className="text-secondary">{formatHms(activeElapsed)}</span>
 
           </div>
 
           <div className="text-xs text-on-surface-variant mt-1.5">
 
-            До следующего списания: {formatHms(nextChargeLeft)} · {periodRate.toLocaleString('ru-RU')} ₽ / {periodLabel}
+            {t('rental.nextChargeLine', {
+              rem: formatHms(nextChargeLeft),
+              rate: periodRate.toLocaleString('ru-RU'),
+              label: periodLabel,
+            })}
 
           </div>
 
@@ -518,15 +695,11 @@ export default function ActiveRental() {
 
         <div className="flex flex-col flex-grow min-w-0">
 
-          <h2 className="font-h2 text-body-lg text-on-surface line-clamp-1">{listing.title}</h2>
+          <h2 className="font-h2 text-body-lg text-on-surface line-clamp-1">{listingTitle || t('rental.dealTitle')}</h2>
 
           <p className="text-[12px] text-on-surface-variant mt-1 line-clamp-2">
 
-            {(listing.description ?? '').split('\n').find((l) => l.trim() && !l.includes(':'))?.trim() ||
-
-              listing.description?.split('\n')[0] ||
-
-              'Описание отсутствует'}
+            {listingPublicBlurb(listing?.description) || t('rental.noDescription')}
 
           </p>
 
@@ -546,7 +719,7 @@ export default function ActiveRental() {
 
             <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">
 
-              Заморожено по сделке
+              {t('rental.frozenOnDeal')}
 
             </span>
 
@@ -554,7 +727,7 @@ export default function ActiveRental() {
 
           <div className="font-h2 text-body-lg text-on-surface font-semibold">
 
-            {frozenTotal > 0 ? `${frozenTotal.toLocaleString('ru-RU')} ₽` : '—'}
+            {rentPaymentRub > 0 ? `${rentPaymentRub.toLocaleString('ru-RU')} ₽` : '—'}
 
           </div>
 
@@ -562,12 +735,21 @@ export default function ActiveRental() {
 
             <p className="text-[11px] text-on-surface-variant leading-relaxed">
 
-              Залог {depositRub.toLocaleString('ru-RU')} ₽ · первый период {firstPeriodRub.toLocaleString('ru-RU')} ₽
-
-              {deliveryRub > 0 ? ` · доставка ${deliveryRub.toLocaleString('ru-RU')} ₽` : ''}
+              {t('rental.frozenBreakdown', {
+                deposit: depositRub.toLocaleString('ru-RU'),
+                firstPeriod: firstPeriodRub.toLocaleString('ru-RU'),
+              })}
+              {deliveryRub > 0
+                ? t('rental.frozenDeliveryPart', { amount: deliveryRub.toLocaleString('ru-RU') })
+                : ''}
 
             </p>
 
+          )}
+          {guestFeeRub > 0 && (
+            <p className="text-[11px] text-on-surface-variant leading-relaxed">
+              {t('rental.frozenGuestFeePart', { amount: guestFeeRub.toLocaleString('ru-RU') })}
+            </p>
           )}
 
         </div>
@@ -578,7 +760,7 @@ export default function ActiveRental() {
 
             <Icon name="sell" size={18} />
 
-            <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">Тариф</span>
+            <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">{t('deal.tariff')}</span>
 
           </div>
 
@@ -598,13 +780,13 @@ export default function ActiveRental() {
 
             <Icon name="local_shipping" size={18} />
 
-            <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">Получение</span>
+            <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">{t('deal.receiving')}</span>
 
           </div>
 
           <div className="font-body-md text-body-md text-on-surface font-semibold">
 
-            {(deal.delivery_choice || 'pickup') === 'pickup' ? 'Самовывоз' : 'Доставка'}
+            {(deal.delivery_choice || 'pickup') === 'pickup' ? t('deal.pickup') : t('deal.delivery')}
 
           </div>
 
@@ -624,7 +806,7 @@ export default function ActiveRental() {
 
             <span className="font-label-sm text-[11px] uppercase tracking-widest text-on-surface-variant">
 
-              Адрес передачи
+              {t('rental.handoverAddress')}
 
             </span>
 
@@ -648,12 +830,6 @@ export default function ActiveRental() {
         <div className="glass-panel rounded-card p-md glow-cyan">
           <RentalHandoverPanel deal={deal} meId={meId} onRefresh={refreshDeal} variant="page" />
         </div>
-        <DepositClaimPanel
-          dealId={deal.id}
-          isLandlord={Boolean(meId && meId === deal.landlord_id)}
-          isTenant={Boolean(meId && meId === deal.tenant_id)}
-          depositRub={depositRub}
-        />
       </div>
 
     </div>

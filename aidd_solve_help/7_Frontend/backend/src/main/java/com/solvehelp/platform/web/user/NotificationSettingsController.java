@@ -22,10 +22,8 @@ public class NotificationSettingsController {
         if (userId == null) return ResponseEntity.status(401).build();
         return notificationSettingsRepository.findById(userId)
                 .map(n -> ResponseEntity.ok(Map.<String, Object>of(
-                        "push_enabled", n.getPushEnabled() != null && n.getPushEnabled(),
-                        "telegram_enabled", n.getTelegramEnabled() != null && n.getTelegramEnabled(),
-                        "telegram_chat_id", n.getTelegramChatId() != null ? n.getTelegramChatId() : "")))
-                .orElse(ResponseEntity.ok(Map.of("push_enabled", true, "telegram_enabled", false, "telegram_chat_id", "")));
+                        "push_enabled", n.getPushEnabled() != null && n.getPushEnabled())))
+                .orElse(ResponseEntity.ok(Map.of("push_enabled", true)));
     }
 
     @PutMapping
@@ -35,8 +33,7 @@ public class NotificationSettingsController {
         NotificationSettings n = notificationSettingsRepository.findById(userId)
                 .orElse(NotificationSettings.builder().userId(userId).build());
         if (body.containsKey("push_enabled")) n.setPushEnabled(Boolean.TRUE.equals(body.get("push_enabled")));
-        if (body.containsKey("telegram_enabled")) n.setTelegramEnabled(Boolean.TRUE.equals(body.get("telegram_enabled")));
-        if (body.containsKey("telegram_chat_id")) n.setTelegramChatId((String) body.get("telegram_chat_id"));
+        // Telegram removed from product — ignore legacy keys if clients still send them.
         notificationSettingsRepository.save(n);
         return ResponseEntity.ok().build();
     }

@@ -9,7 +9,6 @@ app:
     sms-enabled: ${AUTH_SMS_ENABLED:false}
   sms:
     enabled: ${SMS_ENABLED:false}
-    # Временно: SMS_STUB_MODE=true + SMS_STUB_CODE=1234 (без SMS.ru)
 
 logging:
   level:

@@ -26,6 +26,7 @@ public class FamilyLinkService {
     private final UserRepository userRepository;
     private final ParentLinkInviteRepository inviteRepository;
     private final ConsentService consentService;
+    private final CardPaymentsService cardPaymentsService;
 
     public Optional<User> findUserByPhoneInput(String rawPhone) {
         Optional<String> normalized = PhoneUtil.normalizeForLookup(rawPhone);
@@ -52,15 +53,22 @@ public class FamilyLinkService {
         if (parentId == null) {
             return InviteResult.error("Не авторизован");
         }
-        String code = rawId != null ? rawId.trim().toUpperCase(Locale.ROOT) : "";
+        String code = normalizeChildPublicId(rawId);
         if (code.isBlank()) {
             return InviteResult.error("Введите детский ID (например ND-ABC123)");
         }
         Optional<User> childOpt = userRepository.findByChildPublicId(code);
+        if (childOpt.isEmpty() && !code.contains("-") && code.startsWith("ND") && code.length() > 2) {
+            // NDABC123 → ND-ABC123
+            String withHyphen = "ND-" + code.substring(2);
+            childOpt = userRepository.findByChildPublicId(withHyphen);
+            code = withHyphen;
+        }
         if (childOpt.isEmpty()) {
             return InviteResult.error("Аккаунт с таким детским ID не найден");
         }
-        return inviteExistingChild(parentId, childOpt.get(), parentalConsentsAccepted, ip, userAgent);
+        // ID с экрана ребёнка — достаточное подтверждение: привязываем сразу (без ожидания accept).
+        return linkChildDirectly(parentId, childOpt.get(), parentalConsentsAccepted, ip, userAgent);
     }
 
     @Transactional
@@ -80,22 +88,45 @@ public class FamilyLinkService {
         return inviteExistingChild(parentId, childOpt.get(), parentalConsentsAccepted, ip, userAgent);
     }
 
+    /**
+     * Привязка по детскому ID: сразу выставляет parent_id (код ND-… есть только у ребёнка).
+     */
+    private InviteResult linkChildDirectly(UUID parentId, User child, boolean parentalConsentsAccepted,
+                                           String ip, String userAgent) {
+        InviteResult gate = validateChildForLink(parentId, child, parentalConsentsAccepted);
+        if (gate != null) {
+            return gate;
+        }
+        consentService.acceptParentalConsentsForChild(child.getId(), ip, userAgent);
+        // Закрываем все pending-приглашения по этому ребёнку.
+        for (ParentLinkInvite pending : inviteRepository.findByChildIdAndStatusOrderByCreatedAtDesc(
+                child.getId(), ParentLinkInvite.STATUS_PENDING)) {
+            pending.setStatus(pending.getParentId().equals(parentId)
+                    ? ParentLinkInvite.STATUS_ACCEPTED
+                    : ParentLinkInvite.STATUS_CANCELLED);
+            pending.setResolvedAt(Instant.now());
+            inviteRepository.save(pending);
+        }
+        ParentLinkInvite audit = inviteRepository.findByParentIdAndChildIdAndStatus(
+                        parentId, child.getId(), ParentLinkInvite.STATUS_ACCEPTED)
+                .orElseGet(() -> inviteRepository.save(ParentLinkInvite.builder()
+                        .parentId(parentId)
+                        .childId(child.getId())
+                        .status(ParentLinkInvite.STATUS_ACCEPTED)
+                        .createdAt(Instant.now())
+                        .resolvedAt(Instant.now())
+                        .build()));
+        child.setParentId(parentId);
+        userRepository.save(child);
+        return InviteResult.linked(audit.getId(), child.getId(),
+                "Ребёнок добавлен в семейный кабинет");
+    }
+
     private InviteResult inviteExistingChild(UUID parentId, User child, boolean parentalConsentsAccepted,
                                              String ip, String userAgent) {
-        if (child.getId().equals(parentId)) {
-            return InviteResult.error("Нельзя пригласить собственный аккаунт");
-        }
-        if (child.getParentId() != null) {
-            if (child.getParentId().equals(parentId)) {
-                return InviteResult.error("Этот ребёнок уже прикреплён к вашему аккаунту");
-            }
-            return InviteResult.error("Этот аккаунт уже привязан к другому родителю");
-        }
-        if (!ChildProfilePolicy.isChildAccount(child)) {
-            return InviteResult.error("Привязка доступна только для детского аккаунта (до 14 лет)");
-        }
-        if (!parentalConsentsAccepted) {
-            return InviteResult.error("Подтвердите согласия законного представителя");
+        InviteResult gate = validateChildForLink(parentId, child, parentalConsentsAccepted);
+        if (gate != null) {
+            return gate;
         }
         consentService.acceptParentalConsentsForChild(child.getId(), ip, userAgent);
         Optional<ParentLinkInvite> existing = inviteRepository.findByParentIdAndChildIdAndStatus(
@@ -112,6 +143,32 @@ public class FamilyLinkService {
                 .build();
         inv = inviteRepository.save(inv);
         return InviteResult.pending(inv.getId(), "Приглашение отправлено. Ребёнок должен подтвердить его в своём кабинете.");
+    }
+
+    private InviteResult validateChildForLink(UUID parentId, User child, boolean parentalConsentsAccepted) {
+        if (child.getId().equals(parentId)) {
+            return InviteResult.error("Нельзя пригласить собственный аккаунт");
+        }
+        if (child.getParentId() != null) {
+            if (child.getParentId().equals(parentId)) {
+                return InviteResult.error("Этот ребёнок уже прикреплён к вашему аккаунту");
+            }
+            return InviteResult.error("Этот аккаунт уже привязан к другому родителю");
+        }
+        if (!ChildProfilePolicy.isChildAccount(child)) {
+            return InviteResult.error("Привязка доступна только для детского аккаунта (до 14 лет)");
+        }
+        if (!parentalConsentsAccepted) {
+            return InviteResult.error("Подтвердите согласия законного представителя");
+        }
+        return null;
+    }
+
+    private static String normalizeChildPublicId(String rawId) {
+        if (rawId == null) {
+            return "";
+        }
+        return rawId.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
     }
 
     /** Родитель отвязывает ребёнка от семейного кабинета. */
@@ -172,6 +229,43 @@ public class FamilyLinkService {
                     : "СБП";
             child.setWalletCardTitle("СБП " + mask);
         }
+        child.setChildCardParentApproved(true);
+        child.setChildCardLinkRequested(false);
+        userRepository.save(child);
+        return Optional.empty();
+    }
+
+    /**
+     * Привязка карты ребёнка через уже сохранённую в ЮKassa карту родителя (primary).
+     * Полный PAN не храним — в destination кладём payment_method_id ЮKassa.
+     */
+    @Transactional
+    public Optional<String> bindChildFromParentYooKassaCard(UUID parentId, UUID childId) {
+        User child = userRepository.findById(childId).orElse(null);
+        if (child == null || child.getParentId() == null || !child.getParentId().equals(parentId)) {
+            return Optional.of("Ребёнок не найден");
+        }
+        if (!ChildProfilePolicy.isChildAccount(child)) {
+            return Optional.of("Привязка детской карты только для кабинета младше 14 лет");
+        }
+        Map<String, Object> primary = cardPaymentsService.primaryCard(parentId);
+        if (!Boolean.TRUE.equals(primary.get("attached"))) {
+            return Optional.of("Сначала привяжите карту через Best2Pay");
+        }
+        Object pmid = primary.get("payment_method_id");
+        if (pmid == null || pmid.toString().isBlank()) {
+            return Optional.of("Не найден способ оплаты Best2Pay");
+        }
+        String last4 = primary.get("last4") != null ? primary.get("last4").toString() : null;
+        String title = primary.get("title") != null ? primary.get("title").toString() : null;
+        String cardType = primary.get("card_type") != null ? primary.get("card_type").toString() : "bank_card";
+        child.setChildPayoutType("card");
+        child.setChildPayoutDestination("yk:" + pmid);
+        child.setWalletCardLast4(last4);
+        child.setWalletCardType(cardType != null ? cardType : "bank_card");
+        child.setWalletCardTitle(title != null && !title.isBlank()
+                ? title
+                : (last4 != null ? "Карта ···· " + last4 : "Карта Best2Pay"));
         child.setChildCardParentApproved(true);
         child.setChildCardLinkRequested(false);
         userRepository.save(child);
@@ -328,13 +422,17 @@ public class FamilyLinkService {
         return Optional.empty();
     }
 
-    public record InviteResult(boolean ok, UUID inviteId, String message) {
+    public record InviteResult(boolean ok, UUID inviteId, String message, boolean linked, UUID childId) {
         public static InviteResult error(String message) {
-            return new InviteResult(false, null, message);
+            return new InviteResult(false, null, message, false, null);
         }
 
         public static InviteResult pending(UUID id, String message) {
-            return new InviteResult(true, id, message);
+            return new InviteResult(true, id, message, false, null);
+        }
+
+        public static InviteResult linked(UUID inviteId, UUID childId, String message) {
+            return new InviteResult(true, inviteId, message, true, childId);
         }
     }
 }

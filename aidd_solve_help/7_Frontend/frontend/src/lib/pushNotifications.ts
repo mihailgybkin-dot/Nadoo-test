@@ -13,24 +13,16 @@ export async function registerPushIfEnabled(): Promise<void> {
   if (!systemOn && !dealsOn) return
 
   try {
-    const { PushNotifications } = await import('@capacitor/push-notifications')
-    const perm = await PushNotifications.checkPermissions()
-    if (perm.receive !== 'granted') {
-      const req = await PushNotifications.requestPermissions()
-      if (req.receive !== 'granted') return
+    const { registerPlugin } = await import('@capacitor/core')
+    const RuStorePush = registerPlugin<{
+      getToken: () => Promise<{ token?: string }>
+    }>('RuStorePush')
+    // Не вызываем requestPermissions и Firebase: исключение плагина Capacitor
+    // уходит на главный поток и закрывает приложение сразу после входа.
+    const rustore = await RuStorePush.getToken().catch(() => null)
+    if (rustore?.token) {
+      await api.post('/v1/users/me/push-token', { token: rustore.token, platform: 'rustore' }).catch(() => {})
     }
-    await PushNotifications.register()
-    PushNotifications.addListener('registration', (ev) => {
-      const token = ev.value
-      if (!token) return
-      const plat =
-        (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.() ??
-        'unknown'
-      void api.post('/v1/users/me/push-token', { token, platform: plat }).catch(() => {})
-    })
-    PushNotifications.addListener('registrationError', () => {
-      /* TODO(owner): лог в Sentry при настроенном DSN */
-    })
   } catch {
     /* плагин недоступен в web-сборке */
   }

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { adminApi, moderationStatusLabel, type AdminListingRow } from '../../lib/adminApi'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminListings() {
+  const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [listingType, setListingType] = useState<'rental' | 'task'>(
     searchParams.get('type') === 'task' ? 'task' : 'rental',
@@ -42,8 +44,8 @@ export default function AdminListings() {
           }}
           className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
         >
-          <option value="rental">Аренда</option>
-          <option value="task">Задания</option>
+          <option value="rental">{t('admin.typeRental')}</option>
+          <option value="task">{t('admin.typeTask')}</option>
         </select>
         <select
           value={moderationStatus}
@@ -53,11 +55,11 @@ export default function AdminListings() {
           }}
           className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
         >
-          <option value="">Все</option>
-          <option value="pending">На модерации</option>
-          <option value="approved">Одобрено</option>
-          <option value="rejected">Отклонено</option>
-          <option value="hidden">Скрыто</option>
+          <option value="">{t('admin.moderationAll')}</option>
+          <option value="pending">{t('admin.moderationPending')}</option>
+          <option value="approved">{t('admin.moderationApproved')}</option>
+          <option value="rejected">{t('admin.moderationRejected')}</option>
+          <option value="hidden">{t('admin.moderationHidden')}</option>
         </select>
       </div>
 
@@ -66,7 +68,7 @@ export default function AdminListings() {
           <Spinner />
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-on-surface-variant">Объявлений не найдено</p>
+        <p className="text-sm text-on-surface-variant">{t('admin.listingsEmpty')}</p>
       ) : (
         <div className="glass-panel rounded-xl overflow-hidden divide-y divide-outline-variant/20">
           {items.map((row) => (
@@ -105,7 +107,7 @@ export default function AdminListings() {
           className="text-primary disabled:opacity-40"
           onClick={() => setPage((p) => p - 1)}
         >
-          Назад
+          {t('admin.prev')}
         </button>
         <span className="text-on-surface-variant">{page + 1}</span>
         <button
@@ -114,7 +116,7 @@ export default function AdminListings() {
           className="text-primary disabled:opacity-40"
           onClick={() => setPage((p) => p + 1)}
         >
-          Далее
+          {t('admin.next')}
         </button>
       </div>
     </div>

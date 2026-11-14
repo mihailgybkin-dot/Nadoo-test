@@ -10,7 +10,6 @@ app:
   sms:
     enabled: true
     stub-mode: true
-    stub-code: "123456"
   dev:
     expose-codes: true
   jwt:

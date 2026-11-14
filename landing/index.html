@@ -5,11 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nadoo — зарабатывайте на том, что у вас уже есть</title>
 <meta name="description" content="Nadoo — аренда вещей, задания рядом с домом и семейные поручения в одном приложении.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="legal.css">
+<link rel="preload" href="/assets/fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="legal.css?v=2">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta name="theme-color" content="#0a0a12">
+<link rel="canonical" href="https://nadoo.ru/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nadoo">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://nadoo.ru/">
+<meta property="og:title" content="Nadoo — зарабатывайте на том, что у вас уже есть">
+<meta property="og:description" content="Nadoo — аренда вещей, задания рядом с домом и семейные поручения в одном приложении.">
+<meta property="og:image" content="https://nadoo.ru/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Nadoo — зарабатывайте на том, что у вас уже есть">
+<meta name="twitter:description" content="Nadoo — аренда вещей, задания рядом с домом и семейные поручения в одном приложении.">
+<meta name="twitter:image" content="https://nadoo.ru/assets/og-image.png">
 </head>
 <body>
 
@@ -25,6 +44,7 @@
       <a href="#wallet">Кошелёк</a>
       <a href="#faq">Вопросы</a>
     </nav>
+    <a href="https://app.nadoo.ru" class="btn btn--ghost btn--sm" target="_blank" rel="noopener noreferrer">Веб-версия</a>
     <a href="#download" class="btn btn--primary btn--sm">Скачать</a>
     <button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button>
   </div>
@@ -47,20 +67,20 @@
         <a href="#download" class="btn btn--primary">Начать зарабатывать</a>
         <a href="#how" class="btn btn--ghost">Как это работает</a>
       </div>
-      <p class="hero__micro">Регистрация за 2 минуты по номеру телефона · Бесплатно</p>
+      <p class="hero__micro">Регистрация за 2 минуты · Бесплатно</p>
     </div>
 
     <div class="hero__visual reveal reveal--delay">
       <div class="phone phone--main">
-        <div class="phone__screen"><img src="assets/app-main-promax.png?v=3" alt="Приложение Nadoo — карта заданий и аренды" width="1320" height="2868"></div>
+        <div class="phone__screen"><img src="assets/app-main-promax.webp?v=4" alt="Приложение Nadoo — карта заданий и аренды" width="1320" height="2868"></div>
       </div>
       <div class="float-card float-card--1">
         <span class="float-card__icon float-card__icon--green">✓</span>
-        <div><b>Починить розетку</b><small>+1 200 ₽ в кошелёк</small></div>
+        <div><b>Починить розетку</b><small>оплата в кошельке</small></div>
       </div>
       <div class="float-card float-card--2">
         <span class="float-card__icon float-card__icon--blue">⚡</span>
-        <div><b>Колонка JBL</b><small>сдана · 500 ₽/день</small></div>
+        <div><b>Колонка JBL</b><small>сдана в аренду</small></div>
       </div>
       <div class="float-card float-card--3">
         <span class="float-card__icon float-card__icon--purple">★</span>
@@ -73,10 +93,10 @@
 <!-- ===== STATS ===== -->
 <section class="stats">
   <div class="container stats__grid reveal">
-    <div class="stat"><b>2 мин</b><span>регистрация по телефону</span></div>
-    <div class="stat"><b>500–5000 ₽</b><span>реальный доход в день</span></div>
-    <div class="stat"><b>0 ₽</b><span>комиссия только с успешной сделки</span></div>
-    <div class="stat"><b>Эскроу</b><span>деньги под защитой платформы</span></div>
+    <div class="stat"><b>2 мин</b><span>регистрация</span></div>
+    <div class="stat"><b>Рядом с домом</b><span>можно зарабатывать на небольших поручениях</span></div>
+    <div class="stat"><b>Защита</b><span>Сделки защищены платформой</span></div>
+    <div class="stat"><b>Оплата</b><span>Оплата происходит внутри приложения</span></div>
   </div>
 </section>
 
@@ -89,10 +109,10 @@
       <p>Не нужно искать клиентов в чатах и на разных сайтах. Всё в одном приложении.</p>
     </div>
     <div class="steps">
-      <div class="step reveal"><div class="step__num">1</div><h3>Зарегистрируйтесь</h3><p>По номеру телефона, без паролей и анкет. Две минуты — и вы внутри.</p></div>
+      <div class="step reveal"><div class="step__num">1</div><h3>Зарегистрируйтесь</h3><p>Пройдите стандартную процедуру регистрации. Две минуты — и вы в приложении.</p></div>
       <div class="step reveal"><div class="step__num">2</div><h3>Пройдите верификацию</h3><p>Один документ — и все сделки становятся безопасными для обеих сторон.</p></div>
-      <div class="step reveal"><div class="step__num">3</div><h3>Выберите заработок</h3><p>Сдайте вещь, возьмите задание рядом с домом или поставьте задание ребёнку.</p></div>
-      <div class="step reveal"><div class="step__num">4</div><h3>Получите деньги</h3><p>Оплата приходит в кошелёк Nadoo. Вывод на карту — в пару нажатий.</p></div>
+      <div class="step reveal"><div class="step__num">3</div><h3>Выберите заработок</h3><p>Сдайте вещь, возьмите задание рядом с домом или дайте поручение ребёнку.</p></div>
+      <div class="step reveal"><div class="step__num">4</div><h3>Получите деньги</h3><p>Оплата приходит на Вашу карту. Автовывод на карту — в пару нажатий.</p></div>
     </div>
   </div>
 </section>
@@ -101,7 +121,7 @@
 <section class="section section--feature" id="rent">
   <div class="container feature">
     <div class="feature__media reveal">
-      <img src="assets/illo-rental.png" alt="Вещи для сдачи в аренду — дрель, швейная машинка, велосипед" class="illo">
+      <img src="assets/illo-rental.webp" alt="Вещи для сдачи в аренду — дрель, швейная машинка, велосипед" class="illo">
     </div>
     <div class="feature__text reveal reveal--delay">
       <span class="eyebrow eyebrow--blue">Аренда</span>
@@ -110,11 +130,11 @@
       <ul class="checks checks--blue">
         <li>Сфотографировали — выложили — соседи уже видят на карте</li>
         <li>Депозит и договор подписываются прямо в приложении</li>
-        <li>Деньги замораживаются в безопасной сделке до возврата вещи</li>
+        <li>Сумма залога замораживается до возврата вещи</li>
       </ul>
       <div class="calc">
-        <span class="calc__label">Простая математика</span>
-        <span class="calc__formula">Дрель 600 ₽/день × 10 дней = <b>6 000 ₽</b></span>
+        <span class="calc__label">Как это работает</span>
+        <span class="calc__formula">Выбрали вещь · назначили цену за день · <b>сдали в аренду</b></span>
         <span class="calc__note">Вещь работает, пока вы пьёте чай.</span>
       </div>
       <a href="#download" class="btn btn--blue">Сдать в аренду</a>
@@ -126,7 +146,7 @@
 <section class="section section--feature" id="tasks">
   <div class="container feature feature--reverse">
     <div class="feature__media reveal">
-      <img src="assets/illo-tasks.png" alt="Мастер выполняет задание — починить розетку" class="illo">
+      <img src="assets/illo-tasks.webp" alt="Мастер выполняет задание — починить розетку" class="illo">
     </div>
     <div class="feature__text reveal reveal--delay">
       <span class="eyebrow eyebrow--green">Задание</span>
@@ -139,8 +159,8 @@
       </ul>
       <div class="calc">
         <span class="calc__label">К примеру</span>
-        <span class="calc__formula">3 задания по 800 ₽ в неделю = <b>+9 600 ₽ в месяц</b></span>
-        <span class="calc__note">Неплохая прибавка к пенсии или зарплате.</span>
+        <span class="calc__formula">Выбрали задание рядом · договорились о цене · <b>выполнили</b></span>
+        <span class="calc__note">Стоимость задания указывает заказчик в объявлении.</span>
       </div>
       <a href="#download" class="btn btn--green">Найти задание рядом</a>
     </div>
@@ -150,8 +170,12 @@
 <!-- ===== FAMILY ===== -->
 <section class="section section--feature" id="family">
   <div class="container feature">
-    <div class="feature__media reveal">
-      <img src="assets/illo-family.png?v=2" alt="Ребёнок выполнил семейное задание и получил надлики" class="illo">
+    <div class="feature__media feature__media--family reveal">
+      <img src="assets/illo-family.webp?v=6" alt="Ребёнок выполнил семейное задание и получил надлики" class="illo">
+      <span class="family-illo-patch family-illo-patch--left" aria-hidden="true"></span>
+      <span class="family-illo-patch family-illo-patch--right" aria-hidden="true"></span>
+      <span class="family-illo-patch family-illo-patch--center" aria-hidden="true"></span>
+      <span class="family-illo-toast" aria-hidden="true">Задание<br>готово!</span>
     </div>
     <div class="feature__text reveal reveal--delay">
       <span class="eyebrow eyebrow--purple">Детские задания</span>
@@ -171,16 +195,16 @@
 <section class="section section--feature" id="market">
   <div class="container feature feature--reverse">
     <div class="feature__media reveal">
-      <img src="assets/mascot-fox.png" alt="Маскот Nadoo — лисёнок в Надомаркете" class="illo illo--fox">
+      <img src="assets/mascot-fox.webp" alt="Маскот Nadoo — лисёнок в Надомаркете" class="illo illo--fox">
     </div>
     <div class="feature__text reveal reveal--delay">
       <span class="eyebrow eyebrow--purple">Надомаркет</span>
       <h2>Заработал — <span class="grad grad--purple">выбрал сам</span></h2>
-      <p>За каждое выполненное задание ребёнок получает надлики — внутреннюю валюту Nadoo. В Надомаркете он одевает и прокачивает своего маскота: куртки, кроссовки, наушники.</p>
+      <p>За каждое выполненное задание ребёнок получает надлики — внутреннюю валюту Nadoo. В Надомаркете он одевает и прокачивает своего героя: куртки, кроссовки, наушники.</p>
       <ul class="checks checks--purple">
         <li>Ребёнок видит: усилия → награда. Это не игра, а первый опыт труда</li>
         <li>Свой персонаж растёт вместе с выполненными заданиями</li>
-        <li>Родители спокойны: внутри маркета только косметика для маскота</li>
+        <li>Родители спокойны: внутри маркета только аксессуары для героя</li>
       </ul>
       <a href="#download" class="btn btn--purple">Открыть семейный кабинет</a>
     </div>
@@ -192,7 +216,7 @@
   <div class="container feature">
     <div class="feature__media feature__media--phone reveal">
       <div class="phone phone--tilt">
-        <div class="phone__screen"><img src="assets/app-wallet-promax.png?v=3" alt="Кошелёк Nadoo — баланс, заморозка, вывод" width="1320" height="2868"></div>
+        <div class="phone__screen"><img src="assets/app-wallet-promax.webp?v=4" alt="Кошелёк Nadoo — баланс, заморозка, вывод" width="1320" height="2868"></div>
       </div>
     </div>
     <div class="feature__text reveal reveal--delay">
@@ -205,9 +229,9 @@
         <li>Вывод на банковскую карту в пару нажатий</li>
       </ul>
       <div class="calc">
-        <span class="calc__label">Из жизни</span>
-        <span class="calc__formula">Сдали утюг +600 ₽ · Помогли соседке +500 ₽ → <b>«Вывести»</b></span>
-        <span class="calc__note">И деньги уже на карте.</span>
+        <span class="calc__label">Как это выглядит</span>
+        <span class="calc__formula">Завершили сделку → <b>«Вывести»</b></span>
+        <span class="calc__note">Вывод на указанную банковскую карту.</span>
       </div>
       <a href="#download" class="btn btn--blue">Открыть кошелёк</a>
     </div>
@@ -218,13 +242,12 @@
 <section class="band">
   <div class="container band__inner">
     <div class="band__media reveal">
-      <img src="assets/illo-grandma.png" alt="Бабушка зарабатывает с Nadoo">
+      <img src="assets/illo-grandma.webp" alt="Бабушка пользуется Nadoo">
     </div>
     <div class="band__text reveal reveal--delay">
       <span class="eyebrow">Это для обычных людей</span>
-      <h2>Каждая бабушка может создать себе <span class="grad">дополнительный доход</span></h2>
-      <p>Нине Петровне 67 лет. Она сдаёт швейную машинку соседкам и помогает с покупками два раза в неделю. Итог — <b>+8 000 ₽ к пенсии каждый месяц</b>. Без компьютерных премудростей: телефон, два касания, деньги на карте.</p>
-      <div class="band__quote">«Думала, это всё для молодёжи. А оказалось — нажала две кнопки, и машинка уже зарабатывает» <span>— Нина Петровна, 67 лет</span></div>
+      <h2>Попробовать может <span class="grad">каждый</span></h2>
+      <p>Можно сдать ненужную вещь соседям или помочь с небольшим поручением рядом с домом. Без компьютерных премудростей: телефон, два касания, деньги в кошельке.</p>
     </div>
   </div>
 </section>
@@ -254,37 +277,10 @@
       <h2>Nadoo — не для айтишников. <span class="grad">Для людей</span></h2>
     </div>
     <div class="cards4">
-      <div class="card card--persona reveal"><div class="card__emoji">👵</div><h3>Нина, 67</h3><p class="persona__income">+8 000 ₽/мес</p><p>Сдаёт швейную машинку и помогает соседям с покупками. Лёгкие задания рядом с домом.</p></div>
-      <div class="card card--persona reveal"><div class="card__emoji">👩‍👦</div><h3>Ольга, 38</h3><p class="persona__income">Дети при деле</p><p>Ставит детям задания с наградой. Карманные теперь зарабатываются, а не выдаются.</p></div>
-      <div class="card card--persona reveal"><div class="card__emoji">🔧</div><h3>Сергей, 45</h3><p class="persona__income">+35 000 ₽/мес</p><p>Мастер на все руки. Берёт задания по вечерам и выходным — без посредников.</p></div>
-      <div class="card card--persona reveal"><div class="card__emoji">🏠</div><h3>Артём, 32</h3><p class="persona__income">Экономит время</p><p>Находит исполнителя или нужную вещь на карте за пять минут вместо пяти звонков.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===== REVIEWS ===== -->
-<section class="section" id="reviews">
-  <div class="container">
-    <div class="section__head reveal">
-      <span class="eyebrow">Отзывы</span>
-      <h2>Что говорят <span class="grad">наши люди</span></h2>
-    </div>
-    <div class="reviews">
-      <div class="review reveal">
-        <div class="review__stars">★★★★★</div>
-        <p>«Сдала старую швейную машинку — за месяц вышло 4 800 ₽. Внучка помогла один раз с фотографией, дальше сама. Даже интереснее жить стало».</p>
-        <div class="review__author"><b>Валентина</b><span>68 лет, сдаёт вещи</span></div>
-      </div>
-      <div class="review reveal">
-        <div class="review__stars">★★★★★</div>
-        <p>«Беру по два-три задания в неделю: собрать шкаф, повесить полку. За месяц набежало 11 000 ₽. И всё рядом с домом, не дальше двух остановок».</p>
-        <div class="review__author"><b>Геннадий</b><span>72 года, выполняет задания</span></div>
-      </div>
-      <div class="review reveal">
-        <div class="review__stars">★★★★★</div>
-        <p>«Сын теперь сам просит задания — копит надлики на кроссовки для своего лисёнка. Комната убрана, стихи выучены, а я спокойна».</p>
-        <div class="review__author"><b>Марина</b><span>40 лет, мама двоих</span></div>
-      </div>
+      <div class="card card--persona reveal"><div class="card__emoji">👵</div><h3>Тот, у кого есть вещи</h3><p class="persona__income">Сдаёт в аренду</p><p>Сдаёт швейную машинку или инструмент соседям и помогает с покупками. Лёгкие задания рядом с домом.</p></div>
+      <div class="card card--persona reveal"><div class="card__emoji">👩‍👦</div><h3>Родитель</h3><p class="persona__income">Дети при деле</p><p>Ставит детям задания с наградой. Карманные теперь зарабатываются, а не выдаются.</p></div>
+      <div class="card card--persona reveal"><div class="card__emoji">🔧</div><h3>Мастер</h3><p class="persona__income">Задания рядом</p><p>Мастер на все руки. Берёт задания по вечерам и выходным — без посредников.</p></div>
+      <div class="card card--persona reveal"><div class="card__emoji">🏠</div><h3>Тот, кому нужна помощь</h3><p class="persona__income">Экономит время</p><p>Находит исполнителя или нужную вещь на карте за пять минут вместо пяти звонков.</p></div>
     </div>
   </div>
 </section>
@@ -306,17 +302,17 @@
       <div class="card reveal">
         <h3>Подписка Nadoo</h3>
         <p class="persona__income" style="font-size:1.8rem;margin:12px 0;">199 ₽</p>
-        <p>Фиксированная цена: <b>199 ₽ за 1 месяц</b>. Расширенный лимит публикаций. Оплата через ЮKassa.</p>
+        <p>Фиксированная цена: <b>199 ₽ за 1 месяц</b>. До 10 объявлений в месяц бесплатно на уровне 2, с подпиской лимита публикаций нет. Оплата через Best2Pay.</p>
       </div>
       <div class="card reveal">
-        <h3>Комиссия платформы</h3>
-        <p class="persona__income" style="font-size:1.8rem;margin:12px 0;">10%</p>
-        <p>Фиксированная ставка: <b>10%</b> от суммы успешно завершённой сделки. Пример: сделка <b>1 000 ₽</b> → комиссия <b>100 ₽</b>; сделка <b>5 000 ₽</b> → комиссия <b>500 ₽</b>.</p>
+        <h3>Комиссии платформы</h3>
+        <p class="persona__income" style="font-size:1.4rem;margin:12px 0;">10% + 5%</p>
+        <p>С выплаты арендодателя/исполнителя — <b>10%</b>, сервисный сбор с арендатора/заказчика — <b>5%</b>. Семейные поручения (рубли): <b>6%</b> с родителя, ребёнок получает награду целиком. Залог через Nadoo: сбор за резервирование <b>(4,5% от залога)</b>. Подробнее в <a href="legal/tariffs.html">тарифах</a>.</p>
       </div>
       <div class="card reveal">
         <h3>Пополнение кошелька</h3>
         <p class="persona__income" style="font-size:1.4rem;margin:12px 0;">500 ₽ · 1 000 ₽ · 2 000 ₽ · 5 000 ₽</p>
-        <p>Пользователь выбирает фиксированную сумму и оплачивает через ЮKassa. Минимальная сумма пополнения: <b>50 ₽</b>.</p>
+        <p>Пользователь выбирает фиксированную сумму и оплачивает через Best2Pay. Минимальная сумма пополнения: <b>50 ₽</b>.</p>
       </div>
     </div>
     <p class="reveal" style="margin-top:28px;color:var(--muted);font-size:0.95rem;">
@@ -324,7 +320,8 @@
       <a href="legal/tariffs.html" style="color:var(--cyan);text-decoration:underline;">тарифы</a> ·
       <a href="legal/subscription.html" style="color:var(--cyan);text-decoration:underline;">подписка 199 ₽/мес</a> ·
       <a href="legal/public-offer.html" style="color:var(--cyan);text-decoration:underline;">публичная оферта</a> ·
-      <a href="legal/yookassa.html" style="color:var(--cyan);text-decoration:underline;">оплата через ЮKassa</a>.
+      <a href="legal/yookassa.html" style="color:var(--cyan);text-decoration:underline;">условия оплаты</a> ·
+      <a href="legal/payment-security.html" style="color:var(--cyan);text-decoration:underline;">безопасность платежей</a>.
     </p>
   </div>
 </section>
@@ -338,13 +335,14 @@
     </div>
     <div class="faq reveal">
       <details class="faq__item"><summary>Нужен ли особенный смартфон?</summary><p>Нет. Подойдёт любой современный телефон — Nadoo работает и как приложение, и прямо в браузере. Если телефон показывает фотографии внуков — он справится и с Nadoo.</p></details>
-      <details class="faq__item"><summary>Сложно ли регистрироваться?</summary><p>Введите номер телефона и код из СМС — это всё, две минуты. Для участия в сделках понадобится один раз показать документ — так мы защищаем всех пользователей.</p></details>
-      <details class="faq__item"><summary>Сколько реально можно заработать?</summary><p>Зависит от вас. Одна сданная вещь — 300–1 200 ₽ в день. Пара заданий в неделю — ещё 2 000–5 000 ₽ в месяц. Наши активные пользователи зарабатывают 8 000–35 000 ₽ ежемесячно.</p></details>
-      <details class="faq__item"><summary>Безопасно ли сдавать свои вещи?</summary><p>Да. Арендатор проходит верификацию, подписывает договор и оставляет депозит, который замораживается на платформе. Если что-то пойдёт не так — депозит компенсирует ущерб.</p></details>
+      <details class="faq__item"><summary>Сложно ли регистрироваться?</summary><p>Введите e-mail и код из письма — это всё, две минуты. Для участия в сделках понадобится один раз показать документ — так мы защищаем всех пользователей.</p></details>
+      <details class="faq__item"><summary>Сколько можно заработать?</summary><p>Это зависит от вас: какие вещи вы сдаёте и какие задания берёте. Стоимость аренды и заданий указывают сами пользователи в объявлениях, поэтому гарантировать конкретный доход мы не можем.</p></details>
+      <details class="faq__item"><summary>Безопасно ли сдавать свои вещи?</summary><p>Да. Арендатор проходит верификацию и подписывает договор. Залог можно провести через Nadoo (холд на карте) или наличными вне платформы — если хозяин это разрешил. При наличном залоге Nadoo не холдит деньги и не гарантирует их возврат.</p></details>
       <details class="faq__item"><summary>Как вывести деньги?</summary><p>Откройте «Кошелёк», нажмите «Вывести» и укажите карту. Заработанное с аренды и заданий приходит на ваш баланс сразу после завершения сделки.</p></details>
       <details class="faq__item"><summary>Нужны ли специальные навыки?</summary><p>Нет. Можно только сдавать вещи и вообще ничего не делать руками. А можно брать простые задания: покупки, полив цветов, присмотр за питомцем.</p></details>
       <details class="faq__item"><summary>Можно ли ставить задания внукам?</summary><p>Конечно! Семейные задания работают для любого взрослого и ребёнка в семье. Внук выполняет, вы подтверждаете — он получает деньги и надлики, а вы — убранную квартиру.</p></details>
-      <details class="faq__item"><summary>Сколько берёт платформа?</summary><p>Регистрация — <b>0 ₽</b>. Подписка — <b>199 ₽</b> за месяц. Комиссия с успешной сделки — <b>10%</b> (пример: сделка 1 000 ₽ → комиссия 100 ₽). Подробнее в разделе <a href="#prices">Цены</a> и в <a href="legal/tariffs.html">тарифах</a>.</p></details>
+      <details class="faq__item"><summary>Сколько берёт платформа?</summary><p>Регистрация — <b>0 ₽</b>. Подписка — <b>199 ₽</b>/мес. Аренда и публичные задания: <b>10%</b> с выплаты исполнителю/арендодателю + <b>5%</b> сервисный сбор с заказчика/арендатора. Семейные рублёвые поручения: <b>6%</b> с родителя. Залог через Nadoo: сбор за резервирование <b>max(49 ₽, 4,5%)</b>. Подробнее в <a href="#prices">Ценах</a> и <a href="legal/tariffs.html">тарифах</a>.</p></details>
+      <details class="faq__item"><summary>Как связаться с поддержкой?</summary><p>Основной канал — чат в приложении (кнопка «Написать в поддержку» в профиле или «Позвать поддержку» в чате сделки). Все споры и претензии ведём только там. Если чат недоступен — напишите на <a href="mailto:nadoohelp@mail.ru">nadoohelp@mail.ru</a>.</p></details>
     </div>
   </div>
 </section>
@@ -355,7 +353,7 @@
   <div class="container download__inner">
     <div class="download__text reveal">
       <h2>Начните зарабатывать <span class="grad">уже сегодня</span></h2>
-      <p>Бесплатная регистрация за 2 минуты. Платите только комиссию с успешных сделок — и ни рублём больше.</p>
+      <p>Бесплатная регистрация за 2 минуты. Сервисные сборы — по тарифам, только при реальных сделках и резервировании залога.</p>
       <div class="store-badges">
         <a href="#" class="store-badge" aria-label="Скачать в App Store">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.86-3.08.38-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.38C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.53 4.08ZM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25Z"/></svg>
@@ -369,15 +367,25 @@
           <svg viewBox="8 8 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M30.3133 9.68628C28.6245 8 25.9066 8 20.4786 8H19.5214C14.0894 8 11.3735 8 9.68873 9.68628C8 11.3746 8 14.091 8 19.5199V20.4801C8 25.911 8 28.6274 9.68873 30.3137C11.3755 32 14.0894 32 19.5214 32H20.4786C25.9106 32 28.6245 32 30.3133 30.3137C32 28.6274 32 25.911 32 20.4801V19.5199C32 14.087 32 11.3706 30.3133 9.68628ZM27.977 22.8245C27.977 23.5786 27.2656 24.1327 26.5321 23.9487L26.5281 23.9527L24.9073 23.5486C24.7135 23.4926 24.5756 23.3166 24.5676 23.1145L24.3657 17.1455C24.3058 16.3554 23.7222 15.7253 23.1067 15.5413C23.0747 15.5313 23.0367 15.5413 23.0167 15.5753C22.9948 15.6053 23.0067 15.6473 23.0327 15.6693C23.1826 15.7853 23.6023 16.1674 23.6023 16.8275V24.6308C23.6023 25.3849 22.8868 25.939 22.1534 25.755L20.5066 25.3429C20.3228 25.2789 20.1949 25.1109 20.1909 24.9128L19.989 18.9438C19.9291 18.1537 19.3455 17.5236 18.732 17.3396C18.698 17.3296 18.66 17.3396 18.642 17.3736C18.62 17.4036 18.63 17.4456 18.658 17.4676C18.8059 17.5836 19.2256 17.9657 19.2256 18.6258V26.4291C19.2256 27.1832 18.5141 27.7373 17.7807 27.5533L13.1322 26.3911C12.4846 26.231 12.031 25.6509 12.031 24.9868V17.1715C12.031 16.4194 12.7424 15.8633 13.4759 16.0473L16.4077 16.7775V15.3692C16.4077 14.6171 17.1192 14.061 17.8526 14.245L20.7824 14.9752V13.5669C20.7824 12.8148 21.4939 12.2607 22.2273 12.4427L26.8778 13.6049C27.5254 13.767 27.977 14.3471 27.977 15.0092V22.8245Z"/></svg>
           <span><small>Скачать в</small><b>RuStore</b></span>
         </a>
+        <a
+          href="https://app.nadoo.ru"
+          class="store-badge store-badge--web"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Открыть веб-версию Nadoo"
+        >
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+          <span><small>Открыть в</small><b>WEB version</b></span>
+        </a>
       </div>
       <p class="hero__micro">Или откройте в браузере — без установки</p>
     </div>
     <div class="download__visual reveal reveal--delay">
       <div class="phone phone--small phone--left">
-        <div class="phone__screen"><img src="assets/app-wallet-promax.png?v=3" alt="Кошелёк Nadoo" width="1320" height="2868"></div>
+        <div class="phone__screen"><img src="assets/app-wallet-promax.webp?v=4" alt="Кошелёк Nadoo" width="1320" height="2868"></div>
       </div>
       <div class="phone phone--small phone--right">
-        <div class="phone__screen"><img src="assets/app-main-promax.png?v=3" alt="Главный экран Nadoo" width="1320" height="2868"></div>
+        <div class="phone__screen"><img src="assets/app-main-promax.webp?v=4" alt="Главный экран Nadoo" width="1320" height="2868"></div>
       </div>
     </div>
   </div>
@@ -408,8 +416,9 @@
         <a href="legal/pep.html">Согласие на ПЭП</a>
         <a href="legal/refund-policy.html">Возвраты и споры</a>
         <a href="legal/tariffs.html">Тарифы и комиссии</a>
-        <a href="legal/yookassa.html">Оплата через ЮKassa</a>
-        <a href="legal/index.html">Все документы (22)</a>
+        <a href="legal/yookassa.html">Условия оплаты</a>
+        <a href="legal/payment-security.html">Безопасность платежей</a>
+        <a href="legal/index.html">Все документы (23)</a>
       </nav>
     </div>
     <p class="footer__operator">ИП Губкин Михаил Александрович · ИНН 190402023103 · ОГРНИП 321237500415088</p>
@@ -418,6 +427,7 @@
   </div>
 </footer>
 
-<script src="script.js"></script>
+<script src="script.js?v=2"></script>
+<script src="/cookie-consent.js?v=1" defer></script>
 </body>
 </html>

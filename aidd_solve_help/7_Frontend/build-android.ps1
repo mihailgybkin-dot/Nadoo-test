@@ -21,6 +21,24 @@ if ($LASTEXITCODE -ne 0) { throw "npm install failed: $LASTEXITCODE" }
 
 & (Join-Path $Root 'scripts\ensure-capacitor-api-url.ps1')
 
+# Prod VITE_* (2GIS и др.) из .env.vps, если локальный infra/.env их не задал.
+$vpsEnv = Join-Path $Root 'infra\.env.vps'
+if (Test-Path $vpsEnv) {
+  Get-Content $vpsEnv -Encoding UTF8 | ForEach-Object {
+    $line = $_.Trim()
+    if ($line -eq '' -or $line.StartsWith('#')) { return }
+    $eq = $line.IndexOf('=')
+    if ($eq -lt 1) { return }
+    $k = $line.Substring(0, $eq).Trim()
+    if (-not $k.StartsWith('VITE_')) { return }
+    $cur = [Environment]::GetEnvironmentVariable($k, 'Process')
+    if ($cur -and $cur.Trim()) { return }
+    $v = $line.Substring($eq + 1).Trim().Trim('"').Trim("'")
+    if (-not $v) { return }
+    Set-Item -Path "Env:$k" -Value $v
+  }
+}
+
 Write-Host '=== web:build (frontend) ===' -ForegroundColor Cyan
 & npm run web:build
 if ($LASTEXITCODE -ne 0) { throw "web:build failed: $LASTEXITCODE" }

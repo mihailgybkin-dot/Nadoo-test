@@ -2,6 +2,7 @@ package com.solvehelp.platform.config;
 
 import com.solvehelp.platform.security.JwtAuthFilter;
 import com.solvehelp.platform.security.RateLimitFilter;
+import com.solvehelp.platform.service.SecurityEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +34,7 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final SecurityEventService securityEventService;
 
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
     private String allowedOrigins;
@@ -44,12 +46,22 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        String[] patterns = Arrays.stream(allowedOrigins.split(","))
+        // Capacitor Android (androidScheme=https) → Origin: https://localhost
+        List<String> patterns = new java.util.ArrayList<>(Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .toArray(String[]::new);
+                .toList());
+        for (String nativeOrigin : List.of(
+                "https://localhost",
+                "http://localhost",
+                "capacitor://localhost",
+                "ionic://localhost")) {
+            if (!patterns.contains(nativeOrigin)) {
+                patterns.add(nativeOrigin);
+            }
+        }
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(patterns));
+        config.setAllowedOriginPatterns(patterns);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
@@ -65,15 +77,20 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, authException) -> writeJsonError(
-                                response, HttpServletResponse.SC_UNAUTHORIZED, "unauthorized", "Требуется авторизация"))
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            maybeReportAdminProbe(request);
+                            writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                    "unauthorized", "Требуется авторизация");
+                        })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
                             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                             if (authentication == null || !authentication.isAuthenticated()
                                     || "anonymousUser".equals(authentication.getPrincipal())) {
+                                maybeReportAdminProbe(request);
                                 writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
                                         "unauthorized", "Требуется авторизация");
                             } else {
+                                maybeReportAdminProbe(request);
                                 writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
                                         "forbidden", "Нет доступа");
                             }
@@ -82,6 +99,7 @@ public class SecurityConfig {
                         // Публичный каталог и карта
                         .requestMatchers(HttpMethod.GET, "/rental-listings", "/rental-listings/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/task-listings", "/task-listings/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/rental-listings/*/view", "/task-listings/*/view").permitAll()
                         .requestMatchers(HttpMethod.GET, "/geocode/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/legal/documents").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
@@ -102,13 +120,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/escrow/sber/bootstrap-signup").hasRole("ADMIN")
                         // Webhook платежей (защита — IP/подпись в контроллере)
                         .requestMatchers(HttpMethod.POST, "/payments/yookassa-webhook").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/payments/sber-escrow-webhook").permitAll()
                         .requestMatchers(HttpMethod.POST, "/payments/modulbank-escrow-webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/payments/paygine-escrow-webhook").permitAll()
+                        // Клиентские ошибки UI (с JWT user_id опционален)
+                        .requestMatchers(HttpMethod.POST, "/client-errors").permitAll()
+                        // Рукопожатие игровой комнаты. Детский аккаунт проверяется первым сообщением auth.
+                        .requestMatchers("/rooms", "/rooms/**").permitAll()
                         // Верификационные документы — только через API, не напрямую
                         .requestMatchers(HttpMethod.GET, "/uploads/verification/**").denyAll()
                         // Фото объявлений в <img> без JWT
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
-                        // Админка — только ADMIN
+                        // Админ-дашборд — ADMIN и CEO (только обзор)
+                        .requestMatchers(HttpMethod.GET, "/admin/dashboard").hasAnyRole("ADMIN", "CEO")
+                        // Остальная админка — только ADMIN
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Всё остальное — только с JWT access-токеном
                         .anyRequest().authenticated()
@@ -116,6 +140,33 @@ public class SecurityConfig {
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    private void maybeReportAdminProbe(jakarta.servlet.http.HttpServletRequest request) {
+        try {
+            String path = request.getRequestURI();
+            String ctx = request.getContextPath();
+            if (ctx != null && !ctx.isEmpty() && path.startsWith(ctx)) {
+                path = path.substring(ctx.length());
+            }
+            if (path == null || !path.startsWith("/admin")) {
+                return;
+            }
+            // Админ-UI сам опрашивает бейджи; при протухшем JWT это не «взлом».
+            if ("/admin/dashboard".equals(path) || path.endsWith("/open-count")) {
+                return;
+            }
+            String auth = request.getHeader("Authorization");
+            if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                return;
+            }
+            securityEventService.reportAdminProbe(
+                    path,
+                    RateLimitFilter.clientKey(request),
+                    request.getHeader("User-Agent"));
+        } catch (Exception ignored) {
+            /* ignore */
+        }
     }
 
     private static void writeJsonError(HttpServletResponse response, int status, String error, String message)

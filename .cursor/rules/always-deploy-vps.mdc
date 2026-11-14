@@ -1,0 +1,15 @@
+---
+description: Always deploy changes to VPS immediately after edits
+alwaysApply: true
+---
+
+# Deploy to VPS after changes
+
+After making code, legal, landing, frontend, or backend changes that should be live:
+
+1. Credentials: `landing/deploy/deploy.env` (`VPS_HOST`, `VPS_USER`, `VPS_PASSWORD`, dirs).
+2. Landing / legal HTML → package + upload to `VPS_LANDING_DIR` (Posh-SSH / `deploy-vps.ps1` pattern).
+3. App (backend + frontend) → `landing/deploy/scripts/deploy-lean-app-vps.ps1`.
+4. Do not wait for the user to ask for deploy; run it in the same turn when changes are ready.
+5. Verify live URLs (`https://nadoo.ru/legal/...`, `https://app.nadoo.ru`, health) after deploy.
+6. Never print or commit secrets from `deploy.env` / `.env.vps` in chat unnecessarily.

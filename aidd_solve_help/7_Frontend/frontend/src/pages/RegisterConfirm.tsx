@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { LegalConsentBlock } from '../components/LegalConsentBlock'
 import {
@@ -8,6 +9,7 @@ import {
   registrationConsentsRequiredOk,
   type RegistrationConsents,
 } from '../lib/legalConsents'
+import { trackRegistration } from '../lib/analytics'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
 
@@ -15,6 +17,7 @@ const fieldClass =
   'w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-3 text-sm placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary'
 
 export default function RegisterConfirm() {
+  const { t } = useTranslation()
   const location = useLocation()
   const state = (location.state as {
     email?: string
@@ -46,12 +49,12 @@ export default function RegisterConfirm() {
     e.preventDefault()
     setError('')
     if (!requiredOk) {
-      setError(isChild ? 'Подтвердите ознакомление с политикой конфиденциальности' : 'Подтвердите обязательные согласия')
+      setError(isChild ? t('auth.confirmChildPrivacy') : t('auth.confirmRequiredConsents'))
       return
     }
     const normalized = email.trim().toLowerCase()
     if (!normalized) {
-      setError('Введите email')
+      setError(t('auth.enterEmail'))
       return
     }
     setLoading(true)
@@ -70,10 +73,11 @@ export default function RegisterConfirm() {
       )
       if (data?.access_token) {
         setAuth(data.access_token, normalized, data.refresh_token)
+        trackRegistration()
         navigate('/app/auth/pin-setup', { replace: true, state: { isChild } })
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Неверный или истёкший код'
+      const msg = err instanceof Error ? err.message : t('auth.invalidOrExpiredCode')
       setError(msg)
     } finally {
       setLoading(false)
@@ -83,18 +87,16 @@ export default function RegisterConfirm() {
   return (
     <div className="px-5 pt-6 pb-10 max-w-md mx-auto">
       <div className="glass-panel rounded-xl p-6 space-y-4">
-        <h1 className="headline text-2xl font-extrabold text-on-surface">Подтверждение регистрации</h1>
-        <p className="text-sm text-on-surface-variant">
-          Введите код из письма, отправленного на ваш email. Пароль уже сохранён — дальше войдёте по нему.
-        </p>
+        <h1 className="headline text-2xl font-extrabold text-on-surface">{t('auth.confirmTitle')}</h1>
+        <p className="text-sm text-on-surface-variant">{t('auth.confirmHint')}</p>
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label className="text-xs text-on-surface-variant block mb-1">Имя</label>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.firstName')}</label>
             <input className={fieldClass} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           </div>
 
           <div>
-            <label className="text-xs text-on-surface-variant block mb-1">Email</label>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.email')}</label>
             <input
               type="email"
               required
@@ -106,7 +108,7 @@ export default function RegisterConfirm() {
           </div>
 
           <div>
-            <label className="text-xs text-on-surface-variant block mb-1">Код из письма</label>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.codeFromEmail')}</label>
             <input
               required
               className={`${fieldClass} text-center text-lg tracking-[0.5em] font-bold`}
@@ -128,13 +130,13 @@ export default function RegisterConfirm() {
           )}
 
           <GradientButton variant="cta" fullWidth disabled={loading || !requiredOk} type="submit">
-            {loading ? 'Подтверждаем…' : 'Подтвердить'}
+            {loading ? t('auth.confirming') : t('auth.confirmSubmit')}
           </GradientButton>
         </form>
         <p className="text-center text-sm text-on-surface-variant">
-          Уже регистрировались?{' '}
+          {t('auth.alreadyRegisteredLink')}{' '}
           <Link to="/app/auth/register-request?mode=login" className="text-primary font-semibold">
-            Войти по паролю
+            {t('auth.loginWithPasswordLink')}
           </Link>
         </p>
       </div>

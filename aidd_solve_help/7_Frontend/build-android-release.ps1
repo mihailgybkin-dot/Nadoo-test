@@ -45,7 +45,28 @@ Write-Host '=== npm install (Capacitor root) ===' -ForegroundColor Cyan
 & npm install
 if ($LASTEXITCODE -ne 0) { throw "npm install failed: $LASTEXITCODE" }
 
+& (Join-Path $Root 'scripts\patch-capacitor-webview.ps1') }
+
 & (Join-Path $Root 'scripts\ensure-capacitor-api-url.ps1')
+
+# Подтянуть ключ 2GIS и прочие VITE_* из infra/.env.vps (prod), если ещё не заданы.
+$vpsEnv = Join-Path $Root 'infra\.env.vps'
+if (Test-Path $vpsEnv) {
+  Get-Content $vpsEnv -Encoding UTF8 | ForEach-Object {
+    $line = $_.Trim()
+    if ($line -eq '' -or $line.StartsWith('#')) { return }
+    $eq = $line.IndexOf('=')
+    if ($eq -lt 1) { return }
+    $k = $line.Substring(0, $eq).Trim()
+    if (-not $k.StartsWith('VITE_')) { return }
+    $cur = [Environment]::GetEnvironmentVariable($k, 'Process')
+    if ($cur -and $cur.Trim()) { return }
+    $v = $line.Substring($eq + 1).Trim().Trim('"').Trim("'")
+    if (-not $v) { return }
+    Set-Item -Path "Env:$k" -Value $v
+    Write-Host "  $k from .env.vps=(set)" -ForegroundColor DarkGray
+  }
+}
 
 if (-not $env:VITE_API_BASE_URL) {
   $env:VITE_API_BASE_URL = 'https://api.nadoo.ru'
@@ -54,6 +75,11 @@ if (-not $env:VITE_API_BASE_URL) {
 if (-not $env:VITE_APP_URL) {
   $env:VITE_APP_URL = 'https://app.nadoo.ru'
   Write-Host "=== VITE_APP_URL default: $($env:VITE_APP_URL) ===" -ForegroundColor Cyan
+}
+if (-not $env:VITE_2GIS_MAPS_API_KEY) {
+  Write-Host '=== WARNING: VITE_2GIS_MAPS_API_KEY empty — map will show fallback UI ===' -ForegroundColor Yellow
+} else {
+  Write-Host ("=== VITE_2GIS_MAPS_API_KEY length={0} ===" -f $env:VITE_2GIS_MAPS_API_KEY.Length) -ForegroundColor Cyan
 }
 
 Write-Host '=== web:build (frontend) ===' -ForegroundColor Cyan

@@ -1,19 +1,73 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import fs from 'fs'
 import path from 'path'
 
-export default defineConfig(() => ({
+/** В dev модели комнаты читаются из game-room-demo, в бандл их не кладём. */
+function serveRoomModels(): Plugin {
+  const root = path.resolve(__dirname, '../../../game-room-demo/public/models')
+  return {
+    name: 'serve-room-models',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url || '').split('?')[0]
+        if (!url.startsWith('/models/room/')) return next()
+        const name = path.basename(url)
+        if (!/^[\w.-]+$/.test(name)) return next()
+        const file = path.join(root, name)
+        if (path.dirname(file) !== root || !fs.existsSync(file)) return next()
+        res.setHeader('Content-Type', 'model/gltf-binary')
+        res.setHeader('Cache-Control', 'public, max-age=3600')
+        fs.createReadStream(file).pipe(res)
+      })
+    },
+  }
+}
+
+/** В production-сборке панель имитации СБП не попадает в бандл. */
+function stripSbpTestPanel(mode: string) {
+  const stubId = '\0paygine-sbp-test-stub'
+  return {
+    name: 'strip-sbp-test-panel',
+    enforce: 'pre' as const,
+    resolveId(source: string) {
+      if (mode !== 'production') return null
+      if (source.replace(/\\/g, '/').includes('PaygineSbpTestPanel')) return stubId
+      return null
+    },
+    load(id: string) {
+      if (id !== stubId) return null
+      return 'export function PaygineSbpTestPanel(){return null}\nexport default PaygineSbpTestPanel\n'
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => ({
   /**
    * Всегда `/`: при refresh на `/app/...` относительный `./` резолвит чанки как `/app/assets/...` → 404 и белый экран
    * (Docker :5173, LAN). Capacitor с `server.url` на тот же origin — тоже корректно.
    */
   base: '/',
-  plugins: [react()],
+  plugins: [stripSbpTestPanel(mode), serveRoomModels(), react()],
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
   optimizeDeps: {
     include: ['three', '@react-three/fiber', '@react-three/drei'],
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three') || id.includes('@react-three') || id.includes('node_modules\\three')) {
+            return 'three'
+          }
+          if (id.includes('@2gis/mapgl')) return 'map'
+          if (id.includes('@mantine')) return 'mantine'
+          if (id.includes('@vkid')) return 'vkid'
+        },
+      },
+    },
   },
   server: {
     host: true,
@@ -24,6 +78,7 @@ export default defineConfig(() => ({
       '/v1': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        ws: true,
         timeout: 300_000,
         proxyTimeout: 300_000,
       },

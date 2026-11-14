@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
@@ -28,6 +29,7 @@ function StarRating({ rating }: { rating: number }) {
 }
 
 function ReviewCard({ review, showTarget }: { review: Review; showTarget?: boolean }) {
+  const { t } = useTranslation()
   return (
     <div className="border-b border-white/5 last:border-0 px-md py-3">
       <div className="flex items-start justify-between mb-1">
@@ -37,7 +39,7 @@ function ReviewCard({ review, showTarget }: { review: Review; showTarget?: boole
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-on-surface line-clamp-1">
-              {showTarget ? `Для: ${review.author}` : review.author}
+              {showTarget ? t('reviews.forTarget', { author: review.author }) : review.author}
             </p>
             {review.listing_title && (
               <p className="text-[11px] text-on-surface-variant line-clamp-1">{review.listing_title}</p>
@@ -55,6 +57,7 @@ function ReviewCard({ review, showTarget }: { review: Review; showTarget?: boole
 }
 
 export default function ProfileReviews() {
+  const { t } = useTranslation()
   const [tab, setTab] = useState<'received' | 'left'>('received')
   const [received, setReceived] = useState<Review[]>([])
   const [left, setLeft] = useState<Review[]>([])
@@ -89,27 +92,29 @@ export default function ProfileReviews() {
         <Link
           to="/app/profile"
           className="w-10 h-10 rounded-full flex items-center justify-center text-primary"
-          aria-label="Назад"
+          aria-label={t('reviews.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </Link>
-        <h1 className="headline text-h2 font-extrabold text-on-surface">Отзывы</h1>
+        <h1 className="headline text-h2 font-extrabold text-on-surface">{t('reviews.title')}</h1>
       </div>
 
       <div className="glass-panel rounded-card overflow-hidden">
         <div className="flex border-b border-white/5">
-          {(['received', 'left'] as const).map((t) => (
+          {(['received', 'left'] as const).map((tabKey) => (
             <button
-              key={t}
+              key={tabKey}
               type="button"
-              onClick={() => setTab(t)}
+              onClick={() => setTab(tabKey)}
               className={`flex-1 py-3 text-xs font-bold uppercase tracking-widest transition-colors ${
-                tab === t
+                tab === tabKey
                   ? 'text-secondary border-b-2 border-secondary'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t === 'received' ? `Обо мне (${received.length})` : `Я оставил (${left.length})`}
+              {tabKey === 'received'
+                ? t('reviews.tabReceived', { count: received.length })
+                : t('reviews.tabLeft', { count: left.length })}
             </button>
           ))}
         </div>
@@ -121,7 +126,7 @@ export default function ProfileReviews() {
           <p className="text-sm text-red-400 px-md py-6 text-center">{err}</p>
         ) : list.length === 0 ? (
           <p className="text-sm text-on-surface-variant px-md py-6 text-center">
-            {tab === 'received' ? 'Отзывов пока нет' : 'Вы ещё не оставляли отзывов'}
+            {tab === 'received' ? t('reviews.emptyReceived') : t('reviews.emptyLeft')}
           </p>
         ) : (
           list.map((r) => <ReviewCard key={r.id} review={r} showTarget={tab === 'left'} />)

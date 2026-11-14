@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth, type ApiRequestError } from '../auth'
 import { usePoll } from '../hooks/usePoll'
 import { Icon } from '../ui/Icon'
@@ -18,6 +19,7 @@ import {
   pickLatestTaskDealForListing,
   type DealSummaryLike,
 } from '../lib/taskDealPick'
+import { completedMs, dealHiddenForUser } from '../lib/rentalDealPick'
 import { fetchUserProfiles, type UserProfile } from '../lib/userProfile'
 import {
   ProfileRatingInline,
@@ -75,11 +77,11 @@ function tabFromSearch(raw: string | null): Tab {
   return VALID_TABS.has(mapped) ? mapped : 'active'
 }
 
-const TAB_LABELS: Record<Tab, string> = {
-  mine: 'Ждут отклика',
-  active: 'Активные',
-  completed: 'Завершено',
-  deleted: 'Удаленные',
+const TAB_KEYS: Record<Tab, string> = {
+  mine: 'status.waitingResponse',
+  active: 'status.activePlural',
+  completed: 'status.completed',
+  deleted: 'status.deleted',
 }
 
 const IN_FLIGHT_DEAL_STATUSES = ['draft', 'active', 'pending_confirmation', 'pending_payment'] as const
@@ -157,41 +159,58 @@ function isActiveListing(
 function isCompletedListing(t: TaskListing, meId: string | null, deals: TaskDeal[]): boolean {
   if (isInactiveListing(t, meId, deals)) return false
   const cid = (t.customer_id ?? '').trim()
+  const visibleCompleted = deals.some((d) => {
+    if (!eqUuid(d.task_listing_id, t.id)) return false
+    if ((d.status ?? '').trim().toLowerCase() !== 'completed') return false
+    if (meId && dealHiddenForUser(d, meId)) return false
+    return true
+  })
+  if (visibleCompleted) return true
   const latest = pickLatestTaskDealForListing(deals, t.id, cid, meId)
-  if ((latest?.status ?? '').trim().toLowerCase() === 'completed') return true
+  if ((latest?.status ?? '').trim().toLowerCase() === 'completed') {
+    if (meId && latest && dealHiddenForUser(latest, meId)) return false
+    return true
+  }
   const st = (t.listing_status ?? '').trim().toLowerCase()
   const ar = (t.archived_reason ?? '').trim().toLowerCase()
-  return st === 'archived' && ar === 'completed'
+  if (st === 'archived' && ar === 'completed') {
+    if (meId && deals.some((d) => eqUuid(d.task_listing_id, t.id) && dealHiddenForUser(d, meId))) {
+      return false
+    }
+    return true
+  }
+  return false
 }
 
-function taskTitle(description: string | null | undefined): string {
+function taskTitle(description: string | null | undefined, fallback: string): string {
   const raw = description == null ? '' : String(description)
-  return (raw || '').split('\n')[0].replace(/^Название:\s*/i, '').trim() || 'Задание'
+  return (raw || '').split('\n')[0].replace(/^Название:\s*/i, '').trim() || fallback
 }
 
-function listingBadgeWhenNoDeal(tab: Tab, t: TaskListing): { label: string; tone: Parameters<typeof Badge>[0]['tone'] } {
+function listingBadgeWhenNoDeal(tab: Tab, t: TaskListing, tr: (k: string) => string): { label: string; tone: Parameters<typeof Badge>[0]['tone'] } {
   if (tab === 'deleted') {
     const ar = (t.archived_reason ?? '').trim().toLowerCase()
-    if (ar === 'completed') return { label: 'Завершено', tone: 'success' }
-    if (ar === 'cancelled') return { label: 'Отменено', tone: 'danger' }
-    return { label: 'Скрыто', tone: 'neutral' }
+    if (ar === 'completed') return { label: tr('status.completed'), tone: 'success' }
+    if (ar === 'cancelled') return { label: tr('status.cancelled'), tone: 'danger' }
+    return { label: tr('status.hidden'), tone: 'neutral' }
   }
-  return { label: 'Открыто', tone: 'info' }
+  return { label: tr('status.open'), tone: 'info' }
 }
 
-function dealStatusLabel(status: string): { label: string; tone: Parameters<typeof Badge>[0]['tone'] } {
+function dealStatusLabel(status: string, tr: (k: string) => string): { label: string; tone: Parameters<typeof Badge>[0]['tone'] } {
   switch (status) {
-    case 'active': return { label: 'Активно', tone: 'info' }
-    case 'pending_confirmation': return { label: 'Подтверждение', tone: 'warning' }
-    case 'pending_payment': return { label: 'Оплата', tone: 'warning' }
-    case 'completed': return { label: 'Завершено', tone: 'success' }
-    case 'draft': return { label: 'Черновик', tone: 'neutral' }
-    case 'cancelled': return { label: 'Отменено', tone: 'danger' }
+    case 'active': return { label: tr('status.active'), tone: 'info' }
+    case 'pending_confirmation': return { label: tr('status.confirmation'), tone: 'warning' }
+    case 'pending_payment': return { label: tr('status.payment'), tone: 'warning' }
+    case 'completed': return { label: tr('status.completed'), tone: 'success' }
+    case 'draft': return { label: tr('status.draft'), tone: 'neutral' }
+    case 'cancelled': return { label: tr('status.cancelled'), tone: 'danger' }
     default: return { label: status, tone: 'neutral' }
   }
 }
 
 export default function TaskListings() {
+  const { t: tr } = useTranslation()
   const { token } = useAuth()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -300,7 +319,7 @@ export default function TaskListings() {
 
   const withdrawExecutorResponse = async (listingId: string) => {
     if (!token) return
-    if (!window.confirm('Отозвать отклик? Заказчик больше не увидит вас в списке откликнувшихся.')) return
+    if (!window.confirm(tr('tasks.withdrawConfirm'))) return
     setExecutorWithdrawBusyId(listingId)
     setExecutorWithdrawErr(null)
     try {
@@ -316,11 +335,11 @@ export default function TaskListings() {
     } catch (e) {
       const ae = e as ApiRequestError
       if (ae.status === 409) {
-        setExecutorWithdrawErr('Нельзя отозвать: по заданию уже есть активная сделка с вами как исполнителем.')
+        setExecutorWithdrawErr(tr('tasks.withdrawHasDeal'))
       } else if (ae.status === 404) {
-        setExecutorWithdrawErr('Отклик не найден или объявление уже недоступно.')
+        setExecutorWithdrawErr(tr('tasks.withdrawNotFound'))
       } else {
-        setExecutorWithdrawErr(e instanceof Error ? e.message : 'Не удалось отозвать отклик')
+        setExecutorWithdrawErr(e instanceof Error ? e.message : tr('tasks.withdrawFail'))
       }
     } finally {
       setExecutorWithdrawBusyId(null)
@@ -379,8 +398,21 @@ export default function TaskListings() {
           return hiddenMine
         case 'active':
           return meId ? personal.filter((t) => isActiveListing(t, meId, deals, respondedIdSet)) : []
-        case 'completed':
-          return personal.filter((t) => isCompletedListing(t, meId, deals))
+        case 'completed': {
+          const completed = personal.filter((t) => isCompletedListing(t, meId, deals))
+          const listingTime = (listingId: string) => {
+            let best = 0
+            for (const d of deals) {
+              if (!eqUuid(d.task_listing_id, listingId)) continue
+              if (d.status !== 'completed' && d.status !== 'cancelled') continue
+              if (meId && dealHiddenForUser(d, meId)) continue
+              best = Math.max(best, completedMs(d))
+            }
+            return best
+          }
+          completed.sort((a, b) => listingTime(b.id) - listingTime(a.id))
+          return completed
+        }
         default:
           return meId ? personal.filter((t) => isActiveListing(t, meId, deals, respondedIdSet)) : []
       }
@@ -388,7 +420,7 @@ export default function TaskListings() {
     if (!q) return list
     return list.filter((t) => {
       const desc = t.description ?? ''
-      return taskTitle(desc).toLowerCase().includes(q) || desc.toLowerCase().includes(q)
+      return taskTitle(desc, tr('task.fallbackTitle')).toLowerCase().includes(q) || desc.toLowerCase().includes(q)
     })
   }, [tab, token, allOpen, mine, hiddenMine, responded, deals, search, dealTaskListings, meId, respondedIdSet])
 
@@ -431,7 +463,7 @@ export default function TaskListings() {
     if (!q) return [...prepend, ...base]
     const matches = (t: TaskListing) => {
       const desc = t.description ?? ''
-      return taskTitle(desc).toLowerCase().includes(q) || desc.toLowerCase().includes(q)
+      return taskTitle(desc, tr('task.fallbackTitle')).toLowerCase().includes(q) || desc.toLowerCase().includes(q)
     }
     const filteredPrepend = prepend.filter(matches)
     return filteredPrepend.length ? [...filteredPrepend, ...base] : base
@@ -575,7 +607,7 @@ export default function TaskListings() {
         return rest
       })
     } catch (e) {
-      setSelectionBarError(e instanceof Error ? e.message : 'Не удалось выбрать исполнителя')
+      setSelectionBarError(e instanceof Error ? e.message : tr('tasks.selectExecutorFail'))
     } finally {
       setSelectingExecutor(null)
     }
@@ -591,16 +623,31 @@ export default function TaskListings() {
 
   const visibleTabs: Tab[] = token ? ['mine', 'active', 'completed', 'deleted'] : []
 
-  const deleteCompletedListing = async (listingId: string) => {
-    if (!window.confirm('Удалить объявление? Оно переместится во вкладку «Удаленные».')) return
+  const deleteCompletedListing = async (listingId: string, dealId?: string | null) => {
+    if (!window.confirm(tr('tasks.deleteConfirm'))) return
     setCardDeleteError(null)
     setCardDeleteBusyId(listingId)
     try {
-      await api.delete(`/v1/task-listings/${listingId}`)
+      const finishedId =
+        dealId ||
+        deals.find(
+          (d) =>
+            eqUuid(d.task_listing_id, listingId) &&
+            (d.status ?? '').trim().toLowerCase() === 'completed' &&
+            !dealHiddenForUser(d, meId),
+        )?.id
+      if (finishedId) {
+        try {
+          await api.post(`/v1/deals/${finishedId}/hide-from-list`, {})
+        } catch {
+          await api.delete(`/v1/task-listings/${listingId}`)
+        }
+      } else {
+        await api.delete(`/v1/task-listings/${listingId}`)
+      }
       await loadAll()
-      pickTab('deleted')
     } catch (e) {
-      setCardDeleteError(e instanceof Error ? e.message : 'Не удалось удалить задание')
+      setCardDeleteError(e instanceof Error ? e.message : tr('tasks.deleteFail'))
     } finally {
       setCardDeleteBusyId(null)
     }
@@ -629,7 +676,7 @@ export default function TaskListings() {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Поиск заданий или услуг..."
+          placeholder={tr('tasks.searchPlaceholder')}
           className="bg-transparent border-none outline-none focus:ring-0 text-sm w-full text-on-surface placeholder:text-on-surface-variant/50"
         />
         {search && (
@@ -637,7 +684,7 @@ export default function TaskListings() {
             type="button"
             onClick={() => setSearch('')}
             className="text-on-surface-variant text-xl leading-none ml-1"
-            aria-label="Очистить"
+            aria-label={tr('common.clear')}
           >×</button>
         )}
       </div>
@@ -653,7 +700,7 @@ export default function TaskListings() {
               tab === t ? 'text-on-surface neon-border-active' : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            {TAB_LABELS[t]}
+            {tr(TAB_KEYS[t])}
           </button>
         ))}
       </div>
@@ -668,7 +715,7 @@ export default function TaskListings() {
               leftIcon={<Icon name="add" size={16} />}
               type="button"
             >
-              Новое задание
+              {tr('task.newTask')}
             </GradientButton>
           </Link>
         </div>
@@ -681,13 +728,11 @@ export default function TaskListings() {
         <div className="glass-panel rounded-card p-lg text-center space-y-2">
           <Icon name="inbox" size={42} className="text-on-surface-variant/40 mx-auto" />
           <p className="text-sm text-on-surface-variant">
-            {!token && 'Войдите, чтобы видеть свои задания и отклики. Каталог на карте доступен без регистрации.'}
-            {tab === 'mine' &&
-              'Здесь ваши объявления, на которые ещё никто не откликнулся.'}
-            {tab === 'active' &&
-              'Нет активных заданий: откликов, выбора исполнителя или сделок в работе.'}
-            {tab === 'completed' && 'Нет завершённых сделок и архивных заданий с исходом «выполнено».'}
-            {tab === 'deleted' && 'Нет удалённых объявлений.'}
+            {!token && tr('tasks.guestHint')}
+            {tab === 'mine' && tr('tasks.emptyMine')}
+            {tab === 'active' && tr('tasks.emptyActive')}
+            {tab === 'completed' && tr('tasks.emptyCompleted')}
+            {tab === 'deleted' && tr('tasks.emptyDeleted')}
           </p>
         </div>
       ) : (
@@ -695,11 +740,11 @@ export default function TaskListings() {
           {listingsRows.map((t) => {
             const tMerged: TaskListing = { ...t, ...(listingSelectionExtras[t.id] ?? {}) }
             const d = dealForListing(t)
-            const status = d ? dealStatusLabel(d.status ?? '') : null
-            const title = taskTitle(t.description)
+            const status = d ? dealStatusLabel(d.status ?? '', tr) : null
+            const title = taskTitle(t.description, tr('task.fallbackTitle'))
             const preview = t.primary_image_url || t.primaryImageUrl
             const selectionCd = formatExecutorSelectionCountdown(tMerged.executor_selection_deadline_at, selectionClock)
-            const noDealBadge = listingBadgeWhenNoDeal(tab, t)
+            const noDealBadge = listingBadgeWhenNoDeal(tab, t, tr)
             return (
               <article
                 key={t.id}
@@ -724,7 +769,8 @@ export default function TaskListings() {
                       )}
                       {t.child_friendly && (
                         <p className="text-[11px] text-tertiary font-bold uppercase tracking-wider mt-1">
-                          Семейное {t.min_age ? `· от ${t.min_age} лет` : ''}
+                          {tr('task.familyLabel')}
+                          {t.min_age ? ` ${tr('task.familyMinAge', { age: t.min_age })}` : ''}
                         </p>
                       )}
                     </div>
@@ -737,7 +783,7 @@ export default function TaskListings() {
                 </div>
                 <div className="flex justify-between items-center pt-xs">
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">Вознаграждение</span>
+                    <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">{tr('task.reward')}</span>
                     <span className="headline text-xl font-extrabold text-primary">
                       {Number(t.reward_amount ?? 0).toLocaleString('ru-RU')} ₽
                     </span>
@@ -747,7 +793,7 @@ export default function TaskListings() {
                     onClick={() => navigate(`/app/tasks/${t.id}`)}
                     className="bg-primary/20 text-primary font-bold text-xs px-lg py-sm rounded-lg active:scale-95 transition-all hover:bg-primary/30"
                   >
-                    Подробнее
+                    {tr('task.detailsBtn')}
                   </button>
                 </div>
 
@@ -769,11 +815,10 @@ export default function TaskListings() {
                     <div className="rounded-inner border border-outline-variant/40 bg-surface-container-high px-3 py-3 space-y-2">
                       <ExecutorChoiceTimerStrip countdownText={selectionCd} />
                       <p className="text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">
-                        Ожидание заказчика
+                        {tr('task.waitCustomerTitle')}
                       </p>
                       <p className="text-xs text-on-surface leading-snug">
-                        Как только заказчик выберет вас исполнителем, это задание автоматически появится во вкладке{' '}
-                        <span className="font-bold text-primary">«Активные»</span>, и вы сможете продолжить по сделке.
+                        {tr('task.waitCustomerHint', { activeTab: tr('task.tabActiveQuoted') })}
                       </p>
                       {executorWithdrawErr ? (
                         <p className="text-xs text-danger font-medium">{executorWithdrawErr}</p>
@@ -783,7 +828,7 @@ export default function TaskListings() {
                         onClick={() => void openExecutorChatWithCustomer(t.id)}
                         className="w-full rounded-lg border border-outline-variant/50 bg-surface-container-high py-2.5 text-sm font-bold text-on-surface"
                       >
-                        Чат с заказчиком
+                        {tr('task.chatWithCustomer')}
                       </button>
                       <button
                         type="button"
@@ -791,7 +836,7 @@ export default function TaskListings() {
                         onClick={() => withdrawExecutorResponse(t.id)}
                         className="w-full text-center text-[11px] font-semibold leading-snug text-on-surface-variant border border-outline-variant/50 rounded-lg px-3 py-2 hover:bg-background/40 disabled:opacity-50 whitespace-normal break-words"
                       >
-                        {executorWithdrawBusyId === t.id ? 'Отзыв…' : 'Отказаться от отклика'}
+                        {executorWithdrawBusyId === t.id ? tr('tasks.withdrawBusy') : tr('tasks.withdraw')}
                       </button>
                     </div>
                   )}
@@ -810,19 +855,19 @@ export default function TaskListings() {
                       {listingChatsById[t.id] === undefined ? (
                         <div className="flex items-center justify-center gap-2 py-4 text-on-surface-variant text-xs">
                           <Spinner />
-                          Загрузка откликов…
+                          {tr('task.loadingResponses')}
                         </div>
                       ) : (listingChatsById[t.id]?.length ?? 0) === 0 ? (
                         <p className="text-xs text-on-surface-variant py-2">
-                          Пока никто не откликнулся. Обновите список позже или откройте страницу задания.
+                          {tr('task.noResponsesYet')}
                         </p>
                       ) : (
                         <>
                           <ExecutorChoiceTimerStrip countdownText={selectionCd} />
                           <p className="text-[11px] text-on-surface-variant leading-snug">
                             {selectionCd
-                              ? 'Подтвердите исполнителя — у вас ограниченное время на выбор (см. таймер выше).'
-                              : 'Подтвердите исполнителя. После первого отклика сервер задаёт срок выбора (~30 мин.).'}
+                              ? tr('task.confirmExecutorTimed')
+                              : tr('task.confirmExecutorDefault')}
                           </p>
                           {selectionBarError ? (
                             <p className="text-xs text-danger">{selectionBarError}</p>
@@ -835,7 +880,7 @@ export default function TaskListings() {
                               id: row.responder_id,
                               first_name: '',
                               last_name: '',
-                              display_name: 'Исполнитель',
+                              display_name: tr('task.executor'),
                             }
                             const p = prof ?? fallbackProfile
                             return (
@@ -854,7 +899,7 @@ export default function TaskListings() {
                                   )}
                                   <div className="min-w-0 flex-1">
                                     <p className="text-xs font-semibold text-on-surface truncate leading-tight">
-                                      {prof ? profileFullName(prof) : 'Загрузка…'}
+                                      {prof ? profileFullName(prof) : tr('task.loading')}
                                     </p>
                                     <div className="mt-0.5">
                                       <ProfileRatingInline avg={p.rating_avg} count={p.rating_count} />
@@ -867,7 +912,7 @@ export default function TaskListings() {
                                     onClick={() => navigate(`/app/chats/${row.chat_id}`)}
                                     className="text-center text-[11px] font-semibold leading-snug text-primary px-2 py-1.5 rounded-lg border border-primary/30 whitespace-normal break-words max-w-full"
                                   >
-                                    Чат
+                                    {tr('task.chatShort')}
                                   </button>
                                   <button
                                     type="button"
@@ -875,7 +920,7 @@ export default function TaskListings() {
                                     onClick={() => void selectExecutorOnCard(t.id, row.responder_id)}
                                     className="text-center text-[11px] font-semibold leading-snug px-2 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white disabled:opacity-50 whitespace-normal break-words max-w-full"
                                   >
-                                    {selectingExecutor === selKey ? '…' : 'Выбрать'}
+                                    {selectingExecutor === selKey ? '…' : tr('task.select')}
                                   </button>
                                 </div>
                               </div>
@@ -918,30 +963,31 @@ export default function TaskListings() {
                       onClick={() => void deleteCompletedListing(t.id)}
                       className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                     >
-                      {cardDeleteBusyId === t.id ? '…' : 'Удалить'}
+                      {cardDeleteBusyId === t.id ? '…' : tr('common.delete')}
                     </button>
                   </div>
                 )}
 
                 {tab === 'completed' &&
                   meId &&
-                  eqUuid(tMerged.customer_id, meId) &&
-                  isCompletedListing(tMerged, meId, deals) && (
+                  (eqUuid(tMerged.customer_id, meId) || (d && eqUuid(d.executor_id, meId))) && (
                   <div className="flex flex-wrap gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(t.id)}`)}
-                      className="px-3 py-2 rounded-lg bg-primary/20 border border-primary/35 text-primary text-[11px] font-bold uppercase tracking-widest active:scale-[0.98]"
-                    >
-                      Опубликовать повторно
-                    </button>
+                    {eqUuid(tMerged.customer_id, meId) && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(t.id)}`)}
+                        className="px-3 py-2 rounded-lg bg-primary/20 border border-primary/35 text-primary text-[11px] font-bold uppercase tracking-widest active:scale-[0.98]"
+                      >
+                        {tr('create.republishBtn')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={cardDeleteBusyId === t.id}
-                      onClick={() => void deleteCompletedListing(t.id)}
+                      onClick={() => void deleteCompletedListing(t.id, d?.id)}
                       className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                     >
-                      {cardDeleteBusyId === t.id ? '…' : 'Удалить'}
+                      {cardDeleteBusyId === t.id ? '…' : tr('common.delete')}
                     </button>
                   </div>
                 )}
@@ -966,9 +1012,9 @@ export default function TaskListings() {
 
       {!token && (
         <div className="glass-panel rounded-card p-md text-center text-sm text-on-surface-variant">
-          Войдите, чтобы откликаться, создавать задания и видеть свои сделки.
+          {tr('task.guestActionHint')}
           <Link to="/app/auth/register-request" className="block mt-2 text-primary font-bold">
-            Зарегистрироваться →
+            {tr('task.guestRegisterLink')}
           </Link>
         </div>
       )}

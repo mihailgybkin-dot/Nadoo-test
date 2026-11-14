@@ -6,9 +6,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -31,6 +33,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByPhone(String phone);
     java.util.List<User> findByParentId(UUID parentId);
 
+    java.util.List<User> findByRole(String role);
+
+    Optional<User> findFirstByRoleOrderByRegisteredAtAsc(String role);
+
     Optional<User> findByChildPublicId(String childPublicId);
 
     boolean existsByParentId(UUID parentId);
@@ -40,6 +46,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     long countByRegisteredAtGreaterThanEqual(Instant from);
 
     long countByAccountStatus(String accountStatus);
+
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("UPDATE User u SET u.lastSeenAt = :now WHERE u.id = :id "
+            + "AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :threshold)")
+    int touchLastSeenIfStale(@Param("id") UUID id,
+                             @Param("now") Instant now,
+                             @Param("threshold") Instant threshold);
+
+    long countByLastSeenAtGreaterThanEqual(Instant from);
 
     @Query("SELECT u FROM User u WHERE "
             + "(:q IS NULL OR :q = '' OR "

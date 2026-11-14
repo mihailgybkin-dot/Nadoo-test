@@ -52,7 +52,7 @@ public class ConsentService {
 
     /** Актуальная версия пакета документов (legal/source/build_legal_pack.py). */
 
-    public static final String DOCS_VERSION = "1.1";
+    public static final String DOCS_VERSION = "2.1";
 
 
 
@@ -88,13 +88,15 @@ public class ConsentService {
 
             Map.of("type", "refund_policy", "version", DOCS_VERSION, "title", "Политика возвратов, отмен и споров", "url", "/legal/15_refund_policy.pdf"),
 
-            Map.of("type", "deposit_rules", "version", DOCS_VERSION, "title", "Порядок работы депозита и выплат", "url", "/legal/16_deposit_rules.pdf"),
+            Map.of("type", "deposit_rules", "version", DOCS_VERSION, "title", "Порядок работы залога, расчётов и выплат", "url", "/legal/16_deposit_rules.pdf"),
 
             Map.of("type", "tariffs", "version", DOCS_VERSION, "title", "Тарифы, лимиты и комиссии", "url", "/legal/17_tariffs.pdf"),
 
             Map.of("type", "subscription_terms", "version", DOCS_VERSION, "title", "Условия подписки Nadoo (199 ₽/мес)", "url", "/legal/18_subscription_terms.pdf"),
 
-            Map.of("type", "yookassa_terms", "version", DOCS_VERSION, "title", "Условия оплаты через ЮKassa", "url", "/legal/19_yookassa_terms.pdf"),
+            Map.of("type", "yookassa_terms", "version", DOCS_VERSION, "title", "Условия оплаты через платёжного партнёра", "url", "/legal/19_yookassa_terms.pdf"),
+
+            Map.of("type", "payment_security_policy", "version", DOCS_VERSION, "title", "Политика безопасности платежей", "url", "/legal/payment-security.html"),
 
             Map.of("type", "rental_contract_template", "version", DOCS_VERSION, "title", "Типовой договор аренды", "url", "/legal/20_rental_contract_template.pdf"),
 

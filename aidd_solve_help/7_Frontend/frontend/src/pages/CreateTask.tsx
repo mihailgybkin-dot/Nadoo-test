@@ -1,26 +1,29 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, type ApiRequestError } from '../auth'
 import { Icon } from '../ui/Icon'
 import { GradientButton } from '../ui/GradientButton'
 import { Spinner } from '../ui/Spinner'
 import { ListingPublishGuard } from '../components/ListingPublishGuard'
+import { usePayoutMethodPicker } from '../components/PayoutMethodPicker'
 import { getCurrentMapPosition } from '../lib/nativeGeo'
 import { MapPicker } from '../components/map/MapPicker'
 import { AddressSuggestInput } from '../components/AddressSuggestInput'
 import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2gis'
-import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst } from '../lib/rentalPreviewUrl'
-import { ensureWalletBalanceAtLeast } from '../lib/walletGuard'
+import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
+import { submitPaygineAutoPost } from '../lib/paygineAutoPost'
+import { taskPayQuote } from '../lib/paygineEconomics'
 
 const CATEGORIES = [
-  { value: 'repair', emoji: '🔨', label: 'Ремонт' },
-  { value: 'driver', emoji: '🚗', label: 'Водитель' },
-  { value: 'cleaning', emoji: '🧹', label: 'Уборка' },
-  { value: 'moving', emoji: '📦', label: 'Переезд' },
-  { value: 'it', emoji: '💻', label: 'IT' },
-  { value: 'elderly', emoji: '👴', label: 'Уход' },
-  { value: 'garden', emoji: '🌿', label: 'Сад' },
-  { value: 'other', emoji: '📋', label: 'Другое' },
+  { value: 'repair', emoji: '🔨', labelKey: 'categories.repair' },
+  { value: 'driver', emoji: '🚗', labelKey: 'categories.driver' },
+  { value: 'cleaning', emoji: '🧹', labelKey: 'categories.cleaning' },
+  { value: 'moving', emoji: '📦', labelKey: 'categories.moving' },
+  { value: 'it', emoji: '💻', labelKey: 'task.catIT' },
+  { value: 'elderly', emoji: '👴', labelKey: 'categories.elderly' },
+  { value: 'garden', emoji: '🌿', labelKey: 'categories.garden' },
+  { value: 'other', emoji: '📋', labelKey: 'categories.other' },
 ]
 
 const fieldClass =
@@ -63,6 +66,7 @@ function cleanUserDescription(description: string): string {
 }
 
 export default function CreateTask({ editId = null }: { editId?: string | null }) {
+  const { t: tr } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const republishId = useMemo(() => {
@@ -80,6 +84,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
   const [category, setCategory] = useState<string>('other')
   const [assignmentMode, setAssignmentMode] = useState<'first' | 'choose'>('first')
   const [rewardStr, setRewardStr] = useState<string>('500')
+  const [payMethod, setPayMethod] = useState<'sbp' | 'card'>('sbp')
   const [latitude, setLatitude] = useState<number>(55.7558)
   const [longitude, setLongitude] = useState<number>(37.6173)
   const [city, setCity] = useState<string>('')
@@ -96,6 +101,10 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadedEdit, setLoadedEdit] = useState(false)
+  const payout = usePayoutMethodPicker({
+    required: !editId,
+    onError: (msg) => setError(msg),
+  })
 
   const draftKey = useMemo(() => {
     if (editId) return `nadoo_draft_edit_task_${editId}`
@@ -221,8 +230,8 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
           e instanceof Error
             ? e.message
             : republishId
-              ? 'Не удалось загрузить объявление для повторной публикации'
-              : 'Не удалось загрузить задание для редактирования',
+              ? tr('create.loadRepublishFail')
+              : tr('create.loadTaskEditFail'),
         )
       } finally {
         setLoadedEdit(true)
@@ -281,7 +290,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
     const picked: File[] = []
     for (let i = 0; i < list.length; i++) picked.push(list[i])
     setFiles((prev) => {
-      const cap = Math.max(0, 6 - existingMediaUrls.length)
+      const cap = Math.max(0, MAX_LISTING_MEDIA - existingMediaUrls.length)
       const next = [...prev, ...picked]
       return next.slice(0, cap)
     })
@@ -295,7 +304,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
       return await Promise.race([
         p,
         new Promise<T>((_, rej) => {
-          id = setTimeout(() => rej(new Error(`Таймаут: ${label}`)), ms)
+          id = setTimeout(() => rej(new Error(tr('create.timeout', { label }))), ms)
         }),
       ])
     } finally {
@@ -306,19 +315,19 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !description.trim()) {
-      setError('Заполните название и описание задания')
+      setError(tr('create.fillTitleDescTask'))
       return
     }
     const reward = Number(rewardStr)
     if (!Number.isFinite(reward) || reward <= 0) {
-      setError('Укажите награду больше 0 ₽')
+      setError(tr('create.rewardRequired'))
       return
     }
     setError(null)
     setBusy(true)
     try {
-      if (!editId) {
-        await ensureWalletBalanceAtLeast(reward, 'опубликовать задание')
+      if (!(await payout.ensurePrimary())) {
+        return
       }
       const prevMediaCount = existingMediaUrls.length
       const media_urls: string[] = [...existingMediaUrls]
@@ -330,7 +339,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
           const up = await withTimeout(
             api.postForm<{ url?: string }>('/v1/upload', fd),
             45_000,
-            'загрузка файла',
+            tr('create.uploadingFile'),
           )
           if (up && up.url) media_urls.push(up.url)
         } catch (uErr) {
@@ -341,7 +350,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
       }
       if (files.length > 0 && media_urls.length === prevMediaCount) {
         const extra = uploadErrors.length ? ` (${uploadErrors[0]})` : ''
-        setError(`Не удалось загрузить фото/видео${extra}`)
+        setError(`${tr('create.uploadMediaFail')}${extra}`)
         return
       }
       const primaryPick =
@@ -373,26 +382,43 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             ...(mediaOrdered.length ? { primary_image_url: primaryOut } : {}),
           }),
           30_000,
-          'обновление задания',
+          tr('create.updatingTask'),
         )
       } else {
-        await withTimeout(
-          api.post('/v1/task-listings', {
+        const created = await withTimeout(
+          api.post<{
+            confirmation_url?: string
+            paygine_auto_post?: { action?: string; fields?: Record<string, string> }
+            charged?: boolean
+          }>('/v1/task-listings', {
             description: mergedDescription,
             latitude,
             longitude,
             reward_amount: reward,
+            pay_method: payMethod,
             ...(mediaOrdered.length ? { media_urls: mediaOrdered, primary_image_url: primaryOut } : {}),
           }),
           30_000,
-          'публикация задания',
+          tr('create.publishingTask'),
         )
+        try { sessionStorage.removeItem(draftKey) } catch { /* ignore */ }
+        if (created?.charged) {
+          navigate('/app/tasks?tab=mine')
+          return
+        }
+        if (submitPaygineAutoPost(created?.paygine_auto_post)) {
+          return
+        }
+        if (created?.confirmation_url) {
+          window.location.href = created.confirmation_url
+          return
+        }
       }
       try { sessionStorage.removeItem(draftKey) } catch { /* ignore */ }
       navigate('/app/tasks?tab=mine')
     } catch (err) {
       const e2 = err as ApiRequestError
-      setError(e2 instanceof Error ? e2.message : (editId ? 'Не удалось обновить задание' : 'Не удалось создать задание'))
+      setError(e2 instanceof Error ? e2.message : (editId ? tr('create.updateTaskFail') : tr('create.createTaskFail')))
     } finally {
       setBusy(false)
     }
@@ -405,12 +431,12 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
           type="button"
           onClick={() => navigate(-1)}
           className="w-10 h-10 rounded-full flex items-center justify-center text-primary"
-          aria-label="Назад"
+          aria-label={tr('create.back')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
         <h1 className="headline text-h2 font-extrabold text-on-surface">
-          {editId ? 'Редактирование задания' : republishId ? 'Повторная публикация' : 'Новое задание'}
+          {editId ? tr('create.editTask') : republishId ? tr('create.republish') : tr('create.newTask')}
         </h1>
       </div>
 
@@ -418,7 +444,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-on-surface-variant">
           <Spinner size="md" />
           <p className="text-sm font-medium text-center px-4">
-            {republishId ? 'Подгружаем данные прошлого объявления…' : 'Загрузка задания…'}
+            {republishId ? tr('create.loadingPast') : tr('create.loadingTask')}
           </p>
         </div>
       ) : null}
@@ -426,29 +452,29 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
       <form onSubmit={submit} className={`space-y-md ${templateId && !loadedEdit ? 'hidden' : ''}`}>
         {!editId && <ListingPublishGuard />}
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Название</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.title')}</label>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Например: Помочь со сборкой шкафа"
+            placeholder={tr('create.titlePlaceholderTask')}
             className={fieldClass}
             maxLength={120}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Категория</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.category')}</label>
           <select value={category} onChange={(e) => setCategory(e.currentTarget.value)} className={fieldClass}>
             {CATEGORIES.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.emoji} {c.label}
+                {c.emoji} {tr(c.labelKey)}
               </option>
             ))}
           </select>
         </div>
 
         <div className="glass-panel rounded-card p-md space-y-3">
-          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Назначение исполнителя</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.assignmentMode')}</span>
           <div className="flex gap-2">
             <button
               type="button"
@@ -459,7 +485,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
                   : 'bg-surface-container-highest text-on-surface-variant'
               }`}
             >
-              Первый откликнувшийся
+              {tr('create.modeFirstBtn')}
             </button>
             <button
               type="button"
@@ -470,22 +496,22 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
                   : 'bg-surface-container-highest text-on-surface-variant'
               }`}
             >
-              Выбрать исполнителя
+              {tr('create.modeSelectBtn')}
             </button>
           </div>
           <p className="text-[11px] text-on-surface-variant leading-relaxed">
             {assignmentMode === 'first'
-              ? 'Сделка создаётся сразу для первого откликнувшегося.'
-              : 'Исполнители откликаются, вы выбираете одного в списке откликов.'}
+              ? tr('create.modeFirst')
+              : tr('create.modeSelect')}
           </p>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Описание</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.description')}</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Что нужно сделать, когда, что важно учесть..."
+            placeholder={tr('create.descPlaceholderTask')}
             rows={4}
             className={`${fieldClass} resize-none`}
           />
@@ -493,7 +519,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Награда, ₽</label>
+            <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.rewardLabel')}</label>
             <input
               type="number"
               value={rewardStr}
@@ -504,16 +530,24 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             />
           </div>
         </div>
+        {!editId && (
+          <PayChoice
+            reward={Number(String(rewardStr).replace(',', '.')) || 0}
+            payMethod={payMethod}
+            onChange={setPayMethod}
+            quote={taskPayQuote}
+          />
+        )}
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Адрес</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.address')}</label>
           <div className="space-y-2">
-            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">Город</span>
+            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.city')}</span>
             <AddressSuggestInput
               value={city}
               onChange={setCity}
               cityPrefix=""
-              placeholder="Начните ввод — подсказки из 2GIS"
+              placeholder={tr('create.citySuggest')}
               inputClassName={fieldClass}
               onPick={(s) => {
                 const parts = splitAddressFromGeocodeLabel(s.label)
@@ -524,12 +558,12 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             />
           </div>
           <div className="space-y-2">
-            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">Улица и место</span>
+            <span className="block text-[11px] font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.streetPlace')}</span>
             <AddressSuggestInput
               value={street}
               onChange={setStreet}
               cityPrefix={city}
-              placeholder="Улица, ориентир…"
+              placeholder={tr('create.streetPlaceholderTask')}
               inputClassName={fieldClass}
               onPick={(s) => {
                 const parts = splitAddressFromGeocodeLabel(s.label)
@@ -544,13 +578,13 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             <input
               value={house}
               onChange={(e) => setHouse(e.target.value)}
-              placeholder="Дом"
+              placeholder={tr('create.house')}
               className={fieldClass}
             />
             <input
               value={flat}
               onChange={(e) => setFlat(e.target.value)}
-              placeholder="Квартира (необязательно)"
+              placeholder={tr('create.flatOptional')}
               className={fieldClass}
             />
           </div>
@@ -558,27 +592,27 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             <input
               value={entrance}
               onChange={(e) => setEntrance(e.target.value)}
-              placeholder="Подъезд (необязательно)"
+              placeholder={tr('create.entranceOptional')}
               className={fieldClass}
             />
             <input
               value={floor}
               onChange={(e) => setFloor(e.target.value)}
-              placeholder="Этаж (необязательно)"
+              placeholder={tr('create.floorOptional')}
               className={fieldClass}
             />
           </div>
           <input
             value={addressComment}
             onChange={(e) => setAddressComment(e.target.value)}
-            placeholder="Комментарий (домофон, ориентир…)"
+            placeholder={tr('create.commentPlaceholder')}
             className={fieldClass}
           />
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Точка на карте</label>
-          <p className="text-xs text-on-surface-variant -mt-1">Нажмите на карту, чтобы уточнить место; адрес подставится из геокодера.</p>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.mapPoint')}</label>
+          <p className="text-xs text-on-surface-variant -mt-1">{tr('create.mapHint')}</p>
           <MapPicker
             latitude={latitude}
             longitude={longitude}
@@ -596,14 +630,14 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             }
             className="w-full py-2 rounded-card text-xs font-bold uppercase tracking-widest text-primary border border-primary/30 bg-primary/5 active:scale-[0.98]"
           >
-            Использовать моё местоположение
+            {tr('create.useMyLocation')}
           </button>
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Фото / видео (до 6)</label>
+          <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{tr('create.photosVideos')}</label>
           <p className="text-[11px] text-on-surface-variant -mt-1">
-            Нажмите «Главная» на миниатюре, чтобы выбрать обложку объявления.
+            {tr('create.coverHint')}
           </p>
           {(existingMediaUrls.length > 0 || files.length > 0) && (
             <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -625,13 +659,13 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
                         isCover ? 'bg-primary text-on-primary' : 'bg-background/80 text-on-background'
                       }`}
                     >
-                      Главная
+                      {tr('create.coverMain')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setExistingMediaUrls((prev) => prev.filter((_, i) => i !== idx))}
                       className="absolute top-1 right-1 w-6 h-6 rounded-full bg-background/70 text-on-background flex items-center justify-center text-sm leading-none"
-                      aria-label="Удалить фото"
+                      aria-label={tr('create.deletePhoto')}
                     >
                       ×
                     </button>
@@ -657,13 +691,13 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
                         isCover ? 'bg-primary text-on-primary' : 'bg-background/80 text-on-background'
                       }`}
                     >
-                      Главная
+                      {tr('create.coverMain')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setFiles((prev) => prev.filter((_, i) => i !== j))}
                       className="absolute top-1 right-1 w-6 h-6 rounded-full bg-background/70 text-on-background flex items-center justify-center text-sm leading-none"
-                      aria-label="Удалить файл"
+                      aria-label={tr('create.deleteFile')}
                     >
                       ×
                     </button>
@@ -676,8 +710,8 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             <Icon name="cloud_upload" size={32} className="text-primary" />
             <span className="text-sm font-semibold text-on-surface">
               {existingMediaUrls.length + files.length
-                ? `${existingMediaUrls.length + files.length} файл(ов) выбрано`
-                : 'Выбрать файлы'}
+                ? tr('create.filesSelected', { count: existingMediaUrls.length + files.length })
+                : tr('create.chooseFiles')}
             </span>
             <input
               type="file"
@@ -689,6 +723,8 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
           </label>
         </div>
 
+        {payout.ui}
+
         {error && (
           <div className="rounded-card border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
             {error}
@@ -696,9 +732,40 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
         )}
 
         <GradientButton variant="cta" fullWidth disabled={busy || (!!templateId && !loadedEdit)} type="submit">
-          {busy ? <Spinner size="xs" /> : (editId ? 'Сохранить изменения' : 'Опубликовать задание')}
+          {busy ? <Spinner size="xs" /> : (editId ? tr('create.saveChanges') : tr('create.publishTask'))}
         </GradientButton>
       </form>
+    </div>
+  )
+}
+
+function PayChoice({
+  reward,
+  payMethod,
+  onChange,
+  quote,
+}: {
+  reward: number
+  payMethod: 'sbp' | 'card'
+  onChange: (m: 'sbp' | 'card') => void
+  quote: (amount: number, card: boolean) => number
+}) {
+  const sbp = quote(reward, false)
+  const card = quote(reward, true)
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-on-surface-variant leading-relaxed">
+        Исполнитель получит {Math.round(reward * 0.9).toLocaleString('ru-RU')} ₽. В сумме уже комиссия банка и налог.
+        По карте на маленькой выплате банк берёт минимум 30 ₽, по СБП — нет.
+      </p>
+      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
+        <input type="radio" checked={payMethod === 'sbp'} onChange={() => onChange('sbp')} />
+        <span className="text-sm font-bold">СБП — {sbp.toLocaleString('ru-RU')} ₽</span>
+      </label>
+      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
+        <input type="radio" checked={payMethod === 'card'} onChange={() => onChange('card')} />
+        <span className="text-sm font-bold">Карта — {card.toLocaleString('ru-RU')} ₽</span>
+      </label>
     </div>
   )
 }

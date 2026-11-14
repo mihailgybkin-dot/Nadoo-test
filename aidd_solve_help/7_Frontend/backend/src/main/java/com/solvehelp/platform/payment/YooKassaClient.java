@@ -36,6 +36,13 @@ public class YooKassaClient {
     @Value("${app.payment.yookassa.secret-key:}")
     private String secretKey;
 
+    /** Идентификатор шлюза выплат (не путать с shop-id приёма платежей). */
+    @Value("${app.payment.yookassa.payout-gate-id:}")
+    private String payoutGateId;
+
+    @Value("${app.payment.yookassa.payout-secret-key:}")
+    private String payoutSecretKey;
+
     @Value("${app.payment.yookassa.api-url:https://api.yookassa.ru/v3}")
     private String apiUrl;
 
@@ -57,10 +64,20 @@ public class YooKassaClient {
     @Value("${app.payment.yookassa.tax-system-code:2}")
     private int taxSystemCode;
 
+    @Value("${app.frontend-url:https://app.nadoo.ru}")
+    private String frontendUrl;
+
     public boolean isConfigured() {
         return paymentEnabled
                 && shopId != null && !shopId.isBlank()
                 && secretKey != null && !secretKey.isBlank();
+    }
+
+    /** Шлюз выплат настроен (gate_id + secret). Без него createPayout не ходит в API. */
+    public boolean isPayoutConfigured() {
+        return paymentEnabled
+                && payoutGateId != null && !payoutGateId.isBlank()
+                && payoutSecretKey != null && !payoutSecretKey.isBlank();
     }
 
     public boolean isStubMode() {
@@ -88,7 +105,8 @@ public class YooKassaClient {
                 return Optional.empty();
             }
             String dealId = metadata != null ? metadata.getOrDefault("deal_id", "") : "";
-            String stubPaymentId = "stub-" + UUID.randomUUID();
+            boolean hold = metadata != null && "false".equalsIgnoreCase(metadata.get("capture"));
+            String stubPaymentId = (hold ? "stub-hold-" : "stub-") + UUID.randomUUID();
             String stubUrl = buildStubConfirmationUrl(returnUrl, dealId, stubPaymentId);
             log.warn("YooKassa not configured (dev stub mode). Returning STUB payment URL.");
             return Optional.of(new YooKassaPaymentResult(stubPaymentId, stubUrl));
@@ -103,18 +121,31 @@ public class YooKassaClient {
         body.putObject("amount")
                 .put("value", valueStr)
                 .put("currency", "RUB");
-        body.putObject("confirmation")
-                .put("type", "redirect")
-                .put("return_url", returnUrl);
+        // Автоплатёж по сохранённой карте — без confirmation (безакцептное списание).
+        // Первая привязка / обычная оплата — redirect на форму ЮKassa.
+        String paymentMethodId = metadata != null ? metadata.get("payment_method_id") : null;
+        boolean recurring = paymentMethodId != null && !paymentMethodId.isBlank();
+        if (!recurring) {
+            body.putObject("confirmation")
+                    .put("type", "redirect")
+                    .put("return_url", returnUrl != null ? returnUrl : frontendFallbackReturnUrl());
+        }
         body.put("description", desc);
-        body.put("capture", true);
+        boolean capture = metadata == null
+                || !"false".equalsIgnoreCase(metadata.get("capture"));
+        body.put("capture", capture);
         boolean saveMethod = metadata != null && "true".equalsIgnoreCase(metadata.get("save_payment_method"));
-        if (saveMethod) {
+        // При автоплатеже по уже сохранённому методу повторно save не нужен.
+        if (saveMethod && !recurring) {
             body.put("save_payment_method", true);
         }
-        String paymentMethodId = metadata != null ? metadata.get("payment_method_id") : null;
-        if (paymentMethodId != null && !paymentMethodId.isBlank()) {
+        if (recurring) {
             body.put("payment_method_id", paymentMethodId);
+        }
+        // Мелкие суммы: только СБП (карта убыточна при эквайринге / min вывода).
+        boolean sbpOnly = metadata != null && "true".equalsIgnoreCase(metadata.get("sbp_only"));
+        if (!recurring && sbpOnly) {
+            body.putArray("payment_method_types").add("sbp");
         }
         if (metadata != null && !metadata.isEmpty()) {
             ObjectNode meta = body.putObject("metadata");
@@ -122,6 +153,8 @@ public class YooKassaClient {
                 if (k == null || v == null) return;
                 if ("save_payment_method".equals(k)
                         || "payment_method_id".equals(k)
+                        || "capture".equals(k)
+                        || "sbp_only".equals(k)
                         || "customer_email".equals(k)
                         || "customer_phone".equals(k)
                         || "receipt_description".equals(k)) {
@@ -154,8 +187,21 @@ public class YooKassaClient {
                 JsonNode root = response.getBody();
                 String paymentId = root.path("id").asText(null);
                 String confirmationUrl = root.path("confirmation").path("confirmation_url").asText(null);
-                if (paymentId != null && confirmationUrl != null) {
-                    return Optional.of(new YooKassaPaymentResult(paymentId, confirmationUrl));
+                String status = root.path("status").asText("");
+                if (paymentId != null) {
+                    // Рекуррент: confirmation нет — возвращаем returnUrl, чтобы UI мог обновить страницу.
+                    if (confirmationUrl == null || confirmationUrl.isBlank()) {
+                        if (recurring || "succeeded".equals(status) || "waiting_for_capture".equals(status)) {
+                            confirmationUrl = returnUrl != null && !returnUrl.isBlank()
+                                    ? returnUrl
+                                    : frontendFallbackReturnUrl();
+                            log.info("YooKassa payment {} status={} (recurring={}, no redirect form)",
+                                    paymentId, status, recurring);
+                        }
+                    }
+                    if (confirmationUrl != null && !confirmationUrl.isBlank()) {
+                        return Optional.of(new YooKassaPaymentResult(paymentId, confirmationUrl));
+                    }
                 }
             }
             log.error("YooKassa createPayment unexpected response: {}", response.getBody());
@@ -165,6 +211,11 @@ public class YooKassaClient {
             log.error("YooKassa createPayment failed", e);
         }
         return Optional.empty();
+    }
+
+    private String frontendFallbackReturnUrl() {
+        String base = frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "https://app.nadoo.ru";
+        return base.replaceAll("/$", "") + "/app/wallet";
     }
 
     /**
@@ -262,7 +313,8 @@ public class YooKassaClient {
         if (paymentId.startsWith("stub-")) {
             if (!stubEnabled) return Optional.empty();
             ObjectNode stub = objectMapper.createObjectNode();
-            stub.put("status", "succeeded");
+            // stub-hold-* имитирует холд залога
+            stub.put("status", paymentId.startsWith("stub-hold-") ? "waiting_for_capture" : "succeeded");
             ObjectNode pm = stub.putObject("payment_method");
             pm.put("id", "stub-pm-" + paymentId.substring(Math.max(0, paymentId.length() - 8)));
             pm.put("saved", true);
@@ -292,22 +344,158 @@ public class YooKassaClient {
     public record SavedPaymentMethod(String id, String type, String last4, String title) {}
 
     /**
-     * Создаёт выплату (payout).
-     *
-     * TODO(owner): подключить ЮKassa Выплаты — нужен отдельный шлюз выплат (agent_id/ключи),
-     * заполнить env YUKASSA_SHOP_ID, YUKASSA_SECRET_KEY и реализовать вызов POST /payouts
-     * (https://yookassa.ru/developers/payouts). До подключения выплаты выполняются вручную,
-     * заявки копятся в wallet_payout_requests (статус pending).
+     * Подтверждение холда (полное или частичное списание).
+     * POST /payments/{id}/capture
+     */
+    public boolean capturePayment(String paymentId, BigDecimal amountRub) {
+        if (paymentId == null || paymentId.isBlank()) {
+            return false;
+        }
+        if (paymentId.startsWith("stub-")) {
+            return stubEnabled;
+        }
+        if (!isConfigured()) {
+            return false;
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        if (amountRub != null && amountRub.compareTo(BigDecimal.ZERO) > 0) {
+            String valueStr = amountRub.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+            body.putObject("amount").put("value", valueStr).put("currency", "RUB");
+        }
+        String url = apiUrl.replaceAll("/$", "") + PAYMENTS_PATH + "/" + paymentId + "/capture";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Idempotence-Key", UUID.randomUUID().toString());
+        headers.setBasicAuth(shopId, secretKey);
+        try {
+            ResponseEntity<JsonNode> response = restTemplate.exchange(
+                    url, HttpMethod.POST,
+                    new HttpEntity<>(objectMapper.writeValueAsString(body), headers),
+                    JsonNode.class);
+            if (response.getStatusCode().is2xxSuccessful()) {
+                return true;
+            }
+            log.error("YooKassa capture unexpected response for {}: {}", paymentId, response.getBody());
+        } catch (HttpStatusCodeException e) {
+            log.error("YooKassa capture HTTP {}: {}", e.getStatusCode().value(), e.getResponseBodyAsString());
+        } catch (Exception e) {
+            log.error("YooKassa capture failed for {}", paymentId, e);
+        }
+        return false;
+    }
+
+    /** Отмена холда / платежа. POST /payments/{id}/cancel */
+    public boolean cancelPayment(String paymentId) {
+        if (paymentId == null || paymentId.isBlank()) {
+            return false;
+        }
+        if (paymentId.startsWith("stub-")) {
+            return stubEnabled;
+        }
+        if (!isConfigured()) {
+            return false;
+        }
+        String url = apiUrl.replaceAll("/$", "") + PAYMENTS_PATH + "/" + paymentId + "/cancel";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Idempotence-Key", UUID.randomUUID().toString());
+        headers.setBasicAuth(shopId, secretKey);
+        try {
+            ResponseEntity<JsonNode> response = restTemplate.exchange(
+                    url, HttpMethod.POST,
+                    new HttpEntity<>("{}", headers),
+                    JsonNode.class);
+            if (response.getStatusCode().is2xxSuccessful()) {
+                return true;
+            }
+            log.error("YooKassa cancel unexpected response for {}: {}", paymentId, response.getBody());
+        } catch (HttpStatusCodeException e) {
+            log.error("YooKassa cancel HTTP {}: {}", e.getStatusCode().value(), e.getResponseBodyAsString());
+        } catch (Exception e) {
+            log.error("YooKassa cancel failed for {}", paymentId, e);
+        }
+        return false;
+    }
+
+    /**
+     * Создаёт выплату (payout) через ЮKassa Выплаты.
+     * Нужен шлюз выплат (часто отдельный от приёма платежей). Документация:
+     * https://yookassa.ru/developers/api#create_payout
      */
     public Optional<YooKassaPayoutResult> createPayout(BigDecimal amountRub,
                                                        String destinationType,
                                                        String destination,
                                                        String description) {
-        if (isStubMode()) {
-            return Optional.of(new YooKassaPayoutResult("stub-payout-" + UUID.randomUUID(), "succeeded"));
+        if (!isPayoutConfigured()) {
+            if (isStubMode()) {
+                return Optional.of(new YooKassaPayoutResult("stub-payout-" + UUID.randomUUID(), "succeeded"));
+            }
+            log.warn("YooKassa payout skipped: payout gate not configured (YUKASSA_PAYOUT_GATE_ID / YUKASSA_PAYOUT_SECRET_KEY)");
+            return Optional.empty();
         }
-        log.warn("YooKassa payouts are not connected yet — payout request stays pending.");
-        return Optional.empty();
+        if (amountRub == null || amountRub.compareTo(BigDecimal.ZERO) <= 0
+                || destination == null || destination.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            ObjectNode body = objectMapper.createObjectNode();
+            ObjectNode amount = body.putObject("amount");
+            amount.put("value", amountRub.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+            amount.put("currency", "RUB");
+            body.put("description", description != null && !description.isBlank()
+                    ? description.substring(0, Math.min(description.length(), 128))
+                    : "Выплата Nadoo");
+
+            ObjectNode dest = body.putObject("payout_destination_data");
+            String type = destinationType != null ? destinationType.trim().toLowerCase() : "card";
+            String raw = destination.trim();
+            if (raw.startsWith("yk:")) {
+                // Сохранённый способ оплаты: передаём id (шлюз выплат должен поддерживать)
+                body.put("payment_method_id", raw.substring(3));
+                dest.put("type", "bank_card");
+            } else if ("sbp".equals(type)) {
+                dest.put("type", "sbp");
+                dest.put("phone", raw.replaceAll("\\D", ""));
+            } else if ("account".equals(type) && raw.contains("@")) {
+                String[] parts = raw.split("@", 2);
+                dest.put("type", "bank_account");
+                ObjectNode acc = dest.putObject("account");
+                acc.put("account_number", parts[0]);
+                acc.put("bic", parts[1]);
+            } else {
+                dest.put("type", "bank_card");
+                ObjectNode card = dest.putObject("card");
+                card.put("number", raw.replaceAll("\\D", ""));
+            }
+
+            // Auth шлюза выплат = gate_id:secret_key (не shop_id приёма!)
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBasicAuth(payoutGateId.trim(), payoutSecretKey.trim());
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.set("Idempotence-Key", UUID.randomUUID().toString());
+            HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(body), headers);
+            ResponseEntity<String> resp = restTemplate.exchange(
+                    apiUrl.replaceAll("/$", "") + "/payouts",
+                    HttpMethod.POST, entity, String.class);
+            if (!resp.getStatusCode().is2xxSuccessful() || resp.getBody() == null) {
+                log.warn("YooKassa payout HTTP {}", resp.getStatusCode());
+                return Optional.empty();
+            }
+            JsonNode root = objectMapper.readTree(resp.getBody());
+            String id = root.path("id").asText(null);
+            String status = root.path("status").asText("pending");
+            if (id == null || id.isBlank()) {
+                return Optional.empty();
+            }
+            log.info("YooKassa payout created {} status={}", id, status);
+            return Optional.of(new YooKassaPayoutResult(id, status));
+        } catch (HttpStatusCodeException e) {
+            log.error("YooKassa payout failed: {} {}", e.getStatusCode(), e.getResponseBodyAsString());
+            return Optional.empty();
+        } catch (Exception e) {
+            log.error("YooKassa payout error: {}", e.getMessage());
+            return Optional.empty();
+        }
     }
 
     public record YooKassaPayoutResult(String payoutId, String status) {}

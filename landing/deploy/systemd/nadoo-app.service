@@ -1,0 +1,16 @@
+[Unit]
+Description=Nadoo app stack for app.nadoo.ru and api.nadoo.ru
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/nadoo/infra
+# Не пересоздаём контейнеры: только поднимаем остановленные и закрепляем автозапуск.
+ExecStart=/bin/bash -lc 'docker update --restart=unless-stopped infra-postgres-1 infra-backend-1 infra-frontend-1; docker start infra-postgres-1 infra-frontend-1 infra-backend-1'
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

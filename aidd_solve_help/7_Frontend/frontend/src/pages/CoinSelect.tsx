@@ -1,41 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
-import { coinImg } from '../lib/childProfile'
+import { useMeProfile } from '../hooks/useMeProfile'
+import { coinImg, type MeProfile } from '../lib/childProfile'
 import { Icon } from '../ui/Icon'
 
-type Coin = {
-  id: string
-  name: string
-  desc: string
-  rate: string
-}
+type CoinId = 'nadlik' | 'nadocoin' | 'nador'
 
-const COINS: Coin[] = [
-  {
-    id: 'nadlik',
-    name: 'Надлик',
-    desc: 'Базовая монета для повседневных дел и заданий. Награда детям за помощь.',
-    rate: '1 ₽ ≈ 1 надлик',
-  },
-  {
-    id: 'nadocoin',
-    name: 'Надокойн',
-    desc: 'Премиальная монета. Используется для крупных аренд и долгих заданий.',
-    rate: '1 надокойн ≈ 100 надликов',
-  },
-  {
-    id: 'nador',
-    name: 'Надор',
-    desc: 'Золотой стандарт семьи. Открывает магазин подарков и геройский набор.',
-    rate: '1 надор ≈ 10 надокойнов',
-  },
-]
+const COIN_IDS: CoinId[] = ['nadlik', 'nadocoin', 'nador']
 
 export default function CoinSelect() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [search] = useSearchParams()
   const onboarding = search.get('onboarding') === '1'
+  const { setProfile } = useMeProfile()
   const [index, setIndex] = useState(0)
   const [savedId, setSavedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -47,7 +27,7 @@ export default function CoinSelect() {
       .then((r) => {
         const id = r.preferred_coin
         if (id) {
-          const i = COINS.findIndex((c) => c.id === id)
+          const i = COIN_IDS.findIndex((c) => c === id)
           if (i >= 0) setIndex(i)
           setSavedId(id)
         }
@@ -55,10 +35,19 @@ export default function CoinSelect() {
       .catch(() => {})
   }, [])
 
-  const coin = useMemo(() => COINS[index], [index])
+  const coinId = COIN_IDS[index]
+  const coin = useMemo(
+    () => ({
+      id: coinId,
+      name: t(`child.coinSelect.coins.${coinId}.name`),
+      desc: t(`child.coinSelect.coins.${coinId}.desc`),
+      rate: t(`child.coinSelect.coins.${coinId}.rate`),
+    }),
+    [coinId, t],
+  )
 
-  const prev = () => setIndex((i) => (i - 1 + COINS.length) % COINS.length)
-  const next = () => setIndex((i) => (i + 1) % COINS.length)
+  const prev = () => setIndex((i) => (i - 1 + COIN_IDS.length) % COIN_IDS.length)
+  const next = () => setIndex((i) => (i + 1) % COIN_IDS.length)
 
   const choose = async () => {
     setBusy(true)
@@ -66,10 +55,16 @@ export default function CoinSelect() {
     try {
       await api.patch('/v1/users/me', { preferred_coin: coin.id })
       setSavedId(coin.id)
+      try {
+        const me = await api.get<MeProfile>('/v1/users/me')
+        setProfile(me)
+      } catch {
+        /* ignore — navigate anyway */
+      }
       if (onboarding) navigate('/app/child/onboarding', { replace: true, state: { refresh: true } })
       else navigate(-1)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось сохранить монетку')
+      setError(err instanceof Error ? err.message : t('child.coinSelect.saveFail'))
     } finally {
       setBusy(false)
     }
@@ -82,11 +77,11 @@ export default function CoinSelect() {
           type="button"
           onClick={() => navigate(-1)}
           className="w-10 h-10 rounded-full flex items-center justify-center text-tertiary"
-          aria-label="Назад"
+          aria-label={t('child.coinSelect.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
-        <h1 className="headline text-h2 font-extrabold text-on-surface">Выбор монеты</h1>
+        <h1 className="headline text-h2 font-extrabold text-on-surface">{t('child.coinSelect.title')}</h1>
       </div>
 
       <div className="relative w-full aspect-[3/4] glass-panel rounded-[2rem] overflow-hidden flex flex-col justify-end mt-4 shadow-[0_0_30px_rgba(255,81,250,0.18)]">
@@ -109,7 +104,7 @@ export default function CoinSelect() {
           <p className="text-xs text-on-surface/80 leading-relaxed">{coin.desc}</p>
           <div className="bg-surface-container-highest/60 backdrop-blur-sm p-sm rounded-xl border border-outline-variant/30 text-center">
             <p className="text-[11px] text-on-surface-variant uppercase tracking-widest font-semibold mb-1">
-              Курс
+              {t('child.coinSelect.rateLabel')}
             </p>
             <p className="text-sm font-bold text-tertiary">{coin.rate}</p>
           </div>
@@ -118,7 +113,7 @@ export default function CoinSelect() {
         <button
           type="button"
           onClick={prev}
-          aria-label="Предыдущая монета"
+          aria-label={t('child.coinSelect.prevAria')}
           className="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full glass-panel text-tertiary border border-white/10 flex items-center justify-center"
         >
           <Icon name="chevron_left" size={28} />
@@ -126,7 +121,7 @@ export default function CoinSelect() {
         <button
           type="button"
           onClick={next}
-          aria-label="Следующая монета"
+          aria-label={t('child.coinSelect.nextAria')}
           className="absolute right-3 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full glass-panel text-tertiary border border-white/10 flex items-center justify-center"
         >
           <Icon name="chevron_right" size={28} />
@@ -134,9 +129,9 @@ export default function CoinSelect() {
       </div>
 
       <div className="flex gap-2 items-center justify-center h-6 mt-4">
-        {COINS.map((c, i) => (
+        {COIN_IDS.map((id, i) => (
           <button
-            key={c.id}
+            key={id}
             type="button"
             onClick={() => setIndex(i)}
             className={`rounded-full transition-all ${
@@ -154,7 +149,7 @@ export default function CoinSelect() {
         disabled={busy}
         className="mt-6 w-full py-4 rounded-xl bg-gradient-warning text-white font-extrabold uppercase tracking-wider shadow-[0_0_25px_rgba(255,81,250,0.3)] active:scale-95 transition-all flex items-center justify-center gap-sm disabled:opacity-60"
       >
-        {savedId === coin.id ? 'Выбрана' : 'Выбрать монету'}
+        {savedId === coin.id ? t('child.coinSelect.selected') : t('child.coinSelect.chooseCoin')}
         <Icon name="arrow_forward" size={20} />
       </button>
       {error && (

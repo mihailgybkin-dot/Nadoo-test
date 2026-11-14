@@ -230,3 +230,35 @@ export function frameObject(root: THREE.Object3D, targetHeight = 2.05) {
   root.position.set(-center.x, -box.min.y, -center.z)
   root.scale.setScalar(targetHeight / size.y)
 }
+
+/**
+ * Масштаб как у базового героя (не по высоте bbox с аксессуаром).
+ * Иначе шлем/крылья раздувают габарит → тело сжимается, аксессуар выглядит гигантским.
+ */
+export function frameObjectToBaseScale(
+  root: THREE.Object3D,
+  baseSource: THREE.Object3D,
+  targetHeight = 2.05,
+) {
+  const baseProbe = baseSource.clone(true)
+  baseProbe.position.set(0, 0, 0)
+  baseProbe.rotation.set(0, 0, 0)
+  baseProbe.scale.set(1, 1, 1)
+  baseProbe.updateMatrixWorld(true)
+  const baseBox = new THREE.Box3().setFromObject(baseProbe)
+  const baseSize = baseBox.getSize(new THREE.Vector3())
+  if (baseSize.y < 1e-6) {
+    frameObject(root, targetHeight)
+    return
+  }
+  const scale = targetHeight / baseSize.y
+
+  root.position.set(0, 0, 0)
+  root.rotation.set(0, 0, 0)
+  root.scale.set(1, 1, 1)
+  root.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(root)
+  const center = box.getCenter(new THREE.Vector3())
+  root.position.set(-center.x, -box.min.y, -center.z)
+  root.scale.setScalar(scale)
+}

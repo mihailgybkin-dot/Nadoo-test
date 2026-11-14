@@ -2,6 +2,7 @@ package com.solvehelp.platform.security;
 
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.UserRepository;
+import com.solvehelp.platform.service.UserPresenceService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +26,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
+    private final UserPresenceService userPresenceService;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -52,6 +54,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                 null,
                                 authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+                userPresenceService.touch(claims.userId());
             } catch (Exception ignored) {
                 // invalid token — leave context empty
             }

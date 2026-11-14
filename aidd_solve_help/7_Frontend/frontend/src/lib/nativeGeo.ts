@@ -1,5 +1,6 @@
 /**
- * Геолокация: в Capacitor — разрешения ОС; в браузере — navigator.geolocation (нужен user gesture для prompt).
+ * Геолокация через navigator.geolocation и в браузере, и в приложении.
+ * Нативный плагин Capacitor не вызываем: исключение из него закрывает процесс Android.
  */
 
 export type GeolocationErrorCode =
@@ -35,30 +36,6 @@ function webErrorCode(err: GeolocationPositionError): GeolocationErrorCode {
   }
 }
 
-async function getNativePosition(timeout: number): Promise<GeolocationResult> {
-  const { Capacitor } = await import('@capacitor/core')
-  if (!Capacitor.isNativePlatform()) {
-    return { ok: false, code: 'unsupported', message: DEFAULT_MESSAGES.unsupported }
-  }
-  const { Geolocation } = await import('@capacitor/geolocation')
-  const perm = await Geolocation.requestPermissions()
-  const state = perm.location
-  if (state === 'denied') {
-    return { ok: false, code: 'denied', message: DEFAULT_MESSAGES.denied }
-  }
-  try {
-    const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout })
-    const lat = pos.coords.latitude
-    const lon = pos.coords.longitude
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      return { ok: false, code: 'unavailable', message: DEFAULT_MESSAGES.unavailable }
-    }
-    return { ok: true, latitude: lat, longitude: lon }
-  } catch {
-    return { ok: false, code: 'unavailable', message: DEFAULT_MESSAGES.unavailable }
-  }
-}
-
 async function getWebPosition(timeout: number): Promise<GeolocationResult> {
   if (typeof window !== 'undefined' && !window.isSecureContext) {
     return { ok: false, code: 'insecure', message: DEFAULT_MESSAGES.insecure }
@@ -86,18 +63,13 @@ async function getWebPosition(timeout: number): Promise<GeolocationResult> {
   })
 }
 
-/** Уже выдано разрешение (без запроса prompt). */
+/**
+ * Уже выдано разрешение (без запроса prompt).
+ * Нативный плагин Capacitor не вызываем: его Java-метод кидает SecurityException,
+ * а Capacitor пробрасывает это на главный поток и закрывает приложение.
+ * В WebView координаты идут через navigator.geolocation, разрешение спрашивает сам Android.
+ */
 export async function isGeolocationGranted(): Promise<boolean> {
-  try {
-    const { Capacitor } = await import('@capacitor/core')
-    if (Capacitor.isNativePlatform()) {
-      const { Geolocation } = await import('@capacitor/geolocation')
-      const perm = await Geolocation.checkPermissions()
-      return perm.location === 'granted' || String(perm.location) === 'limited'
-    }
-  } catch {
-    /* web fallback */
-  }
   if (typeof navigator === 'undefined' || !navigator.permissions?.query) return false
   try {
     const status = await navigator.permissions.query({ name: 'geolocation' })
@@ -112,14 +84,6 @@ export async function requestGeolocation(opts?: {
   timeoutMs?: number
 }): Promise<GeolocationResult> {
   const timeout = opts?.timeoutMs ?? 15_000
-  try {
-    const { Capacitor } = await import('@capacitor/core')
-    if (Capacitor.isNativePlatform()) {
-      return getNativePosition(timeout)
-    }
-  } catch {
-    /* web */
-  }
   return getWebPosition(timeout)
 }
 

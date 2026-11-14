@@ -27,20 +27,76 @@ public class EmailSenderConfig {
         SmtpEmailSender smtp = mailSender != null ? new SmtpEmailSender(mailSender, emailProperties) : null;
 
         if (relay != null && smtp != null) {
-            return (toEmail, code) -> {
-                try {
-                    relay.sendVerificationCode(toEmail, code);
-                } catch (EmailDeliveryException e) {
-                    log.warn("Email relay failed, using SMTP fallback for {}", maskEmail(toEmail));
-                    smtp.sendVerificationCode(toEmail, code);
+            SmtpEmailSender smtpFinal = smtp;
+            return new EmailSender() {
+                @Override
+                public void sendVerificationCode(String toEmail, String code) {
+                    try {
+                        // SMTP с AUTH (REG.RU) — надёжнее для Yandex, чем PHP mail()
+                        smtpFinal.sendVerificationCode(toEmail, code);
+                    } catch (EmailDeliveryException e) {
+                        log.warn("SMTP failed, using email relay for {}", maskEmail(toEmail));
+                        relay.sendVerificationCode(toEmail, code);
+                    }
+                }
+
+                @Override
+                public void sendEmail(String toEmail, String subject, String text) {
+                    try {
+                        smtpFinal.sendEmail(toEmail, subject, text);
+                    } catch (EmailDeliveryException e) {
+                        log.warn("SMTP failed, using email relay for {}", maskEmail(toEmail));
+                        relay.sendEmail(toEmail, subject, text);
+                    }
+                }
+
+                @Override
+                public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
+                    try {
+                        smtpFinal.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
+                    } catch (EmailDeliveryException e) {
+                        log.warn("SMTP failed, using email relay for {}", maskEmail(toEmail));
+                        relay.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
+                    }
                 }
             };
         }
         if (relay != null) {
-            return relay::sendVerificationCode;
+            return new EmailSender() {
+                @Override
+                public void sendVerificationCode(String toEmail, String code) {
+                    relay.sendVerificationCode(toEmail, code);
+                }
+
+                @Override
+                public void sendEmail(String toEmail, String subject, String text) {
+                    relay.sendEmail(toEmail, subject, text);
+                }
+
+                @Override
+                public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
+                    relay.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
+                }
+            };
         }
         if (smtp != null) {
-            return smtp::sendVerificationCode;
+            SmtpEmailSender smtpFinal = smtp;
+            return new EmailSender() {
+                @Override
+                public void sendVerificationCode(String toEmail, String code) {
+                    smtpFinal.sendVerificationCode(toEmail, code);
+                }
+
+                @Override
+                public void sendEmail(String toEmail, String subject, String text) {
+                    smtpFinal.sendEmail(toEmail, subject, text);
+                }
+
+                @Override
+                public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
+                    smtpFinal.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
+                }
+            };
         }
         return new UnconfiguredEmailSender();
     }

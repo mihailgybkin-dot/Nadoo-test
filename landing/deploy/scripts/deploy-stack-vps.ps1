@@ -37,11 +37,13 @@ foreach ($key in @('VPS_HOST', 'VPS_USER')) {
 
 $port = if ($cfg['VPS_PORT']) { $cfg['VPS_PORT'] } else { '22' }
 $appDir = if ($cfg['VPS_APP_DIR']) { $cfg['VPS_APP_DIR'] } else { '/opt/nadoo' }
-$sshArgs = @('-p', $port, '-o', 'StrictHostKeyChecking=accept-new')
-$scpArgs = @('-P', $port, '-o', 'StrictHostKeyChecking=accept-new')
-if ($cfg['VPS_SSH_KEY'] -and (Test-Path $cfg['VPS_SSH_KEY'])) {
-  $sshArgs += @('-i', $cfg['VPS_SSH_KEY'])
-  $scpArgs += @('-i', $cfg['VPS_SSH_KEY'])
+$sshKey = $cfg['VPS_SSH_KEY']
+if ($sshKey -and -not [IO.Path]::IsPathRooted($sshKey)) { $sshKey = Join-Path $DeployRoot $sshKey }
+$sshArgs = @('-p', $port, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes')
+$scpArgs = @('-P', $port, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes')
+if ($sshKey -and (Test-Path -LiteralPath $sshKey)) {
+  $sshArgs += @('-i', $sshKey)
+  $scpArgs += @('-i', $sshKey)
 }
 $target = "$($cfg['VPS_USER'])@$($cfg['VPS_HOST'])"
 $scp = (Get-Command scp.exe -ErrorAction SilentlyContinue).Source

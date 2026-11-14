@@ -3,6 +3,7 @@ package com.solvehelp.platform.service;
 import com.solvehelp.platform.domain.Subscription;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.payment.PaymentProvider;
+import com.solvehelp.platform.payment.paygine.PaygineKubyshkaClient;
 import com.solvehelp.platform.repository.SubscriptionRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class SubscriptionService {
     private final SubscriptionRepository subscriptionRepository;
     private final UserRepository userRepository;
     private final PaymentProvider paymentProvider;
+    private final PaygineKubyshkaClient paygineKubyshkaClient;
     private final VerificationLevelService verificationLevelService;
 
     @Value("${app.frontend-url:http://localhost:3000}")
@@ -69,27 +71,39 @@ public class SubscriptionService {
                     "message", "Для оплаты укажите email или телефон в профиле (нужен для чека 54-ФЗ)"
             ));
         }
+        if (!paygineKubyshkaClient.isConfigured()) {
+            return Optional.of(Map.of(
+                    "ok", false,
+                    "error", "paygine_required",
+                    "message", "Оплата подписки сейчас только через Paygine"
+            ));
+        }
         String returnUrl = frontendUrl.replaceAll("/$", "") + "/app/profile?subscription=done";
-        return paymentProvider.createPayment(
+        String failUrl = frontendUrl.replaceAll("/$", "") + "/app/profile?subscription=fail";
+        var registered = paygineKubyshkaClient.register(
                 PREMIUM_SUBSCRIPTION_RUB,
+                "Nadoo subscription 199 RUB",
+                "sub-" + userId,
                 returnUrl,
-                "Подписка Nadoo — уровень 3 (199 ₽/мес)",
-                meta
-        ).map(r -> {
-            Subscription sub = subscriptionRepository.save(Subscription.builder()
-                    .userId(userId)
-                    .status("pending")
-                    .amountRub(PREMIUM_SUBSCRIPTION_RUB)
-                    .yookassaPaymentId(r.paymentId())
-                    .createdAt(Instant.now())
-                    .build());
-            return Map.<String, Object>of(
-                    "ok", true,
-                    "subscription_id", sub.getId().toString(),
-                    "confirmation_url", r.confirmationUrl(),
-                    "amount_rub", PREMIUM_SUBSCRIPTION_RUB.toPlainString()
-            );
-        });
+                failUrl,
+                null);
+        if (registered.isEmpty()) {
+            return Optional.empty();
+        }
+        String orderId = registered.get().orderId();
+        Subscription sub = subscriptionRepository.save(Subscription.builder()
+                .userId(userId)
+                .status("pending")
+                .amountRub(PREMIUM_SUBSCRIPTION_RUB)
+                .yookassaPaymentId(orderId)
+                .createdAt(Instant.now())
+                .build());
+        return Optional.of(Map.of(
+                "ok", true,
+                "subscription_id", sub.getId().toString(),
+                "confirmation_url", paygineKubyshkaClient.purchaseRedirectUrl(orderId),
+                "amount_rub", PREMIUM_SUBSCRIPTION_RUB.toPlainString()
+        ));
     }
 
     @Transactional
@@ -123,8 +137,9 @@ public class SubscriptionService {
                     if (paymentId != null && !paymentId.isBlank() && !paymentId.equals(pid)) {
                         return;
                     }
-                    String status = paymentProvider.checkPaymentStatus(pid).orElse(null);
-                    if ("succeeded".equals(status)) {
+                    boolean paid = paygineKubyshkaClient.orderLooksPaid(pid)
+                            || "succeeded".equals(paymentProvider.checkPaymentStatus(pid).orElse(null));
+                    if (paid) {
                         activateSubscription(sub, userId);
                     }
                 });

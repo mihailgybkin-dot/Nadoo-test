@@ -77,4 +77,18 @@
     <include file="db/changelog/changes/072-deal-escrow-sber-identified-tx.xml"/>
     <include file="db/changelog/changes/073-user-password-pin.xml"/>
     <include file="db/changelog/changes/074-child-payout-destination.xml"/>
+    <include file="db/changelog/changes/075-card-hold-rental-payments.xml"/>
+    <include file="db/changelog/changes/076-deposit-negotiate-card-renewal.xml"/>
+    <include file="db/changelog/changes/077-split-fees-deposit-method.xml"/>
+    <include file="db/changelog/changes/078-support-inbox.xml"/>
+    <include file="db/changelog/changes/079-users-last-seen.xml"/>
+    <include file="db/changelog/changes/080-client-error-reports.xml"/>
+    <include file="db/changelog/changes/081-security-events.xml"/>
+    <include file="db/changelog/changes/082-deal-escrow-refunded-gross.xml"/>
+    <include file="db/changelog/changes/083-user-payment-method-card-token.xml"/>
+    <include file="db/changelog/changes/084-deal-hidden-from-lists.xml"/>
+    <include file="db/changelog/changes/085-verification-passport-purge.xml"/>
+    <include file="db/changelog/changes/086-listing-view-count.xml"/>
+    <include file="db/changelog/changes/087-kubyshka-guarantee.xml"/>
+    <include file="db/changelog/changes/088-deposit-transfer-fee.xml"/>
 </databaseChangeLog>

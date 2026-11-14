@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { adminApi, type AdminDashboard } from '../../lib/adminApi'
 import { Icon } from '../../ui/Icon'
 import { Spinner } from '../../ui/Spinner'
@@ -47,6 +48,7 @@ function StatCard({ item }: { item: StatItem }) {
 }
 
 export default function AdminDashboardPage() {
+  const { t } = useTranslation()
   const [data, setData] = useState<AdminDashboard | null>(null)
   const [error, setError] = useState('')
 
@@ -74,51 +76,51 @@ export default function AdminDashboardPage() {
   }
 
   const items: StatItem[] = [
-    { label: 'Пользователей', value: data.users_count ?? 0, icon: 'group', tone: 'primary' },
-    { label: 'Регистраций сегодня', value: data.registrations_today ?? 0, icon: 'person_add', tone: 'primary' },
-    { label: 'Регистраций за 7 дней', value: data.registrations_7d ?? 0, icon: 'trending_up', tone: 'secondary' },
+    { label: t('admin.usersCount'), value: data.users_count ?? 0, icon: 'group', tone: 'primary' },
+    { label: t('admin.registrationsToday'), value: data.registrations_today ?? 0, icon: 'person_add', tone: 'primary' },
+    { label: t('admin.registrations7d'), value: data.registrations_7d ?? 0, icon: 'trending_up', tone: 'secondary' },
     {
-      label: 'Объявлений на модерации',
+      label: t('admin.listingsPending'),
       value: data.listings_pending_count ?? 0,
       icon: 'fact_check',
       tone: 'warning',
       href: '/app/admin/listings?status=pending',
     },
     {
-      label: 'Верификация (ожидают)',
+      label: t('admin.verificationPending'),
       value: data.verification_pending_count ?? 0,
       icon: 'badge',
       tone: 'warning',
       href: '/app/admin/verification',
     },
     {
-      label: 'Выплаты (ожидают)',
+      label: t('admin.payoutsPending'),
       value: data.payouts_pending_count ?? 0,
       icon: 'account_balance',
       tone: 'warning',
       href: '/app/admin/payouts',
     },
-    { label: 'Объявлений аренды', value: data.rental_listings_count ?? 0, icon: 'vpn_key', tone: 'primary' },
-    { label: 'Объявлений заданий', value: data.task_listings_count ?? 0, icon: 'task_alt', tone: 'secondary' },
-    { label: 'Активных сделок', value: data.deals_active_count ?? 0, icon: 'handshake', tone: 'secondary', href: '/app/admin/deals?status=active' },
-    { label: 'Завершённых сделок', value: data.completed_deals_count ?? 0, icon: 'verified', tone: 'tertiary' },
-    { label: 'Отменённых сделок', value: data.cancelled_deals_count ?? 0, icon: 'cancel', tone: 'tertiary' },
-    { label: 'Заблокированных', value: data.users_suspended_count ?? 0, icon: 'block', tone: 'tertiary' },
-    { label: 'Оборот', value: data.total_turnover ?? 0, icon: 'paid', tone: 'tertiary' },
-    { label: 'Комиссия платформы', value: data.total_platform_commission ?? 0, icon: 'savings', tone: 'tertiary' },
+    { label: t('admin.rentalListings'), value: data.rental_listings_count ?? 0, icon: 'vpn_key', tone: 'primary' },
+    { label: t('admin.taskListings'), value: data.task_listings_count ?? 0, icon: 'task_alt', tone: 'secondary' },
+    { label: t('admin.dealsActive'), value: data.deals_active_count ?? 0, icon: 'handshake', tone: 'secondary', href: '/app/admin/deals?status=active' },
+    { label: t('admin.dealsCompleted'), value: data.completed_deals_count ?? 0, icon: 'verified', tone: 'tertiary' },
+    { label: t('admin.dealsCancelled'), value: data.cancelled_deals_count ?? 0, icon: 'cancel', tone: 'tertiary' },
+    { label: t('admin.usersSuspended'), value: data.users_suspended_count ?? 0, icon: 'block', tone: 'tertiary' },
+    { label: t('admin.turnover'), value: data.total_turnover ?? 0, icon: 'paid', tone: 'tertiary' },
+    { label: t('admin.platformCommission'), value: data.total_platform_commission ?? 0, icon: 'savings', tone: 'tertiary' },
   ]
 
   return (
     <div className="space-y-md">
       <p className="text-sm text-on-surface-variant">
-        Быстрые разделы:{' '}
-        <Link to="/app/admin/listings" className="text-primary">объявления</Link>
+        {t('admin.quickLinks')}{' '}
+        <Link to="/app/admin/listings" className="text-primary">{t('admin.linkListings')}</Link>
         {' · '}
-        <Link to="/app/admin/verification" className="text-primary">верификация</Link>
+        <Link to="/app/admin/verification" className="text-primary">{t('admin.linkVerification')}</Link>
         {' · '}
-        <Link to="/app/admin/payouts" className="text-primary">выплаты</Link>
+        <Link to="/app/admin/payouts" className="text-primary">{t('admin.linkPayouts')}</Link>
         {' · '}
-        <Link to="/app/admin/audit" className="text-primary">журнал действий</Link>
+        <Link to="/app/admin/audit" className="text-primary">{t('admin.linkAudit')}</Link>
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter">
         {items.map((it) => (

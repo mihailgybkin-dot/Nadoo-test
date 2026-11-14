@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH -ErrorAction Stop
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -39,7 +40,7 @@ $sec = ConvertTo-SecureString $pass -AsPlainText -Force
 $cred = New-Object System.Management.Automation.PSCredential($user, $sec)
 
 Write-Host "=== SSH $user@$hostIp ===" -ForegroundColor Cyan
-$session = New-SSHSession -ComputerName $hostIp -Credential $cred -AcceptKey -ConnectionTimeout 30
+$session = New-SSHSession -ComputerName $hostIp -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 30
 if (-not $session) { throw 'SSH session failed' }
 
 function Invoke-Remote($cmd, [switch]$AllowFail) {
@@ -57,7 +58,7 @@ function Send-File($local, $remoteName) {
   $tmp = Join-Path $env:TEMP $remoteName
   $text = [IO.File]::ReadAllText($local) -replace "`r`n", "`n" -replace "`r", "`n"
   [IO.File]::WriteAllText($tmp, $text, [Text.UTF8Encoding]::new($false))
-  $sf = New-SFTPSession -ComputerName $hostIp -Credential $cred -AcceptKey -ConnectionTimeout 60
+  $sf = New-SFTPSession -ComputerName $hostIp -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 60
   try {
     Set-SFTPItem -SessionId $sf.SessionId -Path $tmp -Destination /root/
   } finally {
@@ -91,7 +92,7 @@ Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -Force
 Remove-Item -Recurse -Force $staging
 
 Invoke-Remote 'rm -f /root/nadoo-stack.zip /root/deploy-remote.sh' -AllowFail | Out-Null
-$sf = New-SFTPSession -ComputerName $hostIp -Credential $cred -AcceptKey -ConnectionTimeout 120
+$sf = New-SFTPSession -ComputerName $hostIp -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 120
 try {
   Set-SFTPItem -SessionId $sf.SessionId -Path $zipPath -Destination /root/
 } finally {

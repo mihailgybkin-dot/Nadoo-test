@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { useMeProfile } from '../hooks/useMeProfile'
 import { usePoll } from '../hooks/usePoll'
@@ -12,10 +13,11 @@ import { Spinner } from '../ui/Spinner'
 type FamilyInvite = { id: string; parent_display_name?: string }
 
 export default function ChildOnboarding() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { profile, loading, reloadSilent } = useMeProfile()
+  const { profile, loading, reloadSilent, setProfile } = useMeProfile()
   const [incoming, setIncoming] = useState<FamilyInvite[]>([])
   const [inviteBusy, setInviteBusy] = useState<string | null>(null)
   const [cabinetBusy, setCabinetBusy] = useState(false)
@@ -71,21 +73,45 @@ export default function ChildOnboarding() {
   const hasParent = !!profile?.parent_id?.trim()
   const hasHero = !!profile?.child_mascot?.trim()
   const hasCoin = !!profile?.preferred_coin?.trim()
-  const step = !hasParent ? 0 : !hasHero ? 1 : !hasCoin ? 2 : 3
+  const hasCard = !!(profile?.wallet_card_last4?.trim() || profile?.child_payout_bound)
+  const [cardBusy, setCardBusy] = useState(false)
+  const [cardErr, setCardErr] = useState('')
+  const step = !hasParent ? 0 : !hasHero ? 1 : !hasCoin ? 2 : !hasCard ? 3 : 4
+
+  const bindPayoutCard = async () => {
+    setCardBusy(true)
+    setCardErr('')
+    try {
+      const res = await api.post<{ confirmation_url?: string; attached?: boolean }>('/v1/wallet/card/bind', {})
+      if (res?.confirmation_url) {
+        window.location.href = res.confirmation_url
+        return
+      }
+      if (res?.attached) {
+        await reloadSilent()
+        return
+      }
+      setCardErr('Не удалось открыть привязку карты')
+    } catch (e) {
+      setCardErr(e instanceof Error ? e.message : 'Не удалось открыть привязку карты')
+    } finally {
+      setCardBusy(false)
+    }
+  }
 
   const goToCabinet = async () => {
     setCabinetBusy(true)
     setCabinetErr('')
     try {
-      await reloadSilent()
       const fresh = await api.get<MeProfile>('/v1/users/me')
+      setProfile(fresh)
       if (!isChildOnboardingStepsDone(fresh)) {
-        setCabinetErr('Сначала заверши все шаги: родитель, герой и монетка')
+        setCabinetErr(t('child.onboarding.errIncomplete'))
         return
       }
       navigate('/app/child', { replace: true })
     } catch {
-      setCabinetErr('Не удалось открыть кабинет. Попробуй ещё раз.')
+      setCabinetErr(t('child.onboarding.errOpenCabinet'))
     } finally {
       setCabinetBusy(false)
     }
@@ -106,7 +132,7 @@ export default function ChildOnboarding() {
           type="button"
           onClick={() => navigate(-1)}
           className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant border border-outline-variant/30"
-          aria-label="Назад"
+          aria-label={t('child.onboarding.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
@@ -116,25 +142,25 @@ export default function ChildOnboarding() {
             onClick={() => logout()}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-outline-variant/40 text-on-surface-variant"
           >
-            Вход
+            {t('child.onboarding.login')}
           </Link>
           <button
             type="button"
             onClick={exitToLogin}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-500/30 text-red-300"
           >
-            Выйти
+            {t('child.onboarding.logout')}
           </button>
         </div>
       </div>
 
       <div className="text-center space-y-2">
-        <h1 className="headline text-h1 font-extrabold text-on-surface">Добро пожаловать!</h1>
-        <p className="text-sm text-on-surface-variant">Настроим твой детский кабинет за пару шагов</p>
+        <h1 className="headline text-h1 font-extrabold text-on-surface">{t('child.onboarding.welcome')}</h1>
+        <p className="text-sm text-on-surface-variant">{t('child.onboarding.subtitle')}</p>
       </div>
 
       <div className="flex justify-center gap-2">
-        {[0, 1, 2].map((i) => (
+        {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
             className={`h-2 rounded-full transition-all duration-300 ${
@@ -148,12 +174,9 @@ export default function ChildOnboarding() {
         <section className="glass-panel rounded-card p-md space-y-4">
           <h2 className="headline text-lg font-bold text-on-surface flex items-center gap-2">
             <Icon name="family_restroom" size={22} className="text-primary" />
-            Шаг 1 — родитель
+            {t('child.onboarding.step1Title')}
           </h2>
-          <p className="text-sm text-on-surface-variant">
-            Попроси маму или папу открыть «Семейный кабинет» → «Добавить», подтвердить юридические согласия за тебя и
-            ввести твой детский ID:
-          </p>
+          <p className="text-sm text-on-surface-variant">{t('child.onboarding.step1Hint')}</p>
           {profile?.child_public_id && (
             <div className="rounded-xl bg-primary/10 border border-primary/30 py-4 text-center">
               <span className="font-mono text-xl font-black text-secondary tracking-widest">
@@ -163,7 +186,7 @@ export default function ChildOnboarding() {
           )}
           {incoming.length > 0 ? (
             <div className="space-y-2">
-              <p className="text-xs text-on-surface-variant">Приглашение от родителя:</p>
+              <p className="text-xs text-on-surface-variant">{t('child.onboarding.inviteFrom')}</p>
               {incoming.map((inv) => (
                 <GradientButton
                   key={inv.id}
@@ -172,53 +195,69 @@ export default function ChildOnboarding() {
                   disabled={inviteBusy === inv.id}
                   onClick={() => void acceptInvite(inv.id)}
                 >
-                  {inviteBusy === inv.id ? 'Принимаем…' : `Принять — ${inv.parent_display_name || 'родитель'}`}
+                  {inviteBusy === inv.id
+                    ? t('child.onboarding.accepting')
+                    : t('child.onboarding.acceptInvite', {
+                        name: inv.parent_display_name || t('child.onboarding.parentFallback'),
+                      })}
                 </GradientButton>
               ))}
             </div>
           ) : (
             <p className="text-xs text-center text-on-surface-variant animate-pulse">
-              Ждём родителя… (обновляется автоматически)
+              {t('child.onboarding.waitingParent')}
             </p>
           )}
-          <p className="text-xs text-center text-on-surface-variant">
-            Можно выйти и вернуться позже — прогресс сохранится.
-          </p>
+          <p className="text-xs text-center text-on-surface-variant">{t('child.onboarding.progressSaved')}</p>
         </section>
       )}
 
       {step === 1 && (
         <section className="glass-panel rounded-card p-md space-y-4 text-center">
-          <h2 className="headline text-lg font-bold text-on-surface">Шаг 2 — выбери героя</h2>
+          <h2 className="headline text-lg font-bold text-on-surface">{t('child.onboarding.step2Title')}</h2>
           <GradientButton
             variant="cta"
             fullWidth
             onClick={() => navigate('/app/hero?onboarding=1', { state: { refresh: true } })}
           >
-            Выбрать героя
+            {t('child.onboarding.chooseHero')}
           </GradientButton>
         </section>
       )}
 
       {step === 2 && (
         <section className="glass-panel rounded-card p-md space-y-4 text-center">
-          <h2 className="headline text-lg font-bold text-on-surface">Шаг 3 — монетка</h2>
+          <h2 className="headline text-lg font-bold text-on-surface">{t('child.onboarding.step3Title')}</h2>
           <GradientButton
             variant="cta"
             fullWidth
             onClick={() => navigate('/app/coin?onboarding=1', { state: { refresh: true } })}
           >
-            Выбрать монетку
+            {t('child.onboarding.chooseCoin')}
           </GradientButton>
         </section>
       )}
 
       {step === 3 && (
+        <section className="glass-panel rounded-card p-md space-y-4">
+          <h2 className="headline text-lg font-bold text-on-surface">Шаг 4 — карта для награды</h2>
+          <p className="text-sm text-on-surface-variant leading-snug">
+            Привяжи детскую карту или любую другую, в том числе карту родителя. Награда за поручения придёт на неё.
+            Отдельного кошелька в кабинете нет: оплата идёт с карты и возвращается на карту.
+          </p>
+          <GradientButton variant="cta" fullWidth disabled={cardBusy} onClick={() => void bindPayoutCard()}>
+            {cardBusy ? 'Открываем…' : 'Привязать карту'}
+          </GradientButton>
+          {cardErr && <p className="text-sm text-red-300">{cardErr}</p>}
+        </section>
+      )}
+
+      {step === 4 && (
         <section className="glass-panel rounded-card p-md text-center space-y-4">
           <Icon name="celebration" size={48} className="text-secondary mx-auto" />
-          <p className="text-on-surface font-bold">Всё готово!</p>
+          <p className="text-on-surface font-bold">{t('child.onboarding.allReady')}</p>
           <GradientButton variant="cta" fullWidth disabled={cabinetBusy} onClick={() => void goToCabinet()}>
-            {cabinetBusy ? 'Открываем…' : 'В кабинет'}
+            {cabinetBusy ? t('child.onboarding.opening') : t('child.onboarding.toCabinet')}
           </GradientButton>
           {cabinetErr && <p className="text-sm text-red-300">{cabinetErr}</p>}
         </section>

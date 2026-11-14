@@ -58,6 +58,10 @@ public class ChildTask {
     @Column(name = "declined_at")
     private Instant declinedAt;
 
+    /** Сделка Кубышки, в которой лежит гарант награды. */
+    @Column(name = "deal_id")
+    private UUID dealId;
+
     @PrePersist
     public void prePersist() {
         if (createdAt == null) createdAt = Instant.now();

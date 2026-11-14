@@ -56,9 +56,12 @@ public final class TaskListingMapper {
         m.put("child_friendly", t.isChildFriendly());
         m.put("min_age", t.getMinAge());
         m.put("due_at", t.getDueAt() != null ? t.getDueAt().toString() : null);
-        m.put("primary_image_url", effectivePrimaryImageUrl(t));
-        m.put("media_urls", mediaUrlsList(t));
+        String preview = effectivePrimaryImageUrl(t);
+        m.put("primary_image_url", preview);
+        m.put("media_urls", preview != null && !preview.isBlank()
+                ? List.of(preview) : Collections.emptyList());
         m.put("customer_id", t.getCustomerId().toString());
+        m.put("view_count", t.getViewCount());
         m.put("listing_status", t.getListingStatus() != null ? t.getListingStatus() : "open");
         m.put("moderation_status", t.getModerationStatus() != null ? t.getModerationStatus() : "approved");
         if (t.getModerationNote() != null && !t.getModerationNote().isBlank()) {

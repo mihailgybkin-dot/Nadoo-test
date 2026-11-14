@@ -1,5 +1,6 @@
 # Быстрый деплой backend + frontend (без полного архива всего репо)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -14,7 +15,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 function Pack-Zip($name, $buildFn) {
   $staging = Join-Path $env:TEMP "nadoo-$name-$([guid]::NewGuid().ToString('n').Substring(0,6))"
@@ -57,14 +58,14 @@ $infraZip = Pack-Zip 'infra' {
 foreach ($zip in @($backendZip, $frontendZip, $infraZip)) {
   $name = Split-Path $zip -Leaf
   Write-Host "Upload $name ..." -ForegroundColor DarkGray
-  $sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+  $sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
   Set-SFTPItem -SessionId $sf.SessionId -Path $zip -Destination /root/ -Force
   Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 }
 
 $steps = @(
   'mkdir -p /opt/nadoo/backend /opt/nadoo/frontend /opt/nadoo/infra',
-  'unzip -o /root/nadoo-infra.zip -d /opt/nadoo/infra-tmp && cp -a /opt/nadoo/infra-tmp/. /opt/nadoo/infra/ && rm -rf /opt/nadoo/infra-tmp',
+  'PRESERVE=$(grep -E "^VKID_SERVICE_TOKEN=.+" /opt/nadoo/infra/.env 2>/dev/null || true); unzip -o /root/nadoo-infra.zip -d /opt/nadoo/infra-tmp && cp -a /opt/nadoo/infra-tmp/. /opt/nadoo/infra/ && rm -rf /opt/nadoo/infra-tmp; if [ -n "$PRESERVE" ] && ! grep -qE "^VKID_SERVICE_TOKEN=.+" /opt/nadoo/infra/.env; then echo "$PRESERVE" >> /opt/nadoo/infra/.env; echo preserved_VKID_SERVICE_TOKEN; fi',
   'unzip -o /root/nadoo-backend.zip -d /opt/nadoo/backend; test $? -le 1',
   'unzip -o /root/nadoo-frontend.zip -d /opt/nadoo/frontend; test $? -le 1',
   'cd /opt/nadoo/infra && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build backend frontend',

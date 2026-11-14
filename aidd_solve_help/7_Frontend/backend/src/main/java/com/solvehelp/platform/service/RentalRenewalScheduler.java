@@ -8,7 +8,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -20,12 +23,22 @@ public class RentalRenewalScheduler {
 
     @Scheduled(fixedDelayString = "${app.rental.renewal.poll-ms:60000}")
     public void processDueRenewals() {
-        List<Deal> due = dealRepository.findRentalActiveDueRenewal(Instant.now());
-        for (Deal d : due) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (Deal d : dealRepository.findRentalActiveDueRenewal(Instant.now())) {
+            if (d.getId() != null) {
+                ids.add(d.getId());
+            }
+        }
+        for (Deal d : dealRepository.findRentalActiveAwaitingFirstPeriod()) {
+            if (d.getId() != null) {
+                ids.add(d.getId());
+            }
+        }
+        for (UUID id : ids) {
             try {
-                rentalRenewalService.renewOne(d.getId());
+                rentalRenewalService.renewOne(id);
             } catch (Exception e) {
-                log.warn("rental renewal failed for deal {}: {}", d.getId(), e.getMessage());
+                log.warn("rental period charge failed for deal {}: {}", id, e.getMessage());
             }
         }
     }

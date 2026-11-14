@@ -28,6 +28,20 @@ cd aidd_solve_help\7_Frontend
 
 Геокодирование: прокси бэкенда → 2GIS Catalog API.
 
+В Capacitor WebView origin = `https://localhost`. В кабинете [platform.2gis.ru](https://platform.2gis.ru/) для ключа MapGL JS API добавьте домены:
+- `localhost`
+- `https://localhost`
+- `app.nadoo.ru` (веб)
+
+Без этого карта покажет локальный fallback (приложение при этом не падает).
+
+## Capacitor-плагины (обязательно в корне `7_Frontend/package.json`)
+
+В APK должны быть нативные модули: `@capacitor/preferences`, `@capacitor/app`. Геолокация идёт через WebView, не через `@capacitor/geolocation`: этот плагин кидает SecurityException, и Capacitor закрывает процесс.
+`@capacitor/push-notifications` не подключать. Он зовёт Firebase, файла `google-services.json` нет, и после входа приложение аварийно закрывается. Пуши только через RuStore (`RuStorePushClient`).
+Их ставит `npm install` в корне + `npx cap sync android` (это делает `build-android-release.ps1`).
+Если Preferences не синхронизирован — на старте был crash «plugin is not implemented on android» (отклонение RuStore).
+
 ## 3D-модели в мобильной сборке
 
 GLB (~1.7 GB) **не входят в AAB** — в Capacitor грузятся с `https://app.nadoo.ru/models/…`.
@@ -50,7 +64,7 @@ scp -r aidd_solve_help/7_Frontend/frontend/public/models root@<VPS>:/opt/nadoo/f
 
 - **Название:** Nadoo
 - **Package:** `com.solvehelp.nadoo`
-- **Версия:** 1.0.1 (versionCode 2)
+- **Версия:** 1.0.4 (versionCode 5)
 - **Категория:** Утилиты / Сервисы
 - **Политика конфиденциальности:** https://nadoo.ru/legal/privacy.html
 - **Пользовательское соглашение:** https://nadoo.ru/legal/user-agreement.html

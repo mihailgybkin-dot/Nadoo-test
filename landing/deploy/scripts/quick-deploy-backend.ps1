@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 $DeployRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot '_deploy-workdir.ps1')
@@ -10,7 +11,7 @@ Get-Content (Join-Path $DeployRoot 'deploy.env') -Encoding UTF8 | ForEach-Object
 }
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
 $WorkDir = Get-NadooDeployWorkDir -DeployRoot $DeployRoot
 $staging = Join-Path $WorkDir "nadoo-stack-$([guid]::NewGuid().ToString('n').Substring(0,8))"
@@ -30,7 +31,7 @@ Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -Force
 Remove-Item -Recurse -Force $staging
 
 Invoke-SSHCommand -SessionId $s.SessionId -Command 'rm -f /root/nadoo-stack.zip' | Out-Null
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 Set-SFTPItem -SessionId $sf.SessionId -Path $zipPath -Destination /root/ -Force
 Remove-SFTPSession -SessionId $sf.SessionId | Out-Null
 

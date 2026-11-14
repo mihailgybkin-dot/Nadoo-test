@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { CHILD_LEGAL_DOCS, LEGAL_DOCS, legalDocViewPath } from '../lib/legalDocs'
 import { Icon } from '../ui/Icon'
@@ -12,8 +13,9 @@ type Props = {
 export default function Legal({
   basePath = '/app/legal',
   backTo = '/app/profile',
-  backLabel = 'Назад',
+  backLabel,
 }: Props) {
+  const { t } = useTranslation()
   const location = useLocation()
   const navigate = useNavigate()
   const navState = location.state as { returnTo?: string; childMode?: boolean } | null
@@ -21,6 +23,7 @@ export default function Legal({
   const childMode = navState?.childMode === true
   const docs = childMode ? CHILD_LEGAL_DOCS : LEGAL_DOCS
   const effectiveBackTo = stateReturnTo ?? backTo
+  const effectiveBackLabel = backLabel ?? t('legalUi.back')
   const listReturnTo = location.pathname + location.search
 
   const goBack = () => {
@@ -42,19 +45,19 @@ export default function Legal({
           type="button"
           onClick={goBack}
           className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-container-high transition-colors"
-          aria-label="Назад"
+          aria-label={t('legalUi.backAria')}
         >
           <Icon name="arrow_back" size={22} />
         </button>
         <div className="flex-1 min-h-0">
-          <h1 className="headline text-sm font-extrabold text-on-surface truncate">Юридические документы</h1>
-          <p className="text-[10px] text-on-surface-variant">ИП Губкин М.А. · nadoo.ru</p>
+          <h1 className="headline text-sm font-extrabold text-on-surface truncate">{t('legalUi.listTitle')}</h1>
+          <p className="text-[10px] text-on-surface-variant">{t('legalUi.listSubtitle')}</p>
         </div>
         <button
           type="button"
           onClick={close}
           className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-surface-container-high transition-colors"
-          aria-label="Закрыть"
+          aria-label={t('legalUi.closeAria')}
         >
           <Icon name="close" size={22} />
         </button>
@@ -76,7 +79,7 @@ export default function Legal({
         </div>
 
         <p className="text-xs text-on-surface-variant leading-relaxed">
-          Документы носят информационный характер. По вопросам:{' '}
+          {t('legalUi.disclaimer')}{' '}
           <a href="mailto:nadoohelp@mail.ru" className="text-primary">
             nadoohelp@mail.ru
           </a>
@@ -89,14 +92,14 @@ export default function Legal({
           onClick={goBack}
           className="flex-1 py-3 rounded-xl text-sm font-bold text-on-surface bg-surface-container-highest hover:bg-surface-container-high transition-colors"
         >
-          ← {backLabel}
+          ← {effectiveBackLabel}
         </button>
         <button
           type="button"
           onClick={close}
           className="flex-1 py-3 rounded-xl text-sm font-bold text-on-primary bg-primary hover:opacity-90 transition-opacity"
         >
-          Закрыть
+          {t('legalUi.close')}
         </button>
       </footer>
     </div>

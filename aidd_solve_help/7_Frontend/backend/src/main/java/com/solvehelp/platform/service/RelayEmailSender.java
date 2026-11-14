@@ -53,6 +53,42 @@ public class RelayEmailSender {
         }
     }
 
+    /** Произвольное текстовое письмо через релей (акт приёма-передачи и т.п.). */
+    public void sendEmail(String toEmail, String subject, String text) {
+        sendEmailWithPdf(toEmail, subject, text, null, null);
+    }
+
+    public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(emailProperties.getRelaySecret());
+        java.util.HashMap<String, String> body = new java.util.HashMap<>();
+        body.put("to", toEmail);
+        body.put("subject", subject);
+        body.put("text", text);
+        if (pdfBytes != null && pdfBytes.length > 0 && filename != null && !filename.isBlank()) {
+            body.put("attachment_name", filename);
+            body.put("attachment_mime", "application/pdf");
+            body.put("attachment_b64", java.util.Base64.getEncoder().encodeToString(pdfBytes));
+        }
+        HttpEntity<java.util.Map<String, String>> request = new HttpEntity<>(body, headers);
+        try {
+            ResponseEntity<Map> response = restTemplate.postForEntity(
+                    emailProperties.getRelayUrl(),
+                    request,
+                    Map.class
+            );
+            Object ok = response.getBody() != null ? response.getBody().get("ok") : null;
+            if (!response.getStatusCode().is2xxSuccessful() || !Boolean.TRUE.equals(ok)) {
+                throw new EmailDeliveryException("Не удалось отправить письмо на email. Попробуйте позже.");
+            }
+            log.info("Email '{}' relayed to {}", subject, maskEmail(toEmail));
+        } catch (RestClientException e) {
+            log.error("Email relay failed for {}", maskEmail(toEmail), e);
+            throw new EmailDeliveryException("Не удалось отправить письмо на email. Попробуйте позже.", e);
+        }
+    }
+
     private static String maskEmail(String email) {
         int at = email.indexOf('@');
         if (at <= 1) {

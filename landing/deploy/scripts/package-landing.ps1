@@ -20,6 +20,9 @@ $include = @(
   'styles.css',
   'legal.css',
   'script.js',
+  'no-copy.js',
+  'cookie-consent.js',
+  'favicon.ico',
   'assets',
   'legal'
 )

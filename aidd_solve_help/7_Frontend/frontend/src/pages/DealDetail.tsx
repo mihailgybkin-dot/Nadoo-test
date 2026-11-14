@@ -1,5 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Text,
   Paper,
@@ -17,17 +18,27 @@ import {
   Modal,
 } from '@mantine/core'
 import { api } from '../auth'
+import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
+import { reportClientError } from '../lib/clientErrorReporter'
 import { NADOO } from '../theme/nadooTokens'
 import { Map2GIS } from '../components/map/Map2GIS'
 import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
 import { TaskSupportLinks } from '../lib/taskSupport'
+import { DepositClaimPanel, type DepositReturnMode } from '../components/DepositClaimPanel'
 import {
   bookingCountdownRemainingMs,
   formatCountdownMs,
   formatHms,
   rentalActiveElapsedMs,
+  rentalBookingStartMs,
+  RENTAL_BOOKING_MS,
+  RENTAL_FREE_CANCEL_MS,
   rentalRemainingToNextChargeMs,
 } from '../lib/rentalElapsed'
+
+const PaygineSbpTestPanel = lazy(() =>
+  import('../components/PaygineSbpTestPanel').then((m) => ({ default: m.PaygineSbpTestPanel })),
+)
 
 function normUuid(s: string | undefined | null): string {
   return (s ?? '').trim().toLowerCase()
@@ -38,35 +49,36 @@ function eqUuid(a: string | undefined | null, b: string | undefined | null): boo
   return x.length > 0 && x === y
 }
 
-/** Отмена доставки — только арендодатель, до зачисления первого периода. */
+/** Отмена доставки — арендодатель, первые 10 минут. */
 function canLandlordCancelDelivery(deal: Deal | null, meId: string | undefined): boolean {
   if (!deal || deal.deal_type !== 'rental' || deal.status !== 'active') return false
   if (deal.first_period_paid_to_landlord) return false
   const dc = (deal.delivery_choice || 'pickup').trim()
   if (dc !== 'delivery_city' && dc !== 'delivery_out_of_city') return false
-  return eqUuid(deal.landlord_id, meId)
+  if (!eqUuid(deal.landlord_id, meId)) return false
+  const started = rentalBookingStartMs(deal)
+  if (!Number.isFinite(started)) return false
+  return Date.now() - started <= RENTAL_FREE_CANCEL_MS
 }
 
-/** Отмена самовывоза — только арендатор, в первый час после старта сделки. */
+/** Отмена брони арендатором — самовывоз и доставка, первый час после оплаты. */
 function canTenantCancelPickup(deal: Deal | null, meId: string | undefined): boolean {
   if (!deal || deal.deal_type !== 'rental' || deal.status !== 'active') return false
   if (deal.first_period_paid_to_landlord) return false
   const dc = (deal.delivery_choice || 'pickup').trim()
-  if (dc !== 'pickup') return false
+  if (dc !== 'pickup' && dc !== 'delivery_city' && dc !== 'delivery_out_of_city') return false
   if (!eqUuid(deal.tenant_id, meId)) return false
-  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+  const started = rentalBookingStartMs(deal)
   if (!Number.isFinite(started)) return false
-  return Date.now() - started <= 60 * 60 * 1000
+  return Date.now() - started <= RENTAL_BOOKING_MS
 }
 
-function tenantCancelPickupFeeHint(deal: Deal | null): string {
-  const started = deal?.started_at ? Date.parse(deal.started_at) : NaN
+function tenantCancelPickupFeeHint(deal: Deal | null, t: (k: string) => string): string {
+  const started = deal ? rentalBookingStartMs(deal) : NaN
   if (!Number.isFinite(started) || !deal) return ''
   const elapsedMin = (Date.now() - started) / 60000
-  if (elapsedMin <= 10) return 'Первые 10 минут — отмена без удержаний с арендодателя.'
-  if (elapsedMin <= 60) {
-    return 'С 11-й по 60-ю минуту с баланса арендодателя удерживается до 50% стоимости выбранного периода (час или сутки).'
-  }
+  if (elapsedMin <= 10) return t('deal.landlordCancelHint10')
+  if (elapsedMin <= 60) return t('deal.landlordCancelHint50')
   return ''
 }
 
@@ -94,11 +106,14 @@ type Deal = {
   delivery_fee_rub?: string
   buyout_requested?: boolean
   first_period_paid_to_landlord?: boolean
+  guest_fee_rub?: string
+  hold_fee_rub?: string
   escrow_deposit_rub?: string
   escrow_first_period_rub?: string
+  deposit_method?: string
   /** ISO: следующее автосписание продления (час / сутки) */
   rental_next_charge_at?: string
-  /** Конец окна бесплатной брони (60 мин после создания), до подтверждения получения */
+  /** Конец окна бесплатной брони (60 мин после оплаты), до подтверждения получения */
   booking_free_until_at?: string
   delivery_fee_paid_to_landlord?: boolean
   /** После завершения сделки — можно оставить отзыв контрагенту */
@@ -114,6 +129,9 @@ type Deal = {
   dispute_reason?: string
   dispute_resolved_at?: string
   dispute_resolution?: string
+  payment_rail?: string
+  paygine_sbp_test?: boolean
+  escrow?: { paygine_sbp_test?: boolean; sbp_page_url?: string }
 }
 
 /** Первый период и доставка (если есть) удержаны / зачислены — можно завершать возврат. */
@@ -186,17 +204,18 @@ function displayNameFromProfile(profile: UserProfile | null, userId: string): st
   return profileFor(userId).name
 }
 
-function statusUi(status: string): { label: string; color: string } {
+function statusUi(status: string, t: (k: string) => string): { label: string; color: string } {
   switch (status) {
-    case 'draft':                return { label: 'Ожидает оплаты',             color: 'yellow' }
-    case 'active':               return { label: 'Активна',                    color: 'blue'   }
-    case 'pending_confirmation': return { label: 'Ожидает подтверждения',      color: 'violet' }
-    case 'pending_payment':      return { label: 'Ожидает оплаты исполнителю',  color: 'teal'   }
-    case 'return_requested':     return { label: 'Ожидает приёмки возврата',   color: 'orange' }
-    case 'dispute':              return { label: 'Спор — средства заморожены', color: 'red'    }
-    case 'completed':            return { label: 'Завершена',                  color: 'green'  }
-    case 'cancelled':            return { label: 'Отменена',                   color: 'red'    }
-    default:                     return { label: status,                       color: 'gray'   }
+    case 'draft':                return { label: t('deal.statusDraft'), color: 'yellow' }
+    case 'active':               return { label: t('deal.statusActive'), color: 'blue' }
+    case 'pending_confirmation': return { label: t('deal.statusPendingConfirm'), color: 'violet' }
+    case 'pending_payment':      return { label: t('deal.statusPendingPayment'), color: 'teal' }
+    case 'pending_escrow':       return { label: t('deal.statusPendingEscrow'), color: 'gray' }
+    case 'return_requested':     return { label: t('deal.statusReturnRequested'), color: 'orange' }
+    case 'dispute':              return { label: t('deal.statusDispute'), color: 'red' }
+    case 'completed':            return { label: t('deal.statusCompleted'), color: 'green' }
+    case 'cancelled':            return { label: t('deal.statusCancelled'), color: 'red' }
+    default:                     return { label: status, color: 'gray' }
   }
 }
 
@@ -224,16 +243,21 @@ function parseHourlyRateFromDesc(description?: string): number {
   return 0
 }
 
-const CATEGORY_MAP: Record<string, { emoji: string; gradient: string; label: string }> = {
-  tools:       { emoji: '🔧', gradient: 'linear-gradient(135deg, #fff3bf, #ffd43b)', label: 'Инструменты' },
-  car:         { emoji: '🚗', gradient: 'linear-gradient(135deg, #e7f5ff, #74c0fc)', label: 'Авто'         },
-  moto:        { emoji: '🏍️', gradient: 'linear-gradient(135deg, #f3f0ff, #b197fc)', label: 'Мото'         },
-  electronics: { emoji: '🖥️', gradient: 'linear-gradient(135deg, #e3fafc, #66d9e8)', label: 'Электроника'  },
-  home:        { emoji: '🏠', gradient: 'linear-gradient(135deg, #fff0f6, #f783ac)', label: 'Для дома'     },
-  baby:        { emoji: '👶', gradient: 'linear-gradient(135deg, #f0fff4, #69db7c)', label: 'Детские'      },
-  medical:     { emoji: '🩺', gradient: 'linear-gradient(135deg, #e8f5e9, #a5d6a7)', label: 'Медтехника'   },
-  sport:       { emoji: '🎿', gradient: 'linear-gradient(135deg, #fff8e1, #ffca28)', label: 'Спорт'        },
-  other:       { emoji: '📦', gradient: 'linear-gradient(135deg, #f1f3f5, #ced4da)', label: 'Другое'       },
+const CATEGORY_META: Record<string, { emoji: string; gradient: string; labelKey: string }> = {
+  tools:       { emoji: '🔧', gradient: 'linear-gradient(135deg, #fff3bf, #ffd43b)', labelKey: 'deal.catTools' },
+  car:         { emoji: '🚗', gradient: 'linear-gradient(135deg, #e7f5ff, #74c0fc)', labelKey: 'deal.catCar' },
+  moto:        { emoji: '🏍️', gradient: 'linear-gradient(135deg, #f3f0ff, #b197fc)', labelKey: 'deal.catMoto' },
+  electronics: { emoji: '🖥️', gradient: 'linear-gradient(135deg, #e3fafc, #66d9e8)', labelKey: 'deal.catElectronics' },
+  home:        { emoji: '🏠', gradient: 'linear-gradient(135deg, #fff0f6, #f783ac)', labelKey: 'deal.catHome' },
+  baby:        { emoji: '👶', gradient: 'linear-gradient(135deg, #f0fff4, #69db7c)', labelKey: 'deal.catBaby' },
+  medical:     { emoji: '🩺', gradient: 'linear-gradient(135deg, #e8f5e9, #a5d6a7)', labelKey: 'deal.catMedical' },
+  sport:       { emoji: '🎿', gradient: 'linear-gradient(135deg, #fff8e1, #ffca28)', labelKey: 'deal.catSport' },
+  other:       { emoji: '📦', gradient: 'linear-gradient(135deg, #f1f3f5, #ced4da)', labelKey: 'deal.catOther' },
+}
+
+function rentalCategoryInfo(cat: string, t: (k: string) => string) {
+  const meta = CATEGORY_META[cat] ?? CATEGORY_META.other
+  return { emoji: meta.emoji, gradient: meta.gradient, label: t(meta.labelKey) }
 }
 
 const TASK_CATEGORY_MAP: Record<string, string> = {
@@ -286,6 +310,7 @@ function PhotoUploader({
   disabled?: boolean
   multiple?: boolean
 }) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -316,20 +341,20 @@ function PhotoUploader({
           const form = new FormData()
           form.append('file', file)
           const data = await api.postForm<{ url?: string }>('/v1/upload', form)
-          if (!data?.url) throw new Error('Сервер не вернул URL файла')
+          if (!data?.url) throw new Error(t('deal.uploadNoUrl'))
           uploaded.push(data.url)
         } catch (ex) {
-          errors.push(ex instanceof Error ? ex.message : 'Ошибка загрузки')
+          errors.push(ex instanceof Error ? ex.message : t('deal.uploadFail'))
         }
       }
       for (const url of uploaded) onUploaded(url)
       if (uploaded.length === 0) {
-        setErr(errors[0] ?? 'Ошибка загрузки')
+        setErr(errors[0] ?? t('deal.uploadFail'))
       } else if (errors.length > 0) {
-        setErr(`Загружено ${uploaded.length}, не удалось ${errors.length}`)
+        setErr(t('deal.uploadPartial', { ok: uploaded.length, fail: errors.length }))
       }
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : 'Ошибка загрузки')
+      setErr(ex instanceof Error ? ex.message : t('deal.uploadFail'))
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -342,7 +367,7 @@ function PhotoUploader({
       {hint && <Text size="xs" c="dimmed" mb={8}>{hint}</Text>}
       {preview && (
         <Box mb={8} style={{ borderRadius: 10, overflow: 'hidden', maxWidth: 240 }}>
-          <img src={preview} alt="превью" style={{ width: '100%', display: 'block', borderRadius: 10 }} />
+          <img src={preview} alt={t('deal.previewAlt')} style={{ width: '100%', display: 'block', borderRadius: 10 }} />
         </Box>
       )}
       <Group gap="sm">
@@ -353,7 +378,7 @@ function PhotoUploader({
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
         >
-          📷 Выбрать фото
+          {t('deal.choosePhoto')}
         </Button>
       </Group>
       <input
@@ -372,11 +397,12 @@ function PhotoUploader({
 
 // ─── Сетка фото ───────────────────────────────────────────
 function PhotoGrid({ urls, label }: { urls: string[]; label: string }) {
+  const { t } = useTranslation()
   if (urls.length === 0) {
     return (
       <Box>
         <Text size="xs" c="dimmed" fw={600} mb={4}>{label}</Text>
-        <Text size="xs" c="dimmed">Фото не добавлены</Text>
+        <Text size="xs" c="dimmed">{t('deal.photosEmpty')}</Text>
       </Box>
     )
   }
@@ -388,7 +414,7 @@ function PhotoGrid({ urls, label }: { urls: string[]; label: string }) {
           <a key={i} href={u} target="_blank" rel="noreferrer">
             <img
               src={u}
-              alt={`фото ${i + 1}`}
+              alt={t('deal.photoAlt', { n: i + 1 })}
               style={{
                 width: 100, height: 100,
                 objectFit: 'cover', borderRadius: 10,
@@ -403,6 +429,7 @@ function PhotoGrid({ urls, label }: { urls: string[]; label: string }) {
 }
 
 export default function DealDetail() {
+  const { t } = useTranslation()
   const { dealId } = useParams<{ dealId: string }>()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -412,10 +439,13 @@ export default function DealDetail() {
   const [taskListing, setTaskListing] = useState<TaskListing | null>(null)
   const [paymentError, setPaymentError] = useState('')
   const [yookassaLoading, setYookassaLoading] = useState(false)
+  const [abandonBusy, setAbandonBusy] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
   const [returnNote, setReturnNote] = useState('')
   const [rentalActLoading, setRentalActLoading] = useState(false)
   const [rentalActError, setRentalActError] = useState('')
+  const [depositReady, setDepositReady] = useState(false)
+  const [depositMode, setDepositMode] = useState<DepositReturnMode | null>(null)
   const [buyoutLoading, setBuyoutLoading] = useState(false)
   const [taskActLoading, setTaskActLoading] = useState(false)
   const [taskActError, setTaskActError] = useState('')
@@ -438,6 +468,8 @@ export default function DealDetail() {
   const [reviewBusy, setReviewBusy] = useState(false)
   const [reviewErr, setReviewErr] = useState('')
 
+  const pendingEscrowConfirmRef = useRef<string | null>(null)
+
   const reloadDeal = async () => {
     if (!dealId) return
     try {
@@ -450,15 +482,71 @@ export default function DealDetail() {
     if (!dealId) return
     const escrowDone = searchParams.get('escrow') === 'done'
     const stubOk = searchParams.get('stub_payment') === 'success'
-    if (escrowDone || stubOk) {
-      void (async () => {
+    if (!escrowDone && !stubOk) return
+    let cancelled = false
+    void (async () => {
+      for (let i = 0; i < 8; i++) {
         try {
           await api.post(`/v1/deals/${dealId}/deposit`, {})
         } catch { /* webhook may have already confirmed */ }
-        await reloadDeal()
-      })()
-    }
+        if (cancelled) return
+        try {
+          const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+          setDeal(d)
+          const st = (d.status ?? '').trim().toLowerCase()
+          if (['active', 'pending_confirmation', 'return_requested', 'completed'].includes(st)) {
+            return
+          }
+        } catch { /* ignore */ }
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+    })()
+    return () => { cancelled = true }
   }, [dealId, searchParams])
+
+  useEffect(() => {
+    if (!dealId) return
+    if (searchParams.get('escrow') !== 'fail') return
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await api.post<{ listing_id?: string; rental_listing_id?: string }>(
+          `/v1/deals/${dealId}/escrow/abandon`,
+          {},
+        )
+        if (cancelled) return
+        const listingId = res.listing_id || res.rental_listing_id
+        if (listingId) navigate(`/app/rentals/${listingId}`, { replace: true })
+      } catch {
+        /* оплата уже прошла — остаёмся на сделке */
+      }
+    })()
+    return () => { cancelled = true }
+  }, [dealId, searchParams, navigate])
+
+  useEffect(() => {
+    if (!dealId || !deal || deal.deal_type !== 'rental') return
+    if ((deal.status ?? '').trim().toLowerCase() !== 'pending_escrow') return
+    if (searchParams.get('escrow') === 'done' || searchParams.get('escrow') === 'fail') return
+    if (pendingEscrowConfirmRef.current === dealId) return
+    pendingEscrowConfirmRef.current = dealId
+    let cancelled = false
+    void (async () => {
+      for (let i = 0; i < 6; i++) {
+        try {
+          await api.post(`/v1/deals/${dealId}/deposit`, {})
+        } catch { /* ignore */ }
+        if (cancelled) return
+        try {
+          const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+          setDeal(d)
+          if ((d.status ?? '').trim().toLowerCase() !== 'pending_escrow') return
+        } catch { /* ignore */ }
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+    })()
+    return () => { cancelled = true }
+  }, [dealId, deal?.status, deal?.deal_type, searchParams])
 
   useEffect(() => {
     if (!dealId) return
@@ -499,9 +587,13 @@ export default function DealDetail() {
       deal.deal_type === 'rental' &&
       ['draft', 'active', 'pending_confirmation', 'return_requested'].includes(st)
     ) {
-      navigate(`/app/rentals/active/${deal.id}`, { replace: true })
+      const escrowDone = searchParams.get('escrow') === 'done'
+      navigate(
+        escrowDone ? `/app/rentals/active/${deal.id}?escrow=done` : `/app/rentals/active/${deal.id}`,
+        { replace: true },
+      )
     }
-  }, [deal, navigate])
+  }, [deal, navigate, searchParams])
 
   const [, setRenewalTick] = useState(0)
   useEffect(() => {
@@ -612,7 +704,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/deposit`, {})
       await reloadDeal()
     } catch (e) {
-      setPaymentError(e instanceof Error ? e.message : 'Платёж ещё не подтверждён')
+      setPaymentError(e instanceof Error ? e.message : t('deal.paymentNotConfirmed'))
     }
   }
 
@@ -621,20 +713,58 @@ export default function DealDetail() {
     setPaymentError('')
     setYookassaLoading(true)
     try {
-      const res = await api.post<{ confirmation_url?: string }>(`/v1/deals/${dealId}/escrow/pay`, {})
+      const res = await api.post<{
+        confirmation_url?: string
+        charged?: boolean
+        paygine_sbp_test?: boolean
+        paygine_auto_post?: PaygineAutoPost
+      }>(`/v1/deals/${dealId}/escrow/pay`, {})
+      if (res.charged) {
+        await reloadDeal()
+        return
+      }
+      if (submitPaygineAutoPost(res.paygine_auto_post)) {
+        return
+      }
+      if (res.paygine_sbp_test) {
+        await reloadDeal()
+        return
+      }
       if (res.confirmation_url) {
         window.location.href = res.confirmation_url
         return
       }
       await reloadDeal()
     } catch (e) {
-      setPaymentError(e instanceof Error ? e.message : 'Не удалось инициировать оплату')
+      setPaymentError(e instanceof Error ? e.message : t('deal.paymentInitFail'))
     } finally {
       setYookassaLoading(false)
     }
   }
 
   const payWithYooKassa = payEscrow
+
+  const abandonUnpaidBooking = async () => {
+    if (!dealId) return
+    setPaymentError('')
+    setAbandonBusy(true)
+    try {
+      const res = await api.post<{ listing_id?: string; rental_listing_id?: string }>(
+        `/v1/deals/${dealId}/escrow/abandon`,
+        {},
+      )
+      const listingId = res.listing_id || res.rental_listing_id || deal?.rental_listing_id
+      if (listingId) {
+        navigate(`/app/rentals/${listingId}`, { replace: true })
+        return
+      }
+      await reloadDeal()
+    } catch (e) {
+      setPaymentError(e instanceof Error ? e.message : t('deal.cancelFail'))
+    } finally {
+      setAbandonBusy(false)
+    }
+  }
 
   // ─── Задание: двухшаговое завершение ───────────────────
   const doMarkDone = async () => {
@@ -645,7 +775,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/mark-done`, {})
       await reloadDeal()
     } catch (e) {
-      setTaskActError(e instanceof Error ? e.message : 'Ошибка')
+      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
     } finally {
       setTaskActLoading(false)
     }
@@ -659,7 +789,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/customer-acknowledge`, {})
       await reloadDeal()
     } catch (e) {
-      setTaskActError(e instanceof Error ? e.message : 'Ошибка')
+      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
     } finally {
       setTaskActLoading(false)
     }
@@ -673,7 +803,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/complete`, {})
       await reloadDeal()
     } catch (e) {
-      setTaskActError(e instanceof Error ? e.message : 'Ошибка')
+      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
     } finally {
       setTaskActLoading(false)
     }
@@ -687,7 +817,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/confirm-handover`, {})
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось подтвердить получение')
+      setRentalActError(e instanceof Error ? e.message : t('deal.confirmReceiveFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -702,7 +832,7 @@ export default function DealDetail() {
       setPendingHandoverUrls([])
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось отправить фото')
+      setRentalActError(e instanceof Error ? e.message : t('deal.sendPhotoFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -717,7 +847,7 @@ export default function DealDetail() {
       setPendingInspectionUrls([])
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось сохранить фото осмотра')
+      setRentalActError(e instanceof Error ? e.message : t('deal.saveInspectionFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -728,10 +858,13 @@ export default function DealDetail() {
     setRentalActError('')
     setRentalActLoading(true)
     try {
-      await api.post(`/v1/deals/${dealId}/handover/landlord-confirm`, {})
+      await api.post(`/v1/deals/${dealId}/handover/landlord-confirm`, {
+        photo_urls: pendingLandlordPickupUrls,
+      })
+      setPendingLandlordPickupUrls([])
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось подтвердить передачу')
+      setRentalActError(e instanceof Error ? e.message : t('deal.confirmHandoverFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -745,7 +878,7 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/report-handover-arrival`, {})
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось отметить прибытие')
+      setRentalActError(e instanceof Error ? e.message : t('deal.markArrivalFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -760,7 +893,7 @@ export default function DealDetail() {
       setPendingLandlordPickupUrls([])
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось сохранить фото')
+      setRentalActError(e instanceof Error ? e.message : t('deal.savePhotoFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -776,7 +909,7 @@ export default function DealDetail() {
       setDisputeFormOpen(false)
       setDisputeReason('')
     } catch (e) {
-      setDisputeError(e instanceof Error ? e.message : 'Не удалось открыть спор')
+      setDisputeError(e instanceof Error ? e.message : t('deal.disputeFail'))
     } finally {
       setDisputeBusy(false)
     }
@@ -787,12 +920,12 @@ export default function DealDetail() {
     const landlordDel = canLandlordCancelDelivery(deal, me?.id)
     const tenantPu = canTenantCancelPickup(deal, me?.id)
     if (!landlordDel && !tenantPu) return
-    let msg = 'Отменить сделку?'
+    let msg = t('deal.cancelConfirm')
     if (landlordDel) {
-      msg = 'Отменить сделку? Замороженные средства арендатора вернутся на его баланс.'
+      msg = t('deal.cancelConfirmTenantRefund')
     } else if (tenantPu) {
-      const h = tenantCancelPickupFeeHint(deal)
-      msg = h ? `Отменить сделку? ${h}` : 'Отменить сделку? Заморозка вернётся на ваш баланс.'
+      const h = tenantCancelPickupFeeHint(deal, t)
+      msg = h ? `${t('deal.cancelConfirm')} ${h}` : t('deal.cancelConfirmLandlord')
     }
     if (!window.confirm(msg)) return
     setRentalActError('')
@@ -801,7 +934,7 @@ export default function DealDetail() {
       const res = await api.post<Deal>(`/v1/deals/${dealId}/cancel-rental`, {})
       setDeal(res)
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось отменить сделку')
+      setRentalActError(e instanceof Error ? e.message : t('deal.cancelFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -822,7 +955,7 @@ export default function DealDetail() {
       setReturnNote('')
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось отправить')
+      setRentalActError(e instanceof Error ? e.message : t('deal.sendFail'))
     } finally {
       setRentalActLoading(false)
     }
@@ -841,7 +974,7 @@ export default function DealDetail() {
       setReviewOpen(false)
       await reloadDeal()
     } catch (e) {
-      setReviewErr(e instanceof Error ? e.message : 'Не удалось отправить отзыв')
+      setReviewErr(e instanceof Error ? e.message : t('deal.reviewFail'))
     } finally {
       setReviewBusy(false)
     }
@@ -853,10 +986,18 @@ export default function DealDetail() {
     setRentalActError('')
     setRentalActLoading(true)
     try {
-      await api.post(`/v1/deals/${dealId}/accept-return`, {})
+      await api.post(`/v1/deals/${dealId}/accept-return`, {
+        deposit_return: depositMode ?? 'full',
+      })
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Ошибка')
+      const message = e instanceof Error ? e.message : t('deal.genericError')
+      setRentalActError(message)
+      reportClientError({
+        source: 'deal.accept-return',
+        message,
+        meta: { deal_id: dealId, deposit_return: depositMode ?? 'full' },
+      })
     } finally {
       setRentalActLoading(false)
     }
@@ -881,24 +1022,25 @@ export default function DealDetail() {
       await api.post(`/v1/deals/${dealId}/buyout`, {})
       await reloadDeal()
     } catch (e) {
-      setRentalActError(e instanceof Error ? e.message : 'Не удалось оформить выкуп. Проверьте баланс.')
+      setRentalActError(e instanceof Error ? e.message : t('deal.buyoutFail'))
     } finally {
       setBuyoutLoading(false)
     }
   }
 
   if (pageLoading) return <Center py="xl"><Loader /></Center>
-  if (!deal) return <Center py="xl"><Text c="dimmed">Сделка не найдена</Text></Center>
+  if (!deal) return <Center py="xl"><Text c="dimmed">{t('deal.notFound')}</Text></Center>
 
-  const { label: sLabel, color: sColor } = statusUi(deal.status)
+  const { label: sLabel, color: sColor } = statusUi(deal.status, t)
 
   const isRental  = deal.deal_type === 'rental'
+  const pendingEscrowPay = deal.status === 'pending_escrow' || deal.status === 'pending_payment'
   const lat       = rentalListing?.latitude ?? taskListing?.latitude
   const lng       = rentalListing?.longitude ?? taskListing?.longitude
   const listingId = rentalListing?.id ?? taskListing?.id ?? ''
 
   const rentalCat     = parseRentalCategory(rentalListing?.description)
-  const rentalCatInfo = CATEGORY_MAP[rentalCat] ?? { emoji: '🔑', gradient: 'linear-gradient(135deg, #e7f5ff, #c5e6ff)', label: 'Аренда' }
+  const rentalCatInfo = rentalCategoryInfo(rentalCat, t)
   const taskCat       = taskListing ? parseTaskCategory(taskListing.description) : 'other'
   const taskEmoji     = TASK_CATEGORY_MAP[taskCat] ?? '📋'
   const taskBg        = TASK_CATEGORY_BG[taskCat] ?? TASK_CATEGORY_BG.other
@@ -917,28 +1059,39 @@ export default function DealDetail() {
         onClick={() => navigate(-1)}
         style={{ color: NADOO.mint, fontSize: 14, display: 'flex', alignItems: 'center', gap: 4 }}
       >
-        ← Назад
+        {t('deal.back')}
       </UnstyledButton>
+
+      {(isTenant || isLandlord || isCustomer || isExecutor) && (
+        <Paper p="md" radius="md" withBorder>
+          <TaskSupportLinks
+            dealId={deal.id}
+            rentalListingId={deal.rental_listing_id || undefined}
+            taskListingId={deal.task_listing_id || undefined}
+            responderId={deal.executor_id || undefined}
+            hint={t('deposit.supportAlwaysHint')}
+          />
+        </Paper>
+      )}
 
       {isRental && dealHasRentalEscrow(deal) && (
         <Paper p="lg" radius="md" withBorder style={{ background: 'linear-gradient(145deg,#e7f5ff 0%,#ffffff 55%)', borderColor: '#74c0fc' }}>
           <Stack gap="sm">
             <Group justify="space-between" wrap="nowrap" align="flex-start">
               <Box>
-                <Text fw={800} size="lg">Бронь и эскроу</Text>
+                <Text fw={800} size="lg">{t('deal.escrowTitle')}</Text>
                 <Text size="xs" c="dimmed" mt={4}>
                   {isTenant ? (
-                    <>
-                      Средства заморожены на вашем кошельке до завершения сделки. После передачи вещи арендодателю первый период
-                      {Number(deal.delivery_fee_rub ?? 0) > 0 ? ' и доставка ' : ' '}зачисляются арендодателю.
-                    </>
+                    t('deal.escrowTenantHint', {
+                      delivery: Number(deal.delivery_fee_rub ?? 0) > 0 ? t('deal.escrowTenantDelivery') : ' ',
+                    })
+                  ) : pendingEscrowPay ? (
+                    t('deal.escrowLandlordPendingHint')
                   ) : (
-                    <>
-                      По сделке заморожены средства арендатора (залог и первый период
-                      {Number(deal.delivery_fee_rub ?? 0) > 0 ? ', доставка' : ''}
-                      ). После того как арендатор подтвердит получение, вам зачислят оплату периода
-                      {Number(deal.delivery_fee_rub ?? 0) > 0 ? ' и доставки' : ''}.
-                    </>
+                    t('deal.escrowLandlordHint', {
+                      deliveryPrefix: Number(deal.delivery_fee_rub ?? 0) > 0 ? t('deal.escrowLandlordDeliveryPrefix') : '',
+                      deliverySuffix: Number(deal.delivery_fee_rub ?? 0) > 0 ? t('deal.escrowLandlordDeliverySuffix') : '',
+                    })
                   )}
                 </Text>
               </Box>
@@ -947,41 +1100,80 @@ export default function DealDetail() {
             <Divider />
             <Group grow>
               <Box>
-                <Text size="xs" c="dimmed">Тариф</Text>
+                <Text size="xs" c="dimmed">{t('deal.tariff')}</Text>
                 <Text fw={600} size="sm">
-                  {deal.rental_period_mode === 'hourly' ? 'Почасовая' : 'Посуточная'}
+                  {deal.rental_period_mode === 'hourly' ? t('deal.hourly') : t('deal.daily')}
                 </Text>
               </Box>
               <Box>
-                <Text size="xs" c="dimmed">Получение</Text>
+                <Text size="xs" c="dimmed">{t('deal.receiving')}</Text>
                 <Text fw={600} size="sm">
-                  {deal.delivery_choice === 'delivery_city' ? 'Доставка по городу' : deal.delivery_choice === 'delivery_out_of_city' ? 'За город (доставка по согласованию)' : 'Самовывоз'}
+                  {deal.delivery_choice === 'delivery_city'
+                    ? t('deal.deliveryCity')
+                    : deal.delivery_choice === 'delivery_out_of_city'
+                      ? t('deal.deliveryOutOfCity')
+                      : t('deal.pickup')}
                 </Text>
               </Box>
             </Group>
             <Group grow>
               <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
-                <Text size="xs" c="dimmed">Залог</Text>
+                <Text size="xs" c="dimmed">{t('deal.deposit')}</Text>
                 <Text fw={700} size="sm">{Number(deal.escrow_deposit_rub ?? 0).toLocaleString('ru-RU')} ₽</Text>
               </Box>
               <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
-                <Text size="xs" c="dimmed">Первый период</Text>
+                <Text size="xs" c="dimmed">{t('deal.firstPeriod')}</Text>
                 <Text fw={700} size="sm">{Number(deal.escrow_first_period_rub ?? 0).toLocaleString('ru-RU')} ₽</Text>
               </Box>
               <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
-                <Text size="xs" c="dimmed">Доставка</Text>
+                <Text size="xs" c="dimmed">{t('deal.delivery')}</Text>
                 <Text fw={700} size="sm">{Number(deal.delivery_fee_rub ?? 0).toLocaleString('ru-RU')} ₽</Text>
               </Box>
             </Group>
+            {(Number(deal.guest_fee_rub ?? 0) > 0 || Number(deal.hold_fee_rub ?? 0) > 0) && (
+              <Group grow>
+                {Number(deal.guest_fee_rub ?? 0) > 0 && (
+                  <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
+                    <Text size="xs" c="dimmed">{t('deal.serviceFee')}</Text>
+                    <Text size="xs" c="dimmed">{t('rental.nonRefundable')}</Text>
+                    <Text fw={700} size="sm">{Number(deal.guest_fee_rub).toLocaleString('ru-RU')} ₽</Text>
+                  </Box>
+                )}
+                {Number(deal.hold_fee_rub ?? 0) > 0 && (
+                  <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
+                    <Text size="xs" c="dimmed">{t('deal.holdFee')}</Text>
+                    <Text size="xs" c="dimmed">{t('rental.nonRefundable')}</Text>
+                    <Text fw={700} size="sm">{Number(deal.hold_fee_rub).toLocaleString('ru-RU')} ₽</Text>
+                  </Box>
+                )}
+              </Group>
+            )}
             <Group grow>
               <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
-                <Text size="xs" c="dimmed">Всего заморожено</Text>
-                <Text fw={800} c="blue">{Number(deal.total_amount ?? 0).toLocaleString('ru-RU')} ₽</Text>
+                <Text size="xs" c="dimmed">
+                  {pendingEscrowPay
+                    ? t('deal.totalToPay')
+                    : isTenant
+                      ? t('deal.historyTenantPaidTotal')
+                      : t('deal.totalFrozen')}
+                </Text>
+                <Text fw={800} c="blue">
+                  {(
+                    Number(deal.total_amount ?? 0) > 0
+                      ? Number(deal.total_amount)
+                      : Number(deal.escrow_first_period_rub ?? 0) +
+                        Number(deal.delivery_fee_rub ?? 0) +
+                        Number(deal.guest_fee_rub ?? 0) +
+                        Number(deal.hold_fee_rub ?? 0) +
+                        Number(deal.escrow_deposit_rub ?? 0)
+                  ).toLocaleString('ru-RU')}{' '}
+                  ₽
+                </Text>
               </Box>
               <Box p="sm" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e9ecef' }}>
-                <Text size="xs" c="dimmed">Перечисление арендодателю</Text>
+                <Text size="xs" c="dimmed">{t('deal.landlordPayout')}</Text>
                 <Text fw={700} size="sm" c={deal.first_period_paid_to_landlord ? 'green' : 'orange'}>
-                  {deal.first_period_paid_to_landlord ? 'Выполнено (аренда и доставка — отдельные проводки в кошельке)' : 'После подтверждения передачи и получения'}
+                  {deal.first_period_paid_to_landlord ? t('deal.paidDone') : t('deal.paidAfterHandover')}
                 </Text>
               </Box>
             </Group>
@@ -995,19 +1187,17 @@ export default function DealDetail() {
         return (
           <Paper p="md" radius="md" withBorder style={{ borderColor: '#ffec99', background: 'linear-gradient(145deg,#fff9db 0%,#fff 100%)' }}>
             <Stack gap="xs">
-              <Text fw={700} size="md">⏳ Бронь (бесплатно)</Text>
+              <Text fw={700} size="md">{t('deal.bookingFreeTitle')}</Text>
               <Text size="sm">
-                {isPickup ? 'Осталось приехать за вещью: ' : 'Осталось времени брони: '}
+                {isPickup ? t('deal.bookingLeftPickup') : t('deal.bookingLeftGeneric')}
                 <Text span fw={800} component="span" c={bookingLeft > 0 ? 'orange' : 'red'}>
                   {formatCountdownMs(bookingLeft)}
                 </Text>
               </Text>
               <Text size="xs" c="dimmed">
                 {bookingLeft > 0
-                  ? (isPickup
-                    ? 'Самовывоз: платная аренда начнётся только после подтверждения получения (10 минут на осмотр после передачи). Списание по таймеру брони без получения не выполняется.'
-                    : 'Доставка: списание первого периода и доставки — только после подтверждения получения вещи. Подтвердите получение в сделке.')
-                  : 'Время бесплатной брони истекло — подтвердите передачу и получение в сделке. Если передача не начнётся в течение часа, бронь отменится автоматически с полным возвратом заморозки арендатору.'}
+                  ? (isPickup ? t('deal.bookingHintPickup') : t('deal.bookingHintDelivery'))
+                  : t('deal.bookingExpired')}
               </Text>
             </Stack>
           </Paper>
@@ -1019,15 +1209,15 @@ export default function DealDetail() {
         return (
           <Paper p="md" radius="md" withBorder style={{ borderColor: '#d0bfff', background: 'linear-gradient(145deg,#f3f0ff 0%,#fff 100%)' }}>
             <Stack gap="xs">
-              <Text fw={700} size="md">🔍 Осмотр (10 мин)</Text>
+              <Text fw={700} size="md">{t('deal.inspectionTitle')}</Text>
               <Text size="sm">
-                Осталось:{' '}
+                {t('deal.inspectionLeft')}{' '}
                 <Text span fw={800} component="span" c={inspLeft > 0 ? 'indigo' : 'dimmed'}>
-                  {inspLeft > 0 ? formatCountdownMs(inspLeft) : '0:00:00 — авто-подтверждение получения'}
+                  {inspLeft > 0 ? formatCountdownMs(inspLeft) : t('deal.inspectionAutoConfirm')}
                 </Text>
               </Text>
               <Text size="xs" c="dimmed">
-                Можно приложить фото дефектов. Подтвердите получение или дождитесь автоподтверждения, если бронь не отменена.
+                {t('deal.inspectionHint')}
               </Text>
             </Stack>
           </Paper>
@@ -1045,18 +1235,23 @@ export default function DealDetail() {
           started_at: deal.started_at,
         })
         const rem = rentalRemainingToNextChargeMs(deal.rental_next_charge_at)
-        const modeLabel = deal.rental_period_mode === 'hourly' ? 'часа' : 'суток'
+        const modeLabel = deal.rental_period_mode === 'hourly' ? t('deal.hoursUnit') : t('deal.daysUnit')
+        const periodLabel = deal.rental_period_mode === 'hourly' ? t('deal.nextHour') : t('deal.nextDay')
         return (
           <Paper p="md" radius="md" withBorder style={{ borderColor: '#69db7c', background: 'linear-gradient(145deg,#ebfbee 0%,#fff 100%)' }}>
             <Stack gap="xs">
-              <Text fw={700} size="md">⏱ Аренда идёт</Text>
+              <Text fw={700} size="md">{t('deal.rentalRunning')}</Text>
               <Text size="sm">
-                Прошло в текущем периоде ({modeLabel}):{' '}
+                {t('deal.elapsedInPeriod', { unit: modeLabel })}{' '}
                 <Text span fw={800} component="span" c="green">{formatHms(elapsed)}</Text>
               </Text>
               <Text size="xs" c="dimmed">
-                До следующего списания: {formatHms(rem)} · затем с баланса арендатора спишется{' '}
-                {deal.rental_period_mode === 'hourly' ? 'следующий час' : 'следующие сутки'} ({Number(nextRub).toLocaleString('ru-RU')} ₽). Участники получат уведомление.
+                {t('deal.untilNextCharge', {
+                  rem: formatHms(rem),
+                  period: periodLabel,
+                  amount: Number(nextRub).toLocaleString('ru-RU'),
+                  notify: t('deal.renewNotify'),
+                })}
               </Text>
             </Stack>
           </Paper>
@@ -1067,12 +1262,12 @@ export default function DealDetail() {
         && (deal.status === 'active' || deal.status === 'return_requested') && (
         <Paper p="md" radius="md" withBorder style={{ borderColor: '#8ce99a', background: 'linear-gradient(145deg,#ebfbee 0%,#fff 100%)' }}>
           <Stack gap="sm">
-            <Text fw={700} size="md">💰 Выкуп</Text>
+            <Text fw={700} size="md">{t('deal.buyoutTitle')}</Text>
             <Text size="xs" c="dimmed">
-              Оформить выкуп по цене из объявления. Учитываются замороженные средства и баланс (операции отобразятся в кошельке).
+              {t('deal.buyoutHint')}
             </Text>
             <Button color="green" loading={buyoutLoading} onClick={doBuyout}>
-              Выкупить за {parseBuyoutRub(rentalListing?.description).toLocaleString('ru-RU')} ₽
+              {t('deal.buyoutBtn', { amount: parseBuyoutRub(rentalListing?.description).toLocaleString('ru-RU') })}
             </Button>
           </Stack>
         </Paper>
@@ -1080,16 +1275,15 @@ export default function DealDetail() {
 
       {/* Задание: сразу под «Назад» — главные действия, без прокрутки через карту и статусы */}
       {!isRental && taskActError && (
-        <Alert color="red" title="Ошибка">{taskActError}</Alert>
+        <Alert color="red" title={t('deal.errorTitle')}>{taskActError}</Alert>
       )}
 
       {!isRental && isCustomer && (deal.status === 'active' || deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Задание и оплата</Text>
+            <Text fw={700} size="md">{t('deal.taskPayTitle')}</Text>
             <Text size="xs" c="dimmed">
-              «Задание выполнено» станет доступна после того, как исполнитель отметит выполнение.
-              «Оплатить задание» — после вашего «Задание выполнено».
+              {t('deal.taskPayHint')}
             </Text>
             <Stack gap="xs">
               <Button
@@ -1099,10 +1293,10 @@ export default function DealDetail() {
                 loading={taskActLoading && deal.status === 'pending_confirmation'}
                 onClick={doCustomerAcknowledge}
               >
-                {deal.status === 'pending_payment' ? '✓ Задание выполнено (принято вами)' : 'Задание выполнено'}
+                {deal.status === 'pending_payment' ? t('deal.taskDoneAccepted') : t('deal.taskDone')}
               </Button>
               <Text size="xs" fw={600} c="dimmed">
-                Оплата исполнителю
+                {t('deal.payExecutor')}
               </Text>
               <Button
                 color="blue"
@@ -1117,19 +1311,19 @@ export default function DealDetail() {
                   borderColor: '#dee2e6',
                 }}
               >
-                Оплатить задание
+                {t('deal.payTask')}
               </Button>
               {deal.status !== 'pending_payment' && (
                 <Text size="xs" c="dimmed" style={{ lineHeight: 1.45 }}>
-                  Кнопка «Оплатить задание» активируется после вашего «Задание выполнено» (когда исполнитель уже отметил работу выполненной).
+                  {t('deal.payTaskHint')}
                 </Text>
               )}
               <TaskSupportLinks
-                hint={
-                  deal.status === 'pending_confirmation'
-                    ? 'Если исполнитель отметил выполнение, а вы не готовы подтвердить или возник спор — напишите в поддержку.'
-                    : undefined
-                }
+                dealId={deal.id}
+                rentalListingId={deal.rental_listing_id || undefined}
+                taskListingId={deal.task_listing_id || undefined}
+                responderId={deal.executor_id || undefined}
+                hint="Споры и вопросы — только в чате сделки. Поддержка подключается через «Позвать поддержку»."
               />
             </Stack>
           </Stack>
@@ -1139,12 +1333,12 @@ export default function DealDetail() {
       {!isRental && (deal.status === 'active' || deal.status === 'draft') && isExecutor && (
         <Paper p="md" radius="md" withBorder style={{ borderColor: NADOO.mint }}>
           <Stack gap="sm">
-            <Text fw={700} size="sm">Задание выполнено</Text>
+            <Text fw={700} size="sm">{t('deal.taskDone')}</Text>
             <Text size="xs" c="dimmed">
-              Нажмите, когда работа сделана. После этого у заказчика активируется его кнопка «Задание выполнено».
+              {t('deal.executorDoneHint')}
             </Text>
             <Button color="blue" loading={taskActLoading} onClick={doMarkDone}>
-              Задание выполнено
+              {t('deal.taskDone')}
             </Button>
           </Stack>
         </Paper>
@@ -1153,16 +1347,16 @@ export default function DealDetail() {
       {!isRental && (deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && isExecutor && (
         <Paper p="md" radius="md" withBorder style={{ borderColor: NADOO.violet }}>
           <Stack gap="sm">
-            <Text fw={700} size="sm" c="violet">⏳ Ожидаем действий заказчика</Text>
+            <Text fw={700} size="sm" c="violet">{t('deal.waitCustomerTitle')}</Text>
             <Text size="xs" c="dimmed">
-              Заказчик подтверждает приёмку и нажимает «Оплатить задание».
+              {t('deal.waitCustomerHint')}
             </Text>
             <TaskSupportLinks
-              hint={
-                deal.status === 'pending_confirmation'
-                  ? 'Если заказчик не нажимает подтверждение без причины — обратитесь в поддержку.'
-                  : undefined
-              }
+              dealId={deal.id}
+              rentalListingId={deal.rental_listing_id || undefined}
+              taskListingId={deal.task_listing_id || undefined}
+              responderId={deal.executor_id || undefined}
+              hint="Споры и вопросы — только в чате сделки. Поддержка подключается через «Позвать поддержку»."
             />
           </Stack>
         </Paper>
@@ -1183,13 +1377,13 @@ export default function DealDetail() {
             <Box style={{ flex: 1, minWidth: 0 }}>
               <Text fw={700} size="md" lineClamp={2}>
                 {isRental
-                  ? (rentalListing?.title ?? 'Аренда')
-                  : (taskListing ? cleanDescription(taskListing.description).split('\n')[0] : 'Задание')}
+                  ? (rentalListing?.title ?? t('deal.rentalFallback'))
+                  : (taskListing ? cleanDescription(taskListing.description).split('\n')[0] : t('deal.taskFallback'))}
               </Text>
               <Group gap="xs" mt={4} align="center">
                 <Text fw={700} c={isRental ? 'blue' : 'green'} size="sm">
                   {isRental
-                    ? `${rentalListing?.price_per_period?.toLocaleString('ru-RU') ?? '—'} ₽/день`
+                    ? `${rentalListing?.price_per_period?.toLocaleString('ru-RU') ?? '—'} ${t('home.perDay')}`
                     : `💰 ${taskListing?.reward_amount?.toLocaleString('ru-RU') ?? '—'} ₽`}
                 </Text>
                 <Badge color={sColor} variant="light" size="sm">{sLabel}</Badge>
@@ -1199,7 +1393,7 @@ export default function DealDetail() {
 
           {lat !== undefined && lng !== undefined && (
             <>
-              <Text size="xs" c="dimmed" fw={500}>📍 На карте</Text>
+              <Text size="xs" c="dimmed" fw={500}>{t('deal.onMap')}</Text>
               <Map2GIS
                 center={[lat, lng]}
                 zoom={14}
@@ -1221,7 +1415,7 @@ export default function DealDetail() {
         const iAmT = eqUuid(me?.id, tid)
         return (
           <Paper p="md" radius="md" withBorder>
-            <Text fw={700} size="md" mb="sm">Участники сделки</Text>
+            <Text fw={700} size="md" mb="sm">{t('deal.participants')}</Text>
             <Stack gap="md">
               <Group gap="md" wrap="nowrap" align="flex-start">
                 <Box
@@ -1244,14 +1438,14 @@ export default function DealDetail() {
                 </Box>
                 <Box style={{ flex: 1, minWidth: 0 }}>
                   <Group gap={6} mb={2}>
-                    <Badge size="sm" variant="light" color="blue">Арендодатель</Badge>
-                    {iAmL ? <Badge size="xs" color="blue">Вы</Badge> : null}
+                    <Badge size="sm" variant="light" color="blue">{t('rental.landlord')}</Badge>
+                    {iAmL ? <Badge size="xs" color="blue">{t('rental.you')}</Badge> : null}
                   </Group>
                   <Text fw={700} size="sm">{landlordName}</Text>
-                  <Text size="xs" c="dimmed">Владелец объявления</Text>
+                  <Text size="xs" c="dimmed">{t('rental.ownerOfListing')}</Text>
                 </Box>
                 {!iAmL && (
-                  <Button size="xs" variant="light" onClick={openChat}>Написать</Button>
+                  <Button size="xs" variant="light" onClick={openChat}>{t('deal.write')}</Button>
                 )}
               </Group>
               <Group gap="md" wrap="nowrap" align="flex-start">
@@ -1275,14 +1469,14 @@ export default function DealDetail() {
                 </Box>
                 <Box style={{ flex: 1, minWidth: 0 }}>
                   <Group gap={6} mb={2}>
-                    <Badge size="sm" variant="light" color="grape">Арендатор</Badge>
-                    {iAmT ? <Badge size="xs" color="grape">Вы</Badge> : null}
+                    <Badge size="sm" variant="light" color="grape">{t('rental.tenant')}</Badge>
+                    {iAmT ? <Badge size="xs" color="grape">{t('rental.you')}</Badge> : null}
                   </Group>
                   <Text fw={700} size="sm">{tenantName}</Text>
-                  <Text size="xs" c="dimmed">Бронирует вещь</Text>
+                  <Text size="xs" c="dimmed">{t('deal.tenantBooks')}</Text>
                 </Box>
                 {!iAmT && (
-                  <Button size="xs" variant="light" onClick={openChat}>Написать</Button>
+                  <Button size="xs" variant="light" onClick={openChat}>{t('deal.write')}</Button>
                 )}
               </Group>
             </Stack>
@@ -1295,7 +1489,7 @@ export default function DealDetail() {
         const displayName = otherPartyProfile?.display_name?.trim() || fallback.name
         const initial = displayName.trim().charAt(0).toUpperCase() || '?'
         const avatarBg = colorForUserId(otherPartyIdTask)
-        const roleLabel = isCustomer ? 'Исполнитель' : 'Заказчик'
+        const roleLabel = isCustomer ? t('deal.executor') : t('deal.customer')
         return (
           <Paper p="md" radius="md" withBorder>
             <Group gap="md" wrap="nowrap">
@@ -1321,13 +1515,13 @@ export default function DealDetail() {
               <Box style={{ flex: 1 }}>
                 <Text fw={700}>{displayName}</Text>
                 {otherPartyProfile ? (
-                  <Text size="xs" c="dimmed">Профиль на платформе</Text>
+                  <Text size="xs" c="dimmed">{t('deal.profileOnPlatform')}</Text>
                 ) : (
-                  <Text size="xs" c="dimmed">⭐ {fallback.rating} · {fallback.reviews} отзывов</Text>
+                  <Text size="xs" c="dimmed">{t('deal.reviewsMeta', { rating: fallback.rating, reviews: fallback.reviews })}</Text>
                 )}
                 <Text size="xs" c="dimmed">{roleLabel}</Text>
               </Box>
-              <Button size="sm" variant="light" onClick={openChat}>Написать</Button>
+              <Button size="sm" variant="light" onClick={openChat}>{t('deal.write')}</Button>
             </Group>
           </Paper>
         )
@@ -1336,32 +1530,31 @@ export default function DealDetail() {
       {/* ─── Статус сделки ─── */}
       <Paper p="md" radius="md" withBorder>
         <Stack gap="xs">
-          <Text fw={700} size="md">Статус сделки</Text>
+          <Text fw={700} size="md">{t('deal.dealStatus')}</Text>
           <Group gap="xs">
-            <Text size="sm" c="dimmed">Статус:</Text>
+            <Text size="sm" c="dimmed">{t('deal.statusColon')}</Text>
             <Badge color={sColor} variant="light">{sLabel}</Badge>
           </Group>
           {deal.total_amount !== undefined && deal.total_amount !== '' && (
             <Group gap="xs">
-              <Text size="sm" c="dimmed">Сумма:</Text>
-              <Text size="sm" fw={600}>{Number(deal.total_amount).toLocaleString('ru-RU')} ₽</Text>
+              <Text size="sm" c="dimmed">{t('deal.amountLabel', { amount: Number(deal.total_amount).toLocaleString('ru-RU') })}</Text>
             </Group>
           )}
           {!isRental && taskListing && (
             <Group gap="xs">
-              <Text size="sm" c="dimmed">Заморожено по объявлению:</Text>
+              <Text size="sm" c="dimmed">{t('deal.frozenListing')}</Text>
               <Text size="sm" fw={600}>{taskFrozenAmountRub(taskListing).toLocaleString('ru-RU')} ₽</Text>
             </Group>
           )}
           {deal.started_at && (
             <Group gap="xs">
-              <Text size="sm" c="dimmed">Создана:</Text>
+              <Text size="sm" c="dimmed">{t('deal.created')}</Text>
               <Text size="sm">{formatDate(deal.started_at)}</Text>
             </Group>
           )}
           {deal.completed_at && (
             <Group gap="xs">
-              <Text size="sm" c="dimmed">Завершена:</Text>
+              <Text size="sm" c="dimmed">{t('deal.completed')}</Text>
               <Text size="sm">{formatDate(deal.completed_at)}</Text>
             </Group>
           )}
@@ -1370,20 +1563,20 @@ export default function DealDetail() {
 
       {/* ─── Алерты по статусу ─── */}
       {deal.status === 'active' && (
-        <Alert color="green" icon={<span>✅</span>}>Сделка активна</Alert>
+        <Alert color="green" icon={<span>✅</span>}>{t('deal.dealActive')}</Alert>
       )}
       {deal.status === 'pending_confirmation' && (
         <Alert color="violet" icon={<span>⏳</span>}>
-          Исполнитель отметил задание как выполненное. Заказчик: сначала «Задание выполнено», затем «Оплатить задание».
+          {t('deal.pendingConfirmAlert')}
         </Alert>
       )}
       {deal.status === 'pending_payment' && !isRental && (
         <Alert color="teal" icon={<span>💳</span>}>
-          Подтвердите приёмку работы кнопкой «Оплатить задание» — сделка перейдёт в завершённые для всех участников.
+          {t('deal.pendingPaymentAlert')}
         </Alert>
       )}
       {deal.status === 'completed' && (
-        <Alert color="gray" icon={<span>🎉</span>}>Сделка завершена</Alert>
+        <Alert color="gray" icon={<span>🎉</span>}>{t('deal.dealCompleted')}</Alert>
       )}
       {deal.status === 'completed' && !isRental && isCustomer && deal.task_listing_id && (
         <Button
@@ -1392,7 +1585,7 @@ export default function DealDetail() {
           fullWidth
           onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(deal.task_listing_id!)}`)}
         >
-          Повторить задание
+          {t('deal.repeatTask')}
         </Button>
       )}
       {deal.status === 'completed' && isRental && isLandlord && deal.rental_listing_id && (
@@ -1402,7 +1595,7 @@ export default function DealDetail() {
             color="green"
             onClick={() => navigate(`/app/listings/rental/create?republish=${encodeURIComponent(deal.rental_listing_id!)}`)}
           >
-            Опубликовать повторно
+            {t('create.republishBtn')}
           </Button>
           <Button
             variant="light"
@@ -1410,38 +1603,44 @@ export default function DealDetail() {
             loading={rentalListingArchiveBusy}
             onClick={async () => {
               if (!deal.rental_listing_id) return
-              if (!window.confirm('Убрать объявление из списка «Мои аренды»?')) return
+              if (!window.confirm(t('deal.removeFromMyRentals'))) return
               setRentalListingArchiveBusy(true)
               try {
-                await api.delete(`/v1/rental-listings/${deal.rental_listing_id}`)
+                await api.post(`/v1/deals/${deal.id}/hide-from-list`, {})
                 setRentalListing(null)
                 await reloadDeal()
               } catch {
-                /* ignore */
+                try {
+                  await api.delete(`/v1/rental-listings/${deal.rental_listing_id}`)
+                  setRentalListing(null)
+                  await reloadDeal()
+                } catch {
+                  /* ignore */
+                }
               } finally {
                 setRentalListingArchiveBusy(false)
               }
             }}
           >
-            Удалить объявление
+            {t('deal.deleteListing')}
           </Button>
         </Group>
       )}
       {deal.status === 'return_requested' && (
         <Alert color="orange" icon={<span>📷</span>}>
-          Арендатор отправил фото возврата. Арендодатель осматривает вещь.
+          {t('deal.returnRequestedAlert')}
         </Alert>
       )}
 
       {/* ─── Спор ─── */}
       {deal.status === 'dispute' && (
-        <Alert color="red" icon={<span>⚖️</span>} title="По сделке открыт спор">
+        <Alert color="red" icon={<span>⚖️</span>} title={t('deal.disputeOpenTitle')}>
           <Stack gap={4}>
             <Text size="sm">
-              Средства по сделке заморожены до решения администратора.
+              {t('deal.disputeFrozen')}
             </Text>
             {deal.dispute_reason?.trim() && (
-              <Text size="sm" c="dimmed">Причина: {deal.dispute_reason}</Text>
+              <Text size="sm" c="dimmed">{t('deal.disputeReasonPrefix')} {deal.dispute_reason}</Text>
             )}
           </Stack>
         </Alert>
@@ -1450,22 +1649,21 @@ export default function DealDetail() {
         && ['active', 'return_requested', 'pending_confirmation', 'pending_payment'].includes(deal.status) && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Проблема со сделкой?</Text>
+            <Text fw={700} size="md">{t('deal.problemTitle')}</Text>
             {!disputeFormOpen ? (
               <>
                 <Text size="sm" c="dimmed">
-                  Если договориться со второй стороной не получилось, откройте спор —
-                  средства будут заморожены до решения администратора.
+                  {t('deal.problemHint')}
                 </Text>
                 <Button variant="light" color="red" onClick={() => setDisputeFormOpen(true)}>
-                  Открыть спор
+                  {t('deal.openDispute')}
                 </Button>
               </>
             ) : (
               <>
                 <Textarea
-                  label="Причина спора"
-                  placeholder="Опишите, что пошло не так"
+                  label={t('deal.disputeReason')}
+                  placeholder={t('deal.disputePlaceholder')}
                   minRows={3}
                   value={disputeReason}
                   onChange={(e) => setDisputeReason(e.currentTarget.value)}
@@ -1473,7 +1671,7 @@ export default function DealDetail() {
                 {disputeError && <Alert color="red">{disputeError}</Alert>}
                 <Group grow>
                   <Button variant="default" onClick={() => { setDisputeFormOpen(false); setDisputeError('') }}>
-                    Отмена
+                    {t('deal.cancel')}
                   </Button>
                   <Button
                     color="red"
@@ -1481,7 +1679,7 @@ export default function DealDetail() {
                     disabled={!disputeReason.trim()}
                     onClick={openDispute}
                   >
-                    Отправить спор
+                    {t('deal.sendDispute')}
                   </Button>
                 </Group>
               </>
@@ -1490,26 +1688,35 @@ export default function DealDetail() {
         </Paper>
       )}
 
-      {/* ─── Оплата через номинальный счёт (ЮKassa) ─── */}
+      {/* ─── Оплата брони ─── */}
       {isRental && isTenant && deal.status === 'pending_escrow' && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Оплата брони</Text>
+            <Text fw={700} size="md">{t('deal.payBooking')}</Text>
             <Text size="sm">
-              Сумма к оплате: {Number(deal.total_amount || 0).toLocaleString('ru-RU')} ₽
+              {t('deal.amountToPay', { amount: Number(deal.total_amount || 0).toLocaleString('ru-RU') })}
             </Text>
             <Text size="xs" c="dimmed">
-              Средства поступят на номинальный счёт и будут заморожены до завершения сделки. Комиссия платформы удерживается при выплате арендодателю.
+              {t('deal.escrowPayHint')}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('deal.cancelUnpaidHint')}
             </Text>
             <Group>
               <Button onClick={payEscrow} loading={yookassaLoading} disabled={isPaid}>
-                Оплатить через ЮKassa
+                {t('deal.payYooKassa')}
               </Button>
               <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
-                Я оплатил — проверить
+                {t('deal.iPaidCheck')}
+              </Button>
+              <Button type="button" variant="default" color="red" onClick={() => void abandonUnpaidBooking()} loading={abandonBusy}>
+                {t('deal.cancelUnpaidBooking')}
               </Button>
             </Group>
-            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+            <Suspense fallback={null}>
+              <PaygineSbpTestPanel dealId={dealId!} deal={deal} onRefresh={reloadDeal} compact />
+            </Suspense>
+            {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
         </Paper>
       )}
@@ -1518,21 +1725,21 @@ export default function DealDetail() {
       {isRental && isTenant && deal.status === 'draft' && !dealHasRentalEscrow(deal) && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Оплата сделки</Text>
+            <Text fw={700} size="md">{t('deal.payDeal')}</Text>
             <Text size="sm">
-              Сумма к оплате: {Number(deal.total_amount || 0).toLocaleString('ru-RU')} ₽
+              {t('deal.amountToPay', { amount: Number(deal.total_amount || 0).toLocaleString('ru-RU') })}
             </Text>
             <Group>
               <Button onClick={payWithYooKassa} loading={yookassaLoading} disabled={isPaid}>
-                Перейти к оплате
+                {t('deal.goToPay')}
               </Button>
               <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
-                Я оплатил — проверить
+                {t('deal.iPaidCheck')}
               </Button>
             </Group>
-            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+            {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
             <Text size="xs" c="dimmed">
-              Сделка активируется только после подтверждения платежа платёжным сервисом.
+              {t('deal.activateAfterPay')}
             </Text>
           </Stack>
         </Paper>
@@ -1542,19 +1749,19 @@ export default function DealDetail() {
       {!isRental && isCustomer && deal.status === 'pending_escrow' && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Оплата задания</Text>
+            <Text fw={700} size="md">{t('deal.payTaskTitle')}</Text>
             <Text size="xs" c="dimmed">
-              Оплата через ЮKassa на номинальный счёт. Сделка активируется после подтверждения платежа.
+              {t('deal.payTaskEscrowHint')}
             </Text>
             <Group>
               <Button onClick={payEscrow} loading={yookassaLoading}>
-                Оплатить через ЮKassa
+                {t('deal.payYooKassa')}
               </Button>
               <Button type="button" variant="light" onClick={doDeposit}>
-                Я оплатил — проверить
+                {t('deal.iPaidCheck')}
               </Button>
             </Group>
-            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+            {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
         </Paper>
       )}
@@ -1563,19 +1770,19 @@ export default function DealDetail() {
       {!isRental && isCustomer && deal.status === 'draft' && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
-            <Text fw={700} size="md">Сделка по заданию</Text>
+            <Text fw={700} size="md">{t('deal.taskDealTitle')}</Text>
             <Text size="xs" c="dimmed">
-              Сделка активируется после подтверждения оплаты платёжным сервисом.
+              {t('deal.activateAfterPayShort')}
             </Text>
             <Group>
               <Button onClick={payWithYooKassa} loading={yookassaLoading}>
-                Перейти к оплате
+                {t('deal.goToPay')}
               </Button>
               <Button type="button" variant="light" onClick={doDeposit}>
-                Я оплатил — проверить
+                {t('deal.iPaidCheck')}
               </Button>
             </Group>
-            {paymentError && <Alert color="red" title="Ошибка">{paymentError}</Alert>}
+            {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
         </Paper>
       )}
@@ -1585,62 +1792,70 @@ export default function DealDetail() {
           ════════════════════════════════════════════════════ */}
 
       {isRental && rentalActError && (
-        <Alert color="red" title="Ошибка">{rentalActError}</Alert>
+        <Alert color="red" title={t('deal.errorTitle')}>{rentalActError}</Alert>
       )}
 
       {isRental && deal.status === 'active' && isLandlord && (
         <Paper p="md" radius="md" withBorder style={{ borderColor: '#40c057' }}>
           <Stack gap="sm">
-            <Text fw={700} size="md">📦 Передать вещь арендатору</Text>
+            <Text fw={700} size="md">{t('deal.handoverLandlordTitle')}</Text>
             <Text size="xs" c="dimmed">
-              Сначала арендатор подтверждает получение после осмотра — затем вы можете подтвердить передачу вещи. Фото передачи можно добавить после этого.
+              {isPickupRental ? t('deal.handoverLandlordHint') : t('deal.handoverLandlordHintDelivery')}
             </Text>
             {!landlordHandoverConfirmed ? (
               <>
-                {tenantAtHandoverLocation && !deal.tenant_receipt_confirmed_at?.trim() && (
+                {isPickupRental && tenantAtHandoverLocation && !deal.tenant_receipt_confirmed_at?.trim() && (
                   <Text size="xs" c="dimmed">
-                    Идёт осмотр. Кнопка «Подтвердить передачу и подписать акт» появится после подтверждения получения арендатором.
+                    {t('deal.handoverWaitInspection')}
                   </Text>
                 )}
-                {!!deal.tenant_receipt_confirmed_at?.trim() && !landlordHandoverConfirmed && (
+                {(!isPickupRental || !!deal.tenant_receipt_confirmed_at?.trim()) && (
                   <Button
                     loading={rentalActLoading}
                     color="green"
                     size="md"
                     onClick={landlordConfirmHandoverTransfer}
                   >
-                    Подтвердить передачу и подписать акт
+                    {isPickupRental ? t('deal.confirmHandoverAct') : t('handover.confirmSendAct')}
                   </Button>
                 )}
               </>
             ) : (
-              <Text size="sm" c="dimmed">Вы отметили передачу вещи.</Text>
+              <Text size="sm" c="dimmed">
+                {isPickupRental ? t('deal.handoverMarked') : t('handover.waitTenantReceiveDelivery')}
+              </Text>
             )}
             {(deal.tenant_handover_photo_urls?.length ?? 0) > 0 && (
-              <PhotoGrid urls={deal.tenant_handover_photo_urls!} label="Фото от арендатора при получении:" />
+              <PhotoGrid urls={deal.tenant_handover_photo_urls!} label={t('deal.photosFromTenant')} />
             )}
             {(deal.pickup_photo_urls?.length ?? 0) > 0 && (
-              <PhotoGrid urls={deal.pickup_photo_urls!} label="Ваши фото передачи:" />
+              <PhotoGrid urls={deal.pickup_photo_urls!} label={t('deal.yourHandoverPhotos')} />
             )}
-            <Text fw={600} size="sm">Фото передачи (необязательно)</Text>
+            <Text fw={600} size="sm">{t('deal.handoverPhotosLabel')}</Text>
             <PhotoUploader
-              label="Добавить фото передачи"
-              hint="Доступно после подтверждения передачи"
+              label={t('deal.addHandoverPhotos')}
+              hint={t('deal.addHandoverHint')}
               loading={rentalActLoading}
-              disabled={!landlordHandoverConfirmed}
+              disabled={false}
               onUploaded={(url) => setPendingLandlordPickupUrls((p) => [...p, url])}
             />
-            {pendingLandlordPickupUrls.length > 0 && landlordHandoverConfirmed && (
+            {pendingLandlordPickupUrls.length > 0 && (
               <>
-                <PhotoGrid urls={pendingLandlordPickupUrls} label="Будут сохранены:" />
-                <Button variant="light" loading={rentalActLoading} onClick={submitLandlordPickupPhotos}>
-                  Сохранить фото
-                </Button>
+                <PhotoGrid urls={pendingLandlordPickupUrls} label={t('deal.willBeSaved')} />
+                {landlordHandoverConfirmed ? (
+                  <Button variant="light" loading={rentalActLoading} onClick={submitLandlordPickupPhotos}>
+                    {t('deal.savePhotos')}
+                  </Button>
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {t('deal.photosAttachBeforeAct')}
+                  </Text>
+                )}
               </>
             )}
             {canLandlordCancelDelivery(deal, me?.id) && (
               <Button variant="outline" color="red" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
-                Отменить сделку
+                {t('handover.cancelDealBtn')}
               </Button>
             )}
           </Stack>
@@ -1653,85 +1868,88 @@ export default function DealDetail() {
           <Stack gap="sm">
             {canTenantCancelPickup(deal, me?.id) && (
               <Alert color="gray" icon={<span>🚫</span>}>
-                <Text size="sm">{tenantCancelPickupFeeHint(deal)}</Text>
+                <Text size="sm">{tenantCancelPickupFeeHint(deal, t)}</Text>
                 <Button mt="sm" variant="outline" color="red" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
-                  Отменить бронь
+                  {t('deal.cancelBooking')}
                 </Button>
               </Alert>
             )}
             {!isRentalHandoverPayoutComplete(deal) && (
               <>
-                <Text fw={700} size="sm">📦 Получение вещи</Text>
+                <Text fw={700} size="sm">{t('deal.receiveTitle')}</Text>
                 {isPickupRental && !tenantAtHandoverLocation && !landlordHandoverConfirmed && (
                   <Button loading={rentalActLoading} color="teal" onClick={reportHandoverArrival}>
-                    Я на месте, начать осмотр
+                    {t('handover.atLocationStart')}
                   </Button>
                 )}
-                {(tenantAtHandoverLocation || !isPickupRental) && !deal.tenant_receipt_confirmed_at?.trim() && deal.handover_inspection_ends_at?.trim() && (() => {
+                {!isPickupRental && !landlordHandoverConfirmed && !deal.tenant_receipt_confirmed_at?.trim() && (
+                  <Text size="xs" c="dimmed">{t('handover.waitLandlordSend')}</Text>
+                )}
+                {(tenantAtHandoverLocation || (!isPickupRental && landlordHandoverConfirmed)) && !deal.tenant_receipt_confirmed_at?.trim() && deal.handover_inspection_ends_at?.trim() && (() => {
                       const inspLeft = bookingCountdownRemainingMs(deal.handover_inspection_ends_at)
                       return (
                         <Paper p="sm" withBorder style={{ borderColor: '#91a7ff', background: '#f3f0ff' }}>
-                          <Text size="xs" fw={700}>Осмотр (10 мин)</Text>
+                          <Text size="xs" fw={700}>{t('handover.inspection10')}</Text>
                           <Text size="sm" fw={800} c={inspLeft > 0 ? 'indigo' : 'dimmed'}>
-                            {inspLeft > 0 ? formatCountdownMs(inspLeft) : '0:00:00 — при отсутствии нажатия получение будет подтверждено автоматически'}
+                            {inspLeft > 0 ? formatCountdownMs(inspLeft) : t('deal.inspectionAutoTenant')}
                           </Text>
                           <Text size="xs" c="dimmed" mt={4}>
-                            Можно приложить фото дефектов. Затем подтвердите получение.
+                            {t('deal.inspectionTenantShort')}
                           </Text>
                         </Paper>
                       )
                     })()}
-                {(tenantAtHandoverLocation || !isPickupRental) && !deal.tenant_receipt_confirmed_at?.trim() && (
+                {(tenantAtHandoverLocation || (!isPickupRental && landlordHandoverConfirmed)) && !deal.tenant_receipt_confirmed_at?.trim() && (
                   <>
                     <Text size="xs" c="dimmed">
-                      После осмотра подтвердите получение — затем арендодатель сможет подтвердить передачу и подписать акт.
+                      {isPickupRental ? t('deal.afterInspectHint') : t('deal.afterInspectHintDelivery')}
                     </Text>
-                    <Text fw={600} size="sm">Фото дефектов при осмотре (необязательно)</Text>
+                    <Text fw={600} size="sm">{t('deal.defectPhotosLabel')}</Text>
                     <PhotoUploader
-                      label="Добавить фото дефектов"
-                      hint="В течение 10 минут осмотра"
+                      label={t('deal.addDefectPhotos')}
+                      hint={t('deal.defectHint')}
                       loading={rentalActLoading}
                       onUploaded={(url) => setPendingInspectionUrls((p) => [...p, url])}
                     />
                     {pendingInspectionUrls.length > 0 && (
                       <Button variant="light" loading={rentalActLoading} onClick={() => void submitInspectionPhotos()}>
-                        Сохранить фото осмотра
+                        {t('deal.saveInspection')}
                       </Button>
                     )}
                     {(deal.inspection_photo_urls?.length ?? 0) > 0 && (
-                      <PhotoGrid urls={deal.inspection_photo_urls!} label="Фото осмотра (дефекты):" />
+                      <PhotoGrid urls={deal.inspection_photo_urls!} label={t('deal.inspectionPhotos')} />
                     )}
                     <Button loading={rentalActLoading} onClick={confirmHandover} color="blue">
-                      Подтвердить получение и подписать акт
+                      {t('deal.confirmReceiveAct')}
                     </Button>
                   </>
                 )}
                 {!!deal.tenant_receipt_confirmed_at?.trim() && !landlordHandoverConfirmed && (
                   <Text size="xs" c="dimmed">
-                    Получение подтверждено. Ожидаем подтверждение передачи и акт от арендодателя.
+                    {t('deal.receiveConfirmedWait')}
                   </Text>
                 )}
                 {landlordHandoverConfirmed && isRentalHandoverPayoutComplete(deal) && (
                   <>
                     <Text size="xs" c="dimmed">
-                      Передача подтверждена арендодателем.
+                      {t('deal.handoverConfirmed')}
                     </Text>
                     <PhotoUploader
-                      label="Фото при получении (необязательно)"
-                      hint="Можно добавить после подтверждения получения"
+                      label={t('deal.receivePhotosOptional')}
+                      hint={t('deal.receivePhotosHint')}
                       loading={rentalActLoading}
                       onUploaded={(url) => setPendingHandoverUrls((p) => [...p, url])}
                     />
                     {pendingHandoverUrls.length > 0 && (
                       <>
-                        <PhotoGrid urls={pendingHandoverUrls} label="Будут отправлены:" />
+                        <PhotoGrid urls={pendingHandoverUrls} label={t('deal.willBeSent')} />
                         <Button loading={rentalActLoading} onClick={submitHandoverPhotos}>
-                          Сохранить фото
+                          {t('deal.savePhotos')}
                         </Button>
                       </>
                     )}
                     {(deal.tenant_handover_photo_urls?.length ?? 0) > 0 && (
-                      <PhotoGrid urls={deal.tenant_handover_photo_urls!} label="Сохранённые фото:" />
+                      <PhotoGrid urls={deal.tenant_handover_photo_urls!} label={t('deal.savedPhotos')} />
                     )}
                   </>
                 )}
@@ -1741,29 +1959,29 @@ export default function DealDetail() {
 
             {isRentalHandoverPayoutComplete(deal) && (
               <>
-                <Text fw={700} size="sm">↩️ Завершение аренды</Text>
+                <Text fw={700} size="sm">{t('deal.finishRentalTitle')}</Text>
                 <Text size="xs" c="dimmed">
-                  Нажмите «Завершить аренду», когда готовы передать вещь на приёмку. Фото при возврате — по желанию.
+                  {t('deal.finishRentalHint')}
                 </Text>
                 <Button
                   loading={rentalActLoading}
                   onClick={() => void submitReturn()}
                   color="orange"
                 >
-                  ✓ Завершить аренду
+                  {t('deal.finishRental')}
                 </Button>
                 <PhotoUploader
-                  label="Фото при возврате (необязательно)"
-                  hint="При желании приложите снимки — они уйдут вместе с завершением"
+                  label={t('deal.returnPhotosOptional')}
+                  hint={t('deal.returnPhotosHint')}
                   loading={rentalActLoading}
                   onUploaded={(url) => setPendingReturnUrls((p) => [...p, url])}
                 />
                 {pendingReturnUrls.length > 0 && (
-                  <PhotoGrid urls={pendingReturnUrls} label="Будут отправлены при возврате:" />
+                  <PhotoGrid urls={pendingReturnUrls} label={t('deal.willBeSentOnReturn')} />
                 )}
                 <Textarea
-                  label="Комментарий (необязательно)"
-                  placeholder="Например: небольшая царапина с левой стороны — была до аренды"
+                  label={t('deal.commentOptional')}
+                  placeholder={t('deal.returnCommentPlaceholder')}
                   value={returnNote}
                   onChange={(e) => setReturnNote(e.target.value)}
                   minRows={2}
@@ -1775,7 +1993,7 @@ export default function DealDetail() {
                     onClick={() => void submitReturn()}
                     color="orange"
                   >
-                    Завершить с прикреплёнными фото
+                    {t('deal.finishWithPhotos')}
                   </Button>
                 ) : null}
               </>
@@ -1787,41 +2005,75 @@ export default function DealDetail() {
       {/* Шаг 3: сравнение фото и приёмка */}
       {isRental && deal.status === 'return_requested' && (
         <Paper p="md" radius="md" withBorder>
-          <Text fw={700} size="sm" mb="sm">📋 Сравнение состояния вещи</Text>
+          <Text fw={700} size="sm" mb="sm">{t('deal.compareTitle')}</Text>
 
           <Group align="flex-start" gap="md" wrap="wrap" mb="md">
             <Box style={{ flex: '1 1 140px' }}>
-              <PhotoGrid urls={transferArchiveUrls} label="📸 При передаче:" />
+              <PhotoGrid urls={transferArchiveUrls} label={t('deal.photoAtHandover')} />
             </Box>
             <Divider orientation="vertical" />
             <Box style={{ flex: '1 1 140px' }}>
-              <PhotoGrid urls={deal.return_photo_urls ?? []} label="↩️ При возврате:" />
+              <PhotoGrid urls={deal.return_photo_urls ?? []} label={t('deal.photoAtReturn')} />
             </Box>
           </Group>
 
           {deal.return_note && (
             <Alert color="blue" icon={<span>💬</span>} mb="sm">
-              Комментарий арендатора: {deal.return_note}
+              {t('deal.tenantComment', { text: deal.return_note })}
             </Alert>
           )}
           {deal.return_requested_at && (
             <Text size="xs" c="dimmed" mb="sm">
-              Запрос отправлен: {new Date(deal.return_requested_at).toLocaleString('ru-RU')}
+              {t('deal.returnRequestedAt', { date: new Date(deal.return_requested_at).toLocaleString('ru-RU') })}
             </Text>
           )}
 
           {isLandlord && (
             <Stack gap="xs">
+              <DepositClaimPanel
+                dealId={deal.id}
+                isLandlord={isLandlord}
+                isTenant={isTenant}
+                depositRub={Number(deal.escrow_deposit_rub ?? 0)}
+                depositMethod={deal.deposit_method}
+                paymentRail={deal.payment_rail}
+                rentalListingId={deal.rental_listing_id}
+                onReadyChange={(ready, nextMode) => {
+                  setDepositReady(ready)
+                  setDepositMode(nextMode)
+                }}
+              />
               <Text size="xs" c="dimmed">
-                Осмотрите вещь и убедитесь в соответствии с фото передачи. Нажмите кнопку для завершения сделки.
+                {t('deal.acceptReturnHint')}
               </Text>
-              <Button color="green" loading={rentalActLoading} onClick={submitAcceptReturn}>
-                ✅ Принять возврат и завершить сделку
+              <Button
+                color="green"
+                loading={rentalActLoading}
+                disabled={
+                  Number(deal.escrow_deposit_rub ?? 0) > 0 &&
+                  (deal.deposit_method ?? '').trim().toLowerCase() !== 'cash' &&
+                  (deal.deposit_method ?? '').trim().toLowerCase() !== 'none' &&
+                  !depositReady
+                }
+                onClick={submitAcceptReturn}
+              >
+                {t('deal.acceptReturn')}
               </Button>
             </Stack>
           )}
           {isTenant && (
-            <Text size="sm" c="dimmed">⏳ Ожидаем подтверждения арендодателя.</Text>
+            <Stack gap="xs">
+              <DepositClaimPanel
+                dealId={deal.id}
+                isLandlord={isLandlord}
+                isTenant={isTenant}
+                depositRub={Number(deal.escrow_deposit_rub ?? 0)}
+                depositMethod={deal.deposit_method}
+                paymentRail={deal.payment_rail}
+                rentalListingId={deal.rental_listing_id}
+              />
+              <Text size="sm" c="dimmed">{t('deal.waitLandlord')}</Text>
+            </Stack>
           )}
         </Paper>
       )}
@@ -1829,12 +2081,12 @@ export default function DealDetail() {
       <Modal
         opened={reviewOpen}
         onClose={() => setReviewOpen(false)}
-        title="Оцените контрагента"
+        title={t('deal.reviewTitle')}
         centered
       >
         <Stack gap="sm">
           <Text size="sm" c="dimmed">
-            Звёзды и комментарий учитываются в рейтинге другого участника сделки.
+            {t('deal.reviewHint')}
           </Text>
           {reviewErr ? <Alert color="red">{reviewErr}</Alert> : null}
           <Group gap={6}>
@@ -1844,22 +2096,22 @@ export default function DealDetail() {
                 type="button"
                 onClick={() => setReviewStars(n)}
                 style={{ fontSize: 28, lineHeight: 1, color: n <= reviewStars ? '#fab005' : '#ced4da' }}
-                aria-label={`${n} звёзд`}
+                aria-label={t('deal.starAria', { n })}
               >
                 ★
               </UnstyledButton>
             ))}
           </Group>
           <Textarea
-            label="Комментарий (необязательно)"
+            label={t('deal.reviewComment')}
             value={reviewText}
             onChange={(e) => setReviewText(e.target.value)}
             minRows={3}
           />
           <Group justify="flex-end" gap="sm">
-            <Button variant="subtle" onClick={() => setReviewOpen(false)}>Позже</Button>
+            <Button variant="subtle" onClick={() => setReviewOpen(false)}>{t('deal.reviewLater')}</Button>
             <Button loading={reviewBusy} onClick={() => void submitDealReview()}>
-              Отправить отзыв
+              {t('deal.reviewSubmit')}
             </Button>
           </Group>
         </Stack>

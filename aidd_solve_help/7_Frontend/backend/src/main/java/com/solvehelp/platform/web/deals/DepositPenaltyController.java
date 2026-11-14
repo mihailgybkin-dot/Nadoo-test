@@ -24,6 +24,16 @@ public class DepositPenaltyController {
         return ResponseEntity.ok(Map.of("claims", list));
     }
 
+    @PostMapping("/{id}/deposit-claims/cancel")
+    public ResponseEntity<?> cancel(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return depositPenaltyService.cancelUnsettled(id, userId)
+                .<ResponseEntity<?>>map(r -> r.containsKey("error")
+                        ? ResponseEntity.badRequest().body(r)
+                        : ResponseEntity.ok(r))
+                .orElse(ResponseEntity.badRequest().build());
+    }
+
     @PostMapping("/{id}/deposit-claims")
     public ResponseEntity<?> open(@AuthenticationPrincipal UUID userId,
                                   @PathVariable UUID id,
@@ -40,6 +50,18 @@ public class DepositPenaltyController {
     public ResponseEntity<?> accept(@AuthenticationPrincipal UUID userId, @PathVariable UUID claimId) {
         if (userId == null) return ResponseEntity.status(401).build();
         return depositPenaltyService.acceptClaim(claimId, userId)
+                .<ResponseEntity<?>>map(r -> r.containsKey("error")
+                        ? ResponseEntity.badRequest().body(r)
+                        : ResponseEntity.ok(r))
+                .orElse(ResponseEntity.badRequest().build());
+    }
+
+    @PostMapping("/deposit-claims/{claimId}/counter")
+    public ResponseEntity<?> counter(@AuthenticationPrincipal UUID userId,
+                                     @PathVariable UUID claimId,
+                                     @RequestBody Map<String, Object> body) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return depositPenaltyService.counterOffer(claimId, userId, body != null ? body : Map.of())
                 .<ResponseEntity<?>>map(r -> r.containsKey("error")
                         ? ResponseEntity.badRequest().body(r)
                         : ResponseEntity.ok(r))

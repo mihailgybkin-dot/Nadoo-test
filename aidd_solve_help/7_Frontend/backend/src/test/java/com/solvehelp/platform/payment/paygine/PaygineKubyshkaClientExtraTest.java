@@ -46,8 +46,22 @@ class PaygineKubyshkaClientExtraTest {
     }
 
     @Test
+    void plainRegisterBodyIsOrderId() {
+        var doc = PaygineKubyshkaClient.plainOrderDocument("15751519").orElseThrow();
+        assertEquals("15751519", PaygineXml.child(doc, "id"));
+        assertEquals("REGISTERED", PaygineXml.child(doc, "state"));
+        assertTrue(PaygineKubyshkaClient.plainOrderDocument("<html></html>").isEmpty());
+    }
+
+    @Test
     void fiscalPositionsMatchesRegisterFormat() {
         assertEquals("1;96900;6;NADOO", PaygineKubyshkaClient.fiscalPositions(96900));
+        assertEquals("1;3208;6;NADOO", PaygineKubyshkaClient.platformFeeFiscalPositions(3208));
+        String fiscal = PaygineKubyshkaClient.platformFeeFiscalData(3208, "payer@example.com");
+        assertTrue(fiscal.contains("\"paymentMethodType\":4"));
+        assertTrue(fiscal.contains("\"customerContact\":\"payer@example.com\""));
+        assertTrue(fiscal.contains("\"text\":\"NADOO\""));
+        assertTrue(fiscal.contains("\"quantity\":1.000"));
     }
 
     @Test
@@ -82,6 +96,12 @@ class PaygineKubyshkaClientExtraTest {
         assertFalse(form.containsKey("pan"));
         assertFalse(form.containsKey("cvc"));
         assertFalse(form.containsKey("recurrent_id"));
+        assertFalse(form.containsKey("mode"));
+        Map<String, String> server = PaygineKubyshkaClient.serverSilentPayInForm(form);
+        assertEquals("1", server.get("mode"));
+        assertFalse(server.containsKey("url"));
+        assertFalse(server.containsKey("failurl"));
+        assertEquals(form.get("signature"), server.get("signature"));
         assertEquals(
                 PaygineKubyshkaClient.signSdPayIn("sha256", "test", "9778", "14129458",
                         "tok_abc", "payer-1", "deal-sd"),
@@ -106,6 +126,8 @@ class PaygineKubyshkaClientExtraTest {
         assertEquals("1", form.get("recurrent"));
         assertTrue(form.containsKey("signature"));
         assertFalse(form.containsKey("mode"));
+        assertEquals("1;10000;6;NADOO", form.get("fiscal_positions"));
+        assertFalse(form.containsKey("fiscaldata"));
     }
 
     @Test
@@ -124,11 +146,12 @@ class PaygineKubyshkaClientExtraTest {
         assertFalse(card.contains("failurl="));
         assertFalse(sbp.contains("url="));
         assertFalse(sbp.contains("failurl="));
-        assertTrue(card.contains("payer_id=payer-1"));
+        assertFalse(card.contains("payer_id="));
         assertFalse(sbp.contains("payer_id="));
         assertTrue(card.contains("signature="));
-        String sbpSig = PaygineSignature.signWith("sha256", "test", "9778", "141", "sd-1");
-        assertTrue(java.net.URLDecoder.decode(sbp, java.nio.charset.StandardCharsets.UTF_8).contains(sbpSig));
+        String cardSig = PaygineSignature.signWith("sha256", "test", "9778", "141", "sd-1");
+        assertTrue(java.net.URLDecoder.decode(sbp, java.nio.charset.StandardCharsets.UTF_8).contains(cardSig));
+        assertTrue(java.net.URLDecoder.decode(card, java.nio.charset.StandardCharsets.UTF_8).contains(cardSig));
         assertTrue(sbp.contains("mode=1"));
         assertFalse(card.contains("mode="));
     }
@@ -201,5 +224,41 @@ class PaygineKubyshkaClientExtraTest {
         assertEquals("1", form.get("mode"));
         assertEquals(PaygineSignature.sign("test", "9778", "150", "99099"), form.get("signature"));
         assertNotEquals(PaygineSignature.sign("test", "9778", "99099", "150"), form.get("signature"));
+    }
+
+    @Test
+    void sbpPrecheckWithoutOrderSignsPhoneBankAmountCurrency() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildSbpPrecheckForm(
+                "sd-1", null, "70115110123", "1crt88888881", "570000", "643");
+        assertEquals("570000", form.get("amount"));
+        assertFalse(form.containsKey("id"));
+        assertEquals(PaygineSignature.sign("test", "9778", "70115110123", "1crt88888881", "570000", "643"),
+                form.get("signature"));
+    }
+
+    @Test
+    void sbpPrecheckWithOrderSignsIdPhoneBankAmount() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildSbpPrecheckForm(
+                "sd-1", "14261130", "70115110123", "1crt88888881", "570000", "643");
+        assertEquals("14261130", form.get("id"));
+        assertEquals("570000", form.get("amount"));
+        assertEquals(PaygineSignature.sign("test", "9778", "14261130", "70115110123", "1crt88888881", "570000", "643"),
+                form.get("signature"));
+    }
+
+    @Test
+    void sbpPrecheckDoesNotRegisterOn303() {
+        assertFalse(PaygineKubyshkaClient.sbpPrecheckNeedsRegisteredOrder("303"));
+        assertFalse(PaygineKubyshkaClient.sbpPrecheckNeedsRegisteredOrder("connect"));
+        assertTrue(PaygineKubyshkaClient.sbpPrecheckNeedsRegisteredOrder("139"));
+        assertTrue(PaygineKubyshkaClient.sbpPrecheckNeedsRegisteredOrder("130"));
     }
 }

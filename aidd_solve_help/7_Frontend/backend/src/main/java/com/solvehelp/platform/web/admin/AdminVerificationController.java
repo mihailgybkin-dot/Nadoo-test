@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,12 +47,53 @@ public class AdminVerificationController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /**
+     * Одобрение. Тело: last_name, first_name, middle_name, passport_series, passport_number.
+     * Аккаунт подтверждается сразу, снимок удаляется через сутки.
+     */
     @PostMapping("/{id}/approve")
-    public ResponseEntity<?> approve(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
+    public ResponseEntity<?> approve(@AuthenticationPrincipal UUID adminId,
+                                     @PathVariable UUID id,
+                                     @RequestBody(required = false) Map<String, String> body) {
         if (adminId == null) return ResponseEntity.status(401).build();
-        return adminVerificationService.approve(adminId, id)
-                .<ResponseEntity<?>>map(msg -> ResponseEntity.badRequest().body(Map.of("message", msg)))
-                .orElse(ResponseEntity.ok(Map.of("ok", true)));
+        return decision(adminVerificationService.approve(
+                adminId, id,
+                field(body, "last_name"),
+                field(body, "first_name"),
+                field(body, "middle_name"),
+                field(body, "passport_series"),
+                field(body, "passport_number")));
+    }
+
+    /** Исправление реквизитов, пока снимок ещё не удалён. */
+    @PostMapping("/{id}/correct")
+    public ResponseEntity<?> correct(@AuthenticationPrincipal UUID adminId,
+                                     @PathVariable UUID id,
+                                     @RequestBody(required = false) Map<String, String> body) {
+        if (adminId == null) return ResponseEntity.status(401).build();
+        return decision(adminVerificationService.correct(
+                adminId, id,
+                field(body, "last_name"),
+                field(body, "first_name"),
+                field(body, "middle_name"),
+                field(body, "passport_series"),
+                field(body, "passport_number")));
+    }
+
+    private static ResponseEntity<?> decision(AdminVerificationService.Decision result) {
+        if (!result.ok()) {
+            return ResponseEntity.badRequest().body(Map.of("message", result.error()));
+        }
+        Map<String, Object> ok = new HashMap<>();
+        ok.put("ok", true);
+        if (result.filesPurgeAt() != null) {
+            ok.put("files_purge_at", result.filesPurgeAt().toString());
+        }
+        return ResponseEntity.ok(ok);
+    }
+
+    private static String field(Map<String, String> body, String key) {
+        return body != null ? body.get(key) : null;
     }
 
     @PostMapping("/{id}/reject")

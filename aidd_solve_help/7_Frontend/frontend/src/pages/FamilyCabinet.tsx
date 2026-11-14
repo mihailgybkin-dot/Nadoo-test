@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { FamilyChildChatButton } from '../components/FamilyChildChatButton'
 import { api } from '../auth'
 import { heroImg } from '../lib/childProfile'
@@ -69,6 +70,8 @@ function parseFamilyMediaJson(json?: string): string[] {
 }
 
 export default function FamilyCabinet() {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [children, setChildren] = useState<FamilyChild[]>([])
   const [tasks, setTasks] = useState<FamilyTask[]>([])
   const [loading, setLoading] = useState(true)
@@ -88,20 +91,49 @@ export default function FamilyCabinet() {
   const [confirmingTask, setConfirmingTask] = useState<string | null>(null)
   const [taskOpen, setTaskOpen] = useState<FamilyTask | null>(null)
 
+  const [pendingInvites, setPendingInvites] = useState<
+    Array<{ id: string; child_display_name?: string; child_phone_last4?: string }>
+  >([])
+  const [cancelInviteBusy, setCancelInviteBusy] = useState<string | null>(null)
+
   const reload = () => {
     setLoading(true)
     Promise.all([
       api.get<FamilyChild[]>('/v1/family/children').catch(() => []),
       api.get<FamilyTask[]>('/v1/child-tasks').catch(() => []),
+      api
+        .get<Array<{ id: string; child_display_name?: string; child_phone_last4?: string }>>(
+          '/v1/family/invitations/outgoing',
+        )
+        .catch(() => []),
     ])
-      .then(([c, t]) => {
+      .then(([c, taskList, outgoing]) => {
         setChildren(Array.isArray(c) ? c : [])
-        setTasks(Array.isArray(t) ? t : [])
+        setTasks(Array.isArray(taskList) ? taskList : [])
+        setPendingInvites(Array.isArray(outgoing) ? outgoing : [])
       })
       .finally(() => setLoading(false))
   }
 
   useEffect(reload, [])
+
+  const openBindForChild = (childId: string) => {
+    setBindChildId(childId)
+    setBindType('card')
+    setBindDest('')
+    setBindError(null)
+  }
+
+  useEffect(() => {
+    const childId = searchParams.get('bindChild')
+    if (!childId) return
+    openBindForChild(childId)
+    const next = new URLSearchParams(searchParams)
+    next.delete('bindChild')
+    next.delete('card_bind')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once from query
+  }, [])
 
   const setParentalConsent = (key: keyof ParentalConsents, value: boolean) =>
     setParentalConsents((prev) => ({ ...prev, [key]: value }))
@@ -109,7 +141,15 @@ export default function FamilyCabinet() {
   const addChild = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!parentalConsentsRequiredOk(parentalConsents)) {
-      setInviteMsg('Подтвердите согласия законного представителя')
+      setInviteMsg(t('family.confirmConsents'))
+      return
+    }
+    if (addMode === 'id' && !inviteChildId.trim()) {
+      setInviteMsg(t('family.idRequired'))
+      return
+    }
+    if (addMode === 'phone' && !invitePhone.trim()) {
+      setInviteMsg(t('family.phoneRequired'))
       return
     }
     setInviteBusy(true)
@@ -119,36 +159,53 @@ export default function FamilyCabinet() {
         addMode === 'id'
           ? { child_public_id: inviteChildId.trim(), parental_consents_accepted: true }
           : { phone: invitePhone.trim(), parental_consents_accepted: true }
-      const res = await api.post<{ message?: string }>('/v1/family/children/invite', body)
-      setInviteMsg(res.message || 'Приглашение отправлено')
-      if (addMode === 'phone') setInvitePhone('')
-      else setInviteChildId('')
-      reload()
+      const res = await api.post<{ message?: string; linked?: boolean }>('/v1/family/children/invite', body)
+      if (res.linked) {
+        setInviteMsg(res.message || t('family.childLinked'))
+        setInviteChildId('')
+        setParentalConsents(EMPTY_PARENTAL_CONSENTS)
+        reload()
+        window.setTimeout(() => setAddOpen(false), 600)
+      } else {
+        setInviteMsg(res.message || t('family.inviteSent'))
+        if (addMode === 'phone') setInvitePhone('')
+        else setInviteChildId('')
+        reload()
+      }
     } catch (err) {
-      setInviteMsg(err instanceof Error ? err.message : 'Ошибка')
+      setInviteMsg(err instanceof Error ? err.message : t('family.error'))
     } finally {
       setInviteBusy(false)
     }
   }
 
+  const cancelInvite = async (inviteId: string) => {
+    setCancelInviteBusy(inviteId)
+    try {
+      await api.post(`/v1/family/invitations/${inviteId}/cancel`, {})
+      reload()
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : t('family.error'))
+    } finally {
+      setCancelInviteBusy(null)
+    }
+  }
+
   const removeChild = async (childId: string, name: string) => {
-    if (!window.confirm(`Удалить ${name} из семейного кабинета?`)) return
+    if (!window.confirm(t('family.removeConfirm', { name }))) return
     setDeleteBusy(childId)
     try {
       await api.delete(`/v1/family/children/${childId}`)
       reload()
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : 'Не удалось удалить')
+      window.alert(err instanceof Error ? err.message : t('family.removeFail'))
     } finally {
       setDeleteBusy(null)
     }
   }
 
   const approveCard = async (childId: string) => {
-    setBindChildId(childId)
-    setBindType('card')
-    setBindDest('')
-    setBindError(null)
+    openBindForChild(childId)
   }
 
   const submitBindCard = async () => {
@@ -164,7 +221,7 @@ export default function FamilyCabinet() {
       setBindDest('')
       reload()
     } catch (err) {
-      setBindError(err instanceof Error ? err.message : 'Не удалось привязать')
+      setBindError(err instanceof Error ? err.message : t('family.bindFail'))
     } finally {
       setCardBusy(null)
     }
@@ -190,31 +247,97 @@ export default function FamilyCabinet() {
     }
   }
 
+  const taskStatusLabel = (task: FamilyTask) => {
+    if (task.status === 'completed') return t('family.taskStatus.completed')
+    if (task.status === 'declined') return t('family.taskStatus.declined')
+    if (task.response_body || task.response_media_json) return t('family.taskStatus.awaitingConfirm')
+    return t('family.taskStatus.inProgress')
+  }
+
   return (
     <div className="px-container-padding pt-4 pb-8 max-w-md mx-auto space-y-lg">
       <div className="space-y-2 text-center">
-        <h1 className="headline text-h1 font-extrabold text-on-surface">Семейный кабинет</h1>
-        <p className="text-sm text-on-surface-variant">Задания, надлики и карта ребёнка</p>
+        <h1 className="headline text-h1 font-extrabold text-on-surface">{t('family.title')}</h1>
+        <p className="text-sm text-on-surface-variant">{t('family.subtitle')}</p>
       </div>
+
+      {children.some((c) => c.child_card_link_requested && !c.child_payout_bound) && (
+        <div className="glass-panel rounded-card p-md border border-amber-400/40 space-y-3">
+          <p className="text-sm font-bold text-amber-100">{t('family.cardRequestBannerTitle')}</p>
+          <p className="text-xs text-on-surface-variant leading-snug">{t('family.cardRequestBannerHint')}</p>
+          <div className="space-y-2">
+            {children
+              .filter((c) => c.child_card_link_requested && !c.child_payout_bound)
+              .map((c) => {
+                const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || t('family.childFallback')
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={!!cardBusy}
+                    onClick={() => openBindForChild(c.id)}
+                    className="w-full text-left rounded-xl bg-amber-500/15 px-3 py-2.5 text-sm font-bold text-amber-100 hover:bg-amber-500/25 transition-colors"
+                  >
+                    {t('family.bindCardForChild', { name })}
+                  </button>
+                )
+              })}
+          </div>
+        </div>
+      )}
 
       <section className="space-y-md">
         <div className="flex justify-between items-end">
-          <h2 className="headline text-h2 font-extrabold text-on-surface">Дети</h2>
+          <h2 className="headline text-h2 font-extrabold text-on-surface">{t('family.children')}</h2>
           <button
             type="button"
-            onClick={() => setAddOpen(true)}
+            onClick={() => {
+              setInviteMsg(null)
+              setAddOpen(true)
+            }}
             className="flex items-center gap-1 text-primary text-sm font-bold"
           >
             <Icon name="add" size={18} />
-            Добавить
+            {t('family.add')}
           </button>
         </div>
+        {pendingInvites.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
+              {t('family.pendingInvites')}
+            </p>
+            {pendingInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="glass-panel rounded-card p-md flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-bold text-on-surface">
+                    {inv.child_display_name || t('family.childFallback')}
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant">
+                    {t('family.pendingInviteHint')}
+                    {inv.child_phone_last4 ? ` · ····${inv.child_phone_last4}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="text-xs font-bold text-red-300"
+                  disabled={cancelInviteBusy === inv.id}
+                  onClick={() => void cancelInvite(inv.id)}
+                >
+                  {cancelInviteBusy === inv.id ? '…' : t('family.cancelInvite')}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {loading ? (
           <div className="py-8 flex justify-center"><Spinner /></div>
         ) : children.length === 0 ? (
           <div className="glass-panel rounded-xl p-md text-center text-sm text-on-surface-variant">
-            Дети ещё не привязаны. Добавьте по телефону или детскому ID.
+            {t('family.emptyChildren')}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-gutter">
@@ -229,9 +352,9 @@ export default function FamilyCabinet() {
                 >
                   <button
                     type="button"
-                    aria-label="Удалить ребёнка"
+                    aria-label={t('family.removeChildAria')}
                     disabled={deleteBusy === c.id}
-                    onClick={() => void removeChild(c.id, fullName || 'ребёнка')}
+                    onClick={() => void removeChild(c.id, fullName || t('family.childFallback'))}
                     className="absolute top-2 right-2 w-7 h-7 rounded-full bg-surface-container-highest/80 flex items-center justify-center text-on-surface-variant hover:text-red-400"
                   >
                     <Icon name="close" size={16} />
@@ -244,23 +367,23 @@ export default function FamilyCabinet() {
                     )}
                   </div>
                   <div>
-                    <p className="headline text-sm font-bold text-on-surface line-clamp-1">{fullName || 'Ребёнок'}</p>
+                    <p className="headline text-sm font-bold text-on-surface line-clamp-1">{fullName || t('family.childFallback')}</p>
                     <p className="text-[11px] text-on-surface-variant">
-                      {age != null ? `${age} лет` : 'Возраст не указан'}
+                      {age != null ? t('family.ageYears', { age }) : t('family.ageUnknown')}
                     </p>
                   </div>
                   <p className="text-xs font-bold text-secondary flex items-center gap-1 justify-center">
                     <Coin3DIcon coinId={c.preferred_coin} sizeClassName="w-4 h-4" />
-                    {(c.nadlik_balance ?? 0).toLocaleString('ru-RU')} надликов
+                    {t('family.nadliksCount', { count: (c.nadlik_balance ?? 0).toLocaleString('ru-RU') })}
                   </p>
                   <p className="text-[11px] text-on-surface-variant text-center">
-                    {(Number(c.balance_rub ?? 0)).toLocaleString('ru-RU')} ₽ на кошельке
+                    {t('family.walletBalance', { amount: (Number(c.balance_rub ?? 0)).toLocaleString('ru-RU') })}
                   </p>
                   <div className="w-full space-y-1 pt-1 border-t border-outline-variant/20">
                     {c.child_payout_bound && c.child_card_parent_approved ? (
                       <>
                         <p className="text-[10px] text-green-300">
-                          Привязано: {c.wallet_card_title || 'карта/СБП'}
+                          {t('family.boundCard', { title: c.wallet_card_title || t('family.cardOrSbp') })}
                         </p>
                         <button
                           type="button"
@@ -268,7 +391,7 @@ export default function FamilyCabinet() {
                           onClick={() => void approveCard(c.id)}
                           className="w-full text-[10px] font-bold rounded-lg bg-primary/20 text-primary py-1"
                         >
-                          Сменить карту
+                          {t('family.changeCard')}
                         </button>
                         <button
                           type="button"
@@ -276,14 +399,14 @@ export default function FamilyCabinet() {
                           onClick={() => void rejectCard(c.id)}
                           className="w-full text-[10px] font-bold rounded-lg bg-red-500/20 text-red-300 py-1"
                         >
-                          Отвязать
+                          {t('family.unbind')}
                         </button>
                       </>
                     ) : c.child_card_link_requested ? (
                       <>
-                        <p className="text-[10px] text-amber-200">Ребёнок просит привязать карту для вывода</p>
+                        <p className="text-[10px] text-amber-200">{t('family.childRequestsCard')}</p>
                         <p className="text-[10px] text-on-surface-variant">
-                          Укажите карту или СБП — ребёнок сможет вывести рубли с семейных заданий только на неё.
+                          {t('family.cardHint')}
                         </p>
                         <div className="flex gap-1">
                           <button
@@ -292,7 +415,7 @@ export default function FamilyCabinet() {
                             onClick={() => void approveCard(c.id)}
                             className="flex-1 text-[10px] font-bold rounded-lg bg-green-500/20 text-green-300 py-1"
                           >
-                            Указать карту
+                            {t('family.specifyCard')}
                           </button>
                           <button
                             type="button"
@@ -300,7 +423,7 @@ export default function FamilyCabinet() {
                             onClick={() => void rejectCard(c.id)}
                             className="flex-1 text-[10px] font-bold rounded-lg bg-red-500/20 text-red-300 py-1"
                           >
-                            Нет
+                            {t('family.no')}
                           </button>
                         </div>
                       </>
@@ -311,7 +434,7 @@ export default function FamilyCabinet() {
                         onClick={() => void approveCard(c.id)}
                         className="w-full text-[10px] font-bold rounded-lg bg-primary/20 text-primary py-1"
                       >
-                        Привязать карту ребёнку
+                        {t('family.bindCardToChild')}
                       </button>
                     )}
                   </div>
@@ -327,7 +450,7 @@ export default function FamilyCabinet() {
           to="/app/family/create-task"
           className="block w-full text-center bg-gradient-cta shadow-cta rounded-xl px-4 py-3 text-white font-bold"
         >
-          + Задание для ребёнка
+          {t('family.createTask')}
         </Link>
         {children.length > 0 && (
           <div className="flex flex-col gap-2">
@@ -339,20 +462,20 @@ export default function FamilyCabinet() {
       </section>
 
       <section className="space-y-md">
-        <h2 className="headline text-h2 font-extrabold text-on-surface">Задание</h2>
+        <h2 className="headline text-h2 font-extrabold text-on-surface">{t('family.tasksTitle')}</h2>
         {tasks.length === 0 ? (
           <div className="glass-panel rounded-xl p-md text-center text-sm text-on-surface-variant">
-            Заданий пока нет
+            {t('family.noTasks')}
           </div>
         ) : (
           <div className="space-y-2">
-            {tasks.map((t) => {
-              const child = children.find((ch) => ch.id === t.child_id)
+            {tasks.map((task) => {
+              const child = children.find((ch) => ch.id === task.child_id)
               return (
                 <button
-                  key={t.id}
+                  key={task.id}
                   type="button"
-                  onClick={() => setTaskOpen(t)}
+                  onClick={() => setTaskOpen(task)}
                   className="w-full glass-panel rounded-xl p-md flex items-center gap-3 text-left active:scale-[0.99]"
                 >
                   <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center text-primary overflow-hidden">
@@ -363,32 +486,32 @@ export default function FamilyCabinet() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-on-surface line-clamp-1">{t.description}</p>
+                    <p className="text-sm font-bold text-on-surface line-clamp-1">{task.description}</p>
                     <p className="text-[11px] text-on-surface-variant">
-                      {child?.first_name ?? 'Ребёнок'} · {t.status === 'completed' ? 'выполнено' : t.status === 'declined' ? 'отказ' : t.response_body || t.response_media_json ? 'ждёт подтверждения' : 'в работе'}
+                      {child?.first_name ?? t('family.childFallback')} · {taskStatusLabel(task)}
                     </p>
-                    {(t.response_body || t.response_media_json) && t.status === 'pending' && (
-                      <p className="text-[11px] text-amber-200 font-semibold">Ребёнок отправил выполнение</p>
+                    {(task.response_body || task.response_media_json) && task.status === 'pending' && (
+                      <p className="text-[11px] text-amber-200 font-semibold">{t('family.childSentCompletion')}</p>
                     )}
-                    {t.status === 'declined' && (
-                      <p className="text-[11px] text-red-300 font-semibold">Деньги за задание разморожены</p>
+                    {task.status === 'declined' && (
+                      <p className="text-[11px] text-red-300 font-semibold">{t('family.fundsUnfrozen')}</p>
                     )}
                   </div>
                   <div className="shrink-0 text-right space-y-1">
                     <span className="text-secondary font-bold text-sm flex items-center gap-0.5 justify-end">
-                      {t.reward_amount} ₽
+                      {task.reward_amount} ₽
                     </span>
-                    {(t.response_body || t.response_media_json) && t.status === 'pending' && (
+                    {(task.response_body || task.response_media_json) && task.status === 'pending' && (
                       <button
                         type="button"
-                        disabled={confirmingTask === t.id}
+                        disabled={confirmingTask === task.id}
                         onClick={(e) => {
                           e.stopPropagation()
-                          void confirmTask(t.id)
+                          void confirmTask(task.id)
                         }}
                         className="rounded-lg bg-green-500/20 text-green-300 px-2 py-1 text-[10px] font-bold"
                       >
-                        {confirmingTask === t.id ? '...' : 'Принять'}
+                        {confirmingTask === task.id ? t('family.confirming') : t('family.accept')}
                       </button>
                     )}
                   </div>
@@ -399,11 +522,11 @@ export default function FamilyCabinet() {
         )}
       </section>
 
-      <Modal open={!!taskOpen} onClose={() => setTaskOpen(null)} title="Задание">
+      <Modal open={!!taskOpen} onClose={() => setTaskOpen(null)} title={t('family.taskModalTitle')}>
         {taskOpen ? (
           (() => {
             const child = children.find((c) => c.id === taskOpen.child_id)
-            const childName = [child?.first_name, child?.last_name].filter(Boolean).join(' ') || 'Ребёнок'
+            const childName = [child?.first_name, child?.last_name].filter(Boolean).join(' ') || t('family.childFallback')
             const respMedia = parseFamilyMediaJson(taskOpen.response_media_json)
               .map((u) => mediaSrcForDisplay(u) ?? u)
               .filter((u): u is string => typeof u === 'string' && u.length > 0)
@@ -411,29 +534,29 @@ export default function FamilyCabinet() {
             return (
               <div className="space-y-3">
                 <div className="glass-panel rounded-xl p-md space-y-1">
-                  <p className="text-xs text-on-surface-variant">Ребёнок</p>
+                  <p className="text-xs text-on-surface-variant">{t('family.childLabel')}</p>
                   <p className="text-sm font-bold text-on-surface">{childName}</p>
                 </div>
 
                 <div className="glass-panel rounded-xl p-md space-y-1">
-                  <p className="text-xs text-on-surface-variant">Награда</p>
+                  <p className="text-xs text-on-surface-variant">{t('family.rewardLabel')}</p>
                   <p className="text-sm font-bold text-secondary">{taskOpen.reward_amount} ₽</p>
                   <p className="text-[11px] text-on-surface-variant">
-                    Ребёнок дополнительно получит столько же игровых денег.
+                    {t('family.rewardHint')}
                   </p>
                 </div>
 
                 <div className="glass-panel rounded-xl p-md">
-                  <p className="text-xs text-on-surface-variant mb-1">Описание</p>
+                  <p className="text-xs text-on-surface-variant mb-1">{t('family.descriptionLabel')}</p>
                   <p className="text-sm text-on-surface whitespace-pre-wrap">{taskOpen.description}</p>
                 </div>
 
                 <div className="glass-panel rounded-xl p-md space-y-2">
-                  <p className="text-xs text-on-surface-variant">Ответ ребёнка</p>
+                  <p className="text-xs text-on-surface-variant">{t('family.childResponseLabel')}</p>
                   {taskOpen.response_body?.trim() ? (
                     <p className="text-sm text-on-surface whitespace-pre-wrap">{taskOpen.response_body}</p>
                   ) : (
-                    <p className="text-sm text-on-surface-variant">Текста нет</p>
+                    <p className="text-sm text-on-surface-variant">{t('family.noText')}</p>
                   )}
 
                   {respMedia.length > 0 ? (
@@ -449,7 +572,7 @@ export default function FamilyCabinet() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-on-surface-variant">Фото/видео не прикреплено</p>
+                    <p className="text-sm text-on-surface-variant">{t('family.noMedia')}</p>
                   )}
                 </div>
 
@@ -467,7 +590,7 @@ export default function FamilyCabinet() {
                       })()
                     }}
                   >
-                    Открыть чат
+                    {t('family.openChat')}
                   </GradientButton>
                 )}
               </div>
@@ -478,7 +601,7 @@ export default function FamilyCabinet() {
         )}
       </Modal>
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Добавить ребёнка">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={t('family.addChildModalTitle')}>
         <form onSubmit={addChild} className="space-y-3">
           <div className="flex rounded-lg border border-outline-variant/40 overflow-hidden">
             <button
@@ -486,45 +609,45 @@ export default function FamilyCabinet() {
               className={`flex-1 py-2 text-xs font-bold ${addMode === 'phone' ? 'bg-primary/20 text-primary' : 'text-on-surface-variant'}`}
               onClick={() => setAddMode('phone')}
             >
-              По телефону
+              {t('family.byPhone')}
             </button>
             <button
               type="button"
               className={`flex-1 py-2 text-xs font-bold ${addMode === 'id' ? 'bg-primary/20 text-primary' : 'text-on-surface-variant'}`}
               onClick={() => setAddMode('id')}
             >
-              По детскому ID
+              {t('family.byChildId')}
             </button>
           </div>
           {addMode === 'phone' ? (
             <>
               <p className="text-sm text-on-surface-variant">
-                Ребёнок должен быть зарегистрирован. Он подтвердит приглашение в своём кабинете.
+                {t('family.phoneHint')}
               </p>
               <input
                 type="tel"
                 value={invitePhone}
                 onChange={(e) => setInvitePhone(e.target.value)}
-                placeholder="+7 999 000 00 00"
+                placeholder={t('family.phonePlaceholder')}
                 className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-xl px-3 py-3 text-sm"
               />
             </>
           ) : (
             <>
               <p className="text-sm text-on-surface-variant">
-                Детский ID вида ND-XXXXXX — показывается ребёнку при регистрации до 14 лет.
+                {t('family.idHint')}
               </p>
               <input
                 type="text"
                 value={inviteChildId}
                 onChange={(e) => setInviteChildId(e.target.value.toUpperCase())}
-                placeholder="ND-ABC123"
+                placeholder={t('family.idPlaceholder')}
                 className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-xl px-3 py-3 text-sm font-mono uppercase"
               />
             </>
           )}
           <div className="space-y-2 pt-2 border-t border-outline-variant/30">
-            <p className="text-xs font-bold text-on-surface">Согласия законного представителя</p>
+            <p className="text-xs font-bold text-on-surface">{t('family.parentalConsentsTitle')}</p>
             <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
               <input
                 type="checkbox"
@@ -533,9 +656,9 @@ export default function FamilyCabinet() {
                 onChange={(e) => setParentalConsent('parentalPd', e.target.checked)}
               />
               <span>
-                Даю{' '}
+                {t('family.consentPdPrefix')}{' '}
                 <Link to="/app/legal/parental-consent" className="text-primary underline">
-                  согласие на обработку ПДн ребёнка
+                  {t('family.consentPdLink')}
                 </Link>
               </span>
             </label>
@@ -547,11 +670,11 @@ export default function FamilyCabinet() {
                 onChange={(e) => setParentalConsent('offer', e.target.checked)}
               />
               <span>
-                Принимаю{' '}
+                {t('family.consentOfferPrefix')}{' '}
                 <Link to="/app/legal/public-offer" className="text-primary underline">
-                  публичную оферту
+                  {t('family.consentOfferLink')}
                 </Link>{' '}
-                от имени ребёнка
+                {t('family.consentOfferSuffix')}
               </span>
             </label>
             <label className="flex items-start gap-2 text-xs text-on-surface-variant cursor-pointer">
@@ -562,9 +685,9 @@ export default function FamilyCabinet() {
                 onChange={(e) => setParentalConsent('rules', e.target.checked)}
               />
               <span>
-                Ознакомлен с{' '}
+                {t('family.consentRulesPrefix')}{' '}
                 <Link to="/app/legal/listing-rules" className="text-primary underline">
-                  правилами объявлений и сделок
+                  {t('family.consentRulesLink')}
                 </Link>
               </span>
             </label>
@@ -576,31 +699,45 @@ export default function FamilyCabinet() {
                 onChange={(e) => setParentalConsent('familyRules', e.target.checked)}
               />
               <span>
-                Принимаю{' '}
+                {t('family.consentFamilyRulesPrefix')}{' '}
                 <Link to="/app/legal/family-rules" className="text-primary underline">
-                  правила семейного сервиса
+                  {t('family.consentFamilyRulesLink')}
                 </Link>
               </span>
             </label>
           </div>
-          {inviteMsg && <p className="text-sm text-on-surface-variant">{inviteMsg}</p>}
+          {inviteMsg && (
+            <p
+              className={`text-sm ${
+                inviteMsg === t('family.confirmConsents') ||
+                inviteMsg === t('family.idRequired') ||
+                inviteMsg === t('family.phoneRequired')
+                  ? 'text-amber-200'
+                  : 'text-secondary'
+              }`}
+            >
+              {inviteMsg}
+            </p>
+          )}
           <GradientButton
             variant="cta"
             fullWidth
-            disabled={inviteBusy || !parentalConsentsRequiredOk(parentalConsents)}
+            disabled={inviteBusy}
             type="submit"
           >
-            {inviteBusy ? 'Отправляем…' : 'Добавить'}
+            {inviteBusy ? t('family.sending') : t('family.addChild')}
           </GradientButton>
         </form>
       </Modal>
 
-      <Modal open={!!bindChildId} onClose={() => setBindChildId(null)} title="Карта для вывода ребёнка">
+      <Modal open={!!bindChildId} onClose={() => setBindChildId(null)} title={t('family.bindCardModalTitle')}>
         <div className="space-y-3">
-          <p className="text-sm text-on-surface-variant leading-snug">
-            Вы как законный представитель указываете карту или СБП. Ребёнок сможет вывести только рубли,
-            заработанные на семейных заданиях, на этот реквизит. Надлики не выводятся.
-          </p>
+          <p className="text-sm text-on-surface-variant leading-snug">{t('family.bindCardHint')}</p>
+          {bindType === 'card' && (
+            <p className="text-xs text-amber-200/90 leading-snug">
+              Награда приходит на карту или по СБП. На маленькой выплате картой банк берёт минимум 30 ₽ — эта сумма уже в цене поручения.
+            </p>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
@@ -609,7 +746,7 @@ export default function FamilyCabinet() {
                 bindType === 'card' ? 'bg-primary/30 text-primary' : 'bg-surface-container-high text-on-surface-variant'
               }`}
             >
-              Карта
+              {t('family.cardType')}
             </button>
             <button
               type="button"
@@ -618,7 +755,7 @@ export default function FamilyCabinet() {
                 bindType === 'sbp' ? 'bg-primary/30 text-primary' : 'bg-surface-container-high text-on-surface-variant'
               }`}
             >
-              СБП (телефон)
+              {t('family.sbpType')}
             </button>
           </div>
           <input
@@ -626,7 +763,7 @@ export default function FamilyCabinet() {
             inputMode="numeric"
             value={bindDest}
             onChange={(e) => setBindDest(e.target.value)}
-            placeholder={bindType === 'card' ? 'Номер карты' : 'Телефон для СБП'}
+            placeholder={bindType === 'card' ? t('family.cardNumberPlaceholder') : t('family.sbpPhonePlaceholder')}
             className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-xl px-3 py-3 text-sm"
           />
           {bindError && <p className="text-sm text-red-300">{bindError}</p>}
@@ -636,7 +773,7 @@ export default function FamilyCabinet() {
             disabled={!!cardBusy || !bindDest.trim()}
             onClick={() => void submitBindCard()}
           >
-            {cardBusy ? 'Сохраняем…' : 'Привязать'}
+            {cardBusy ? t('family.saving') : t('family.bind')}
           </GradientButton>
         </div>
       </Modal>

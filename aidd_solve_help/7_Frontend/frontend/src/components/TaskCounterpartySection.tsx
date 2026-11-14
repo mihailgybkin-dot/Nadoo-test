@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 import { useTaskChatUnread } from '../hooks/useTaskChatUnread'
 import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
@@ -36,6 +37,7 @@ type Props = {
 
 /** Карточка заказчика / исполнителя в мини-окне задания + чат. */
 export function TaskCounterpartySection({ deal, meId, variant = 'card' }: Props) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const compact = variant === 'card'
   const iAmCustomer = sameUser(meId, deal.customer_id)
@@ -64,9 +66,9 @@ export function TaskCounterpartySection({ deal, meId, variant = 'card' }: Props)
 
   if (!show || !peerId || !taskListingId || !responderId) return null
 
-  const roleLabel = iAmCustomer ? 'Исполнитель' : 'Заказчик'
-  const subtitle = iAmCustomer ? 'Выполняет задание' : 'Разместил задание'
-  const chatLabel = iAmCustomer ? 'Чат с исполнителем' : 'Чат с заказчиком'
+  const roleLabel = iAmCustomer ? t('task.executor') : t('task.customer')
+  const subtitle = iAmCustomer ? t('task.performsTask') : t('task.postedTask')
+  const chatLabel = iAmCustomer ? t('task.chatWithExecutor') : t('task.chatWithCustomer')
 
   const fallbackProfile: UserProfile = {
     id: peerId,

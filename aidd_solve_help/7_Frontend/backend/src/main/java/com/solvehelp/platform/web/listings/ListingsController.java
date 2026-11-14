@@ -13,6 +13,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import com.solvehelp.platform.security.RateLimitFilter;
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.solvehelp.platform.util.RentalDescriptionMeta;
@@ -59,6 +62,19 @@ public class ListingsController {
                     userRepository.findById(r.getOwnerId())
                             .ifPresent(u -> m.put("owner_display_name", UserDisplayName.from(u)));
                     return ResponseEntity.ok(m);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/rental-listings/{id}/view")
+    public ResponseEntity<Map<String, Object>> viewRental(@PathVariable UUID id,
+                                                          @AuthenticationPrincipal UUID userId,
+                                                          HttpServletRequest request) {
+        return listingsService.recordRentalView(id, userId, RateLimitFilter.clientKey(request))
+                .map(count -> {
+                    Map<String, Object> body = new java.util.HashMap<>();
+                    body.put("view_count", count);
+                    return ResponseEntity.ok(body);
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -199,6 +215,19 @@ public class ListingsController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PostMapping("/task-listings/{id}/view")
+    public ResponseEntity<Map<String, Object>> viewTask(@PathVariable UUID id,
+                                                        @AuthenticationPrincipal UUID userId,
+                                                        HttpServletRequest request) {
+        return listingsService.recordTaskView(id, userId, RateLimitFilter.clientKey(request))
+                .map(count -> {
+                    Map<String, Object> body = new java.util.HashMap<>();
+                    body.put("view_count", count);
+                    return ResponseEntity.ok(body);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     /** Чаты по объявлению (только заказчик): для списка откликов. */
     @GetMapping("/task-listings/{id}/chats")
     public ResponseEntity<List<Map<String, Object>>> taskListingChats(@PathVariable UUID id,
@@ -334,12 +363,18 @@ public class ListingsController {
                     "error", block.code() != null ? block.code() : "verification_required",
                     "message", block.message() != null ? block.message() : "Публикация недоступна"));
         }
-        return listingsService.createTask(userId, description, lat, lon, rewardScaled, childFriendly, minAge, dueAt, primaryImage, mediaJson)
-                .map(t -> ResponseEntity.status(201).body(TaskListingMapper.toDetailMap(t)))
+        String payMethod = body.get("pay_method") != null ? body.get("pay_method").toString() : "sbp";
+        return listingsService.createTask(userId, description, lat, lon, rewardScaled, childFriendly, minAge, dueAt, primaryImage, mediaJson, payMethod)
+                .map(result -> {
+                    Map<String, Object> bodyOut = new java.util.LinkedHashMap<>(TaskListingMapper.toDetailMap(result.listing()));
+                    if (result.payment() != null) {
+                        bodyOut.putAll(result.payment());
+                    }
+                    return ResponseEntity.status(201).body(bodyOut);
+                })
                 .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
-                        "error", "insufficient_balance",
-                        "message", "Недостаточно средств на доступном балансе для заморозки вознаграждения. "
-                                + "Пополните баланс в разделе «Кошелёк» или укажите меньшую сумму вознаграждения.")));
+                        "error", "payment_create_failed",
+                        "message", "Не удалось открыть оплату гаранта. Проверьте карту и попробуйте ещё раз.")));
     }
 
     private static BigDecimal toDecimal(Object o) {

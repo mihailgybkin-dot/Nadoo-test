@@ -2,10 +2,13 @@ package com.solvehelp.platform.web.auth;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.solvehelp.platform.security.AuthAttemptGuard;
+import com.solvehelp.platform.security.RateLimitFilter;
 import com.solvehelp.platform.service.AuthService;
 import com.solvehelp.platform.service.EmailDeliveryException;
 import com.solvehelp.platform.service.EmailNotConfiguredException;
 import com.solvehelp.platform.service.RefreshTokenService;
+import com.solvehelp.platform.service.SecurityEventService;
 import com.solvehelp.platform.service.SmsNotConfiguredException;
 import com.solvehelp.platform.service.VkIdAuthService;
 import com.solvehelp.platform.util.EmailDomainValidator;
@@ -17,9 +20,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -33,6 +38,8 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshTokenService refreshTokenService;
     private final VkIdAuthService vkIdAuthService;
+    private final AuthAttemptGuard authAttemptGuard;
+    private final SecurityEventService securityEventService;
 
     @Value("${app.auth.sms-enabled:false}")
     private boolean smsAuthEnabled;
@@ -132,23 +139,35 @@ public class AuthController {
     @PostMapping("/login-password")
     public ResponseEntity<?> loginPassword(@Valid @RequestBody LoginPasswordDto dto,
                                            HttpServletRequest request) {
+        String ip = RateLimitFilter.clientKey(request);
+        String bucket = "pwd:" + safeId(dto.email()) + ":" + ip;
         try {
+            authAttemptGuard.checkNotLocked(bucket);
             if (!authService.isRegisteredEmail(dto.email())) {
+                noteAuthFailure(bucket, "password", dto.email(), ip, request, "/auth/login-password");
                 return ResponseEntity.status(404).body(Map.of(
                         "message", "Аккаунт с этим email не найден. Пройдите регистрацию."));
             }
-            return authService.loginWithPassword(
-                            dto.email(),
-                            dto.password(),
-                            request.getHeader("User-Agent"),
-                            request.getRemoteAddr())
-                    .map(r -> ResponseEntity.ok(Map.of(
-                            "user_id", r.userId().toString(),
-                            "access_token", r.accessToken(),
-                            "refresh_token", r.refreshToken(),
-                            "has_pin", authService.hasPin(dto.email()))))
-                    .orElse(ResponseEntity.badRequest().body(Map.of(
-                            "message", "Неверный email или пароль")));
+            Optional<AuthService.AuthResult> result = authService.loginWithPassword(
+                    dto.email(),
+                    dto.password(),
+                    request.getHeader("User-Agent"),
+                    ip);
+            if (result.isEmpty()) {
+                noteAuthFailure(bucket, "password", dto.email(), ip, request, "/auth/login-password");
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Неверный email или пароль"));
+            }
+            authAttemptGuard.recordSuccess(bucket);
+            AuthService.AuthResult r = result.get();
+            return ResponseEntity.ok(Map.of(
+                    "user_id", r.userId().toString(),
+                    "access_token", r.accessToken(),
+                    "refresh_token", r.refreshToken(),
+                    "has_pin", authService.hasPin(dto.email())));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of(
+                    "message", e.getReason() != null ? e.getReason() : "Слишком много попыток"));
         } catch (IllegalStateException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -157,18 +176,29 @@ public class AuthController {
     @PostMapping("/login-pin")
     public ResponseEntity<?> loginPin(@Valid @RequestBody LoginPinDto dto,
                                       HttpServletRequest request) {
+        String ip = RateLimitFilter.clientKey(request);
+        String bucket = "pin:" + safeId(dto.email()) + ":" + ip;
         try {
-            return authService.loginWithPin(
-                            dto.email(),
-                            dto.pin(),
-                            request.getHeader("User-Agent"),
-                            request.getRemoteAddr())
-                    .map(r -> ResponseEntity.ok(Map.of(
-                            "user_id", r.userId().toString(),
-                            "access_token", r.accessToken(),
-                            "refresh_token", r.refreshToken())))
-                    .orElse(ResponseEntity.badRequest().body(Map.of(
-                            "message", "Неверный PIN или email")));
+            authAttemptGuard.checkNotLocked(bucket);
+            Optional<AuthService.AuthResult> result = authService.loginWithPin(
+                    dto.email(),
+                    dto.pin(),
+                    request.getHeader("User-Agent"),
+                    ip);
+            if (result.isEmpty()) {
+                noteAuthFailure(bucket, "pin", dto.email(), ip, request, "/auth/login-pin");
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Неверный PIN или email"));
+            }
+            authAttemptGuard.recordSuccess(bucket);
+            AuthService.AuthResult r = result.get();
+            return ResponseEntity.ok(Map.of(
+                    "user_id", r.userId().toString(),
+                    "access_token", r.accessToken(),
+                    "refresh_token", r.refreshToken()));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of(
+                    "message", e.getReason() != null ? e.getReason() : "Слишком много попыток"));
         } catch (IllegalStateException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
@@ -259,33 +289,59 @@ public class AuthController {
     @PostMapping("/login-confirm")
     public ResponseEntity<?> loginConfirm(@Valid @RequestBody LoginConfirmDto dto,
                                           HttpServletRequest request) {
-        return authService.loginConfirm(
-                        dto.phone(),
-                        dto.code(),
-                        request.getHeader("User-Agent"),
-                        request.getRemoteAddr())
-                .map(r -> ResponseEntity.ok(Map.of(
-                        "user_id", r.userId().toString(),
-                        "access_token", r.accessToken(),
-                        "refresh_token", r.refreshToken())))
-                .orElse(ResponseEntity.badRequest().body(Map.of(
-                        "message", "Неверный код или аккаунт не найден")));
+        String ip = RateLimitFilter.clientKey(request);
+        String bucket = "sms:" + safeId(dto.phone()) + ":" + ip;
+        try {
+            authAttemptGuard.checkNotLocked(bucket);
+            Optional<AuthService.AuthResult> result = authService.loginConfirm(
+                    dto.phone(),
+                    dto.code(),
+                    request.getHeader("User-Agent"),
+                    ip);
+            if (result.isEmpty()) {
+                noteAuthFailure(bucket, "sms", dto.phone(), ip, request, "/auth/login-confirm");
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Неверный код или аккаунт не найден"));
+            }
+            authAttemptGuard.recordSuccess(bucket);
+            AuthService.AuthResult r = result.get();
+            return ResponseEntity.ok(Map.of(
+                    "user_id", r.userId().toString(),
+                    "access_token", r.accessToken(),
+                    "refresh_token", r.refreshToken()));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of(
+                    "message", e.getReason() != null ? e.getReason() : "Слишком много попыток"));
+        }
     }
 
     @PostMapping("/login-email-confirm")
     public ResponseEntity<?> loginEmailConfirm(@Valid @RequestBody LoginEmailConfirmDto dto,
                                                HttpServletRequest request) {
-        return authService.loginEmailConfirm(
-                        dto.email(),
-                        dto.code(),
-                        request.getHeader("User-Agent"),
-                        request.getRemoteAddr())
-                .map(r -> ResponseEntity.ok(Map.of(
-                        "user_id", r.userId().toString(),
-                        "access_token", r.accessToken(),
-                        "refresh_token", r.refreshToken())))
-                .orElse(ResponseEntity.badRequest().body(Map.of(
-                        "message", "Неверный код или аккаунт не найден")));
+        String ip = RateLimitFilter.clientKey(request);
+        String bucket = "ecode:" + safeId(dto.email()) + ":" + ip;
+        try {
+            authAttemptGuard.checkNotLocked(bucket);
+            Optional<AuthService.AuthResult> result = authService.loginEmailConfirm(
+                    dto.email(),
+                    dto.code(),
+                    request.getHeader("User-Agent"),
+                    ip);
+            if (result.isEmpty()) {
+                noteAuthFailure(bucket, "email-code", dto.email(), ip, request, "/auth/login-email-confirm");
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Неверный код или аккаунт не найден"));
+            }
+            authAttemptGuard.recordSuccess(bucket);
+            AuthService.AuthResult r = result.get();
+            return ResponseEntity.ok(Map.of(
+                    "user_id", r.userId().toString(),
+                    "access_token", r.accessToken(),
+                    "refresh_token", r.refreshToken()));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of(
+                    "message", e.getReason() != null ? e.getReason() : "Слишком много попыток"));
+        }
     }
 
     @PostMapping("/register-confirm")
@@ -385,19 +441,27 @@ public class AuthController {
      */
     @PostMapping("/vk/exchange")
     public ResponseEntity<?> vkExchange(@Valid @RequestBody VkExchangeDto dto, HttpServletRequest request) {
-        return vkIdAuthService.loginWithAuthorizationCode(
-                        dto.code(),
-                        dto.deviceId(),
-                        dto.state(),
-                        dto.redirectUri(),
-                        dto.codeVerifier(),
-                        request.getHeader("User-Agent"),
-                        request.getRemoteAddr())
-                .map(r -> ResponseEntity.ok(Map.of(
-                        "user_id", r.userId().toString(),
-                        "access_token", r.accessToken(),
-                        "refresh_token", r.refreshToken())))
-                .orElse(ResponseEntity.badRequest().body(Map.of("message", "Не удалось войти через VK ID")));
+        try {
+            return vkIdAuthService.loginWithAuthorizationCode(
+                            dto.code(),
+                            dto.deviceId(),
+                            dto.state(),
+                            dto.redirectUri(),
+                            dto.codeVerifier(),
+                            request.getHeader("User-Agent"),
+                            request.getRemoteAddr())
+                    .map(r -> ResponseEntity.ok(Map.of(
+                            "user_id", r.userId().toString(),
+                            "access_token", r.accessToken(),
+                            "refresh_token", r.refreshToken())))
+                    .orElse(ResponseEntity.badRequest().body(Map.of("message", "Не удалось войти через VK ID")));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "Не удалось войти через VK ID"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(503).body(Map.of(
+                    "message", e.getMessage() != null ? e.getMessage() : "VK ID временно недоступен"));
+        }
     }
 
     /** Отзыв refresh-токена (logout). */
@@ -531,4 +595,32 @@ public class AuthController {
             @JsonAlias("codeVerifier")
             @NotBlank String codeVerifier
     ) {}
+
+    private void noteAuthFailure(String bucket,
+                                 String channel,
+                                 String targetLogin,
+                                 String ip,
+                                 HttpServletRequest request,
+                                 String path) {
+        AuthAttemptGuard.FailureOutcome outcome = authAttemptGuard.recordFailure(bucket);
+        String ua = request != null ? request.getHeader("User-Agent") : null;
+        try {
+            if (outcome == AuthAttemptGuard.FailureOutcome.LOCKED_NOW) {
+                securityEventService.reportAuthLockout(channel, targetLogin, ip, ua, path);
+            } else if (outcome == AuthAttemptGuard.FailureOutcome.ALREADY_LOCKED) {
+                securityEventService.reportAuthLockout(channel, targetLogin, ip, ua, path);
+            } else {
+                securityEventService.reportAuthFailure(channel, targetLogin, ip, ua, path);
+            }
+        } catch (Exception ignored) {
+            /* telemetry must not break auth */
+        }
+    }
+
+    private static String safeId(String value) {
+        if (value == null || value.isBlank()) {
+            return "unknown";
+        }
+        return value.trim().toLowerCase();
+    }
 }

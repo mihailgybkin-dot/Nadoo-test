@@ -43,7 +43,6 @@ class AuthServiceEmailTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(authService, "exposeDevCodes", false);
-        ReflectionTestUtils.setField(authService, "smsStubCode", "");
     }
 
     @Test

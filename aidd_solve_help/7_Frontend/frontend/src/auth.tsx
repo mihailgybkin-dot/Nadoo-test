@@ -14,6 +14,7 @@ import {
   refreshAccessToken,
 } from './lib/authSession'
 import { isAccessTokenStale } from './lib/jwt'
+import i18n from './i18n'
 
 type AuthContextType = {
   token: string | null
@@ -157,15 +158,15 @@ type ApiClient = {
 export type ApiRequestError = Error & { code?: string; status?: number }
 
 const GATEWAY_RETRY_STATUSES = new Set([502, 503, 504])
-const GATEWAY_RETRY_MS = 4000
-const NETWORK_RETRY_MS = 2500
-/** Бэкенд в Docker после рестарта поднимается ~1–2 мин — ждём nginx→backend. */
-const GATEWAY_MAX_ATTEMPTS = 25
+const GATEWAY_RETRY_MS = import.meta.env.DEV ? 4000 : 1200
+const NETWORK_RETRY_MS = import.meta.env.DEV ? 2500 : 800
+/** В dev ждём долгий рестарт Docker; в проде не крутим спиннер до двух минут. */
+const GATEWAY_MAX_ATTEMPTS = import.meta.env.DEV ? 25 : 3
 const MUTATION_GATEWAY_MAX_ATTEMPTS = 3
 const NETWORK_MAX_ATTEMPTS = 3
 
 function networkUnavailableMessage(): string {
-  return 'Нет связи с сервером. Проверьте интернет (особенно на мобильной сети) и попробуйте снова.'
+  return i18n.t('auth.networkUnavailable')
 }
 
 function isBusinessForbidden403(text: string): boolean {
@@ -198,8 +199,8 @@ function shouldTryRefreshOn403(text: string): boolean {
 
 function gatewayUnavailableMessage(status: number): string {
   return status === 502
-    ? 'Сервер API временно недоступен (502): бэкенд запускается или перезагружается. Подождите 1–2 минуты и обновите страницу.'
-    : `Сервер API временно недоступен (${status}). Подождите и обновите страницу.`
+    ? i18n.t('auth.gateway502')
+    : i18n.t('auth.gatewayUnavailable', { status })
 }
 
 function throwParsedHttpError(text: string, status: number): never {
@@ -226,6 +227,19 @@ function throwParsedHttpError(text: string, status: number): never {
   throw e
 }
 
+/** Ответ шлюза (HTML 502/503), который приложение само не записало в журнал. */
+function reportGatewayFailure(path: string, status: number, text: string): void {
+  if (status < 500) return
+  const body = (text || '').trim()
+  if (body.startsWith('{') && body.includes('"message"')) return
+  const message = `Сервер недоступен (HTTP ${status}) ${path}`
+  void import('./lib/clientErrorReporter')
+    .then((m) => m.reportClientError({ source: 'api', message, meta: { status, path } }))
+    .catch(() => {
+      /* журнал не должен ломать экран */
+    })
+}
+
 async function fetchWithGatewayRetry(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const method = init?.method?.toUpperCase() ?? 'GET'
   const maxAttempts =
@@ -236,6 +250,8 @@ async function fetchWithGatewayRetry(input: RequestInfo | URL, init?: RequestIni
     try {
       const res = await fetch(input, init)
       if (!GATEWAY_RETRY_STATUSES.has(res.status)) return res
+      const peek = await res.clone().text()
+      if (peek.trim().startsWith('{') && peek.includes('"error"')) return res
       last = res
     } catch {
       if (attempt < networkAttempts - 1) {
@@ -373,6 +389,7 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
     }
     if (!res.ok) {
       const text = await res.text()
+      reportGatewayFailure(path, res.status, text)
       await forceLogoutIfNeeded(res.status, text)
       throwParsedHttpError(text, res.status)
     }
@@ -403,6 +420,7 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
     }
     if (!res.ok) {
       const text = await res.text()
+      reportGatewayFailure(path, res.status, text)
       await forceLogoutIfNeeded(res.status, text)
       throwParsedHttpError(text, res.status)
     }

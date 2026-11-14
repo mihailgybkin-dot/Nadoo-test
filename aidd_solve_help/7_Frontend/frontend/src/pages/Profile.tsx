@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
 import { isAdminRole } from '../lib/adminApi'
 import { coinName, heroName } from '../lib/childProfile'
@@ -9,9 +10,12 @@ import { Spinner } from '../ui/Spinner'
 import { Modal } from '../ui/Modal'
 import { GradientButton } from '../ui/GradientButton'
 import { useThemeMode } from '../theme/useThemeMode'
+import { useAppLanguage } from '../i18n/useAppLanguage'
+import { APP_LANGUAGES } from '../i18n/languages'
 import { useMantineColorScheme } from '@mantine/core'
 import { NOTIF_PREF_KEYS, readBoolPref, writeBoolPref } from '../lib/notificationPrefs'
 import { registerPushIfEnabled, unregisterPushToken } from '../lib/pushNotifications'
+import { SUPPORT_EMAIL, SUPPORT_MAILTO, TaskSupportLinks } from '../lib/taskSupport'
 
 type User = {
   id: string
@@ -36,22 +40,15 @@ type User = {
   child_account_mode?: boolean
   balance_rub?: string | number
   frozen_balance_rub?: string | number
+  earned_all_time_rub?: string | number
 }
 
-/** Языки интерфейса в кабинете — только целевой набор регионов. */
-const PROFILE_LANGUAGES = [
-  { code: 'ru', label: 'Русский', flag: '🇷🇺' },
-  { code: 'be', label: 'Беларуская', flag: '🇧🇾' },
-  { code: 'ky', label: 'Кыргызча', flag: '🇰🇬' },
-  { code: 'kk', label: 'Қазақша', flag: '🇰🇿' },
-]
-
 const PROFILE_CURRENCIES = [
-  { code: 'RUB', label: 'Российский рубль', symbol: '₽', flag: '🇷🇺' },
-  { code: 'BYN', label: 'Белорусский рубль', symbol: 'Br', flag: '🇧🇾' },
-  { code: 'KGS', label: 'Кыргызский сом', symbol: 'с', flag: '🇰🇬' },
-  { code: 'KZT', label: 'Казахстанский тенге', symbol: '₸', flag: '🇰🇿' },
-]
+  { code: 'RUB', symbol: '₽', flag: '🇷🇺' },
+  { code: 'BYN', symbol: 'Br', flag: '🇧🇾' },
+  { code: 'KGS', symbol: 'с', flag: '🇰🇬' },
+  { code: 'KZT', symbol: '₸', flag: '🇰🇿' },
+] as const
 
 type ReviewsApiResponse = {
   received: Array<unknown>
@@ -145,6 +142,8 @@ function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 export default function Profile() {
+  const { t } = useTranslation()
+  const { language, setLanguage } = useAppLanguage()
   const { logout, token, setAuth } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -160,7 +159,6 @@ export default function Profile() {
   const [user, setUser] = useState<User | null>(null)
   const [error, setError] = useState('')
   const [avatar, setAvatar] = useState<string | null>(null)
-  const [language, setLanguage] = useState('ru')
   const [currency, setCurrency] = useState('RUB')
   const [langModal, setLangModal] = useState(false)
   const [currModal, setCurrModal] = useState(false)
@@ -172,6 +170,14 @@ export default function Profile() {
   const [newPhone, setNewPhone] = useState('')
   const [phoneSaving, setPhoneSaving] = useState(false)
   const [phoneError, setPhoneError] = useState('')
+  const [settingsModal, setSettingsModal] = useState(false)
+  const [editFirstName, setEditFirstName] = useState('')
+  const [editLastName, setEditLastName] = useState('')
+  const [editPassword, setEditPassword] = useState('')
+  const [editPasswordConfirm, setEditPasswordConfirm] = useState('')
+  const [settingsBusy, setSettingsBusy] = useState(false)
+  const [settingsMsg, setSettingsMsg] = useState('')
+  const [settingsError, setSettingsError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [receivedReviewCount, setReceivedReviewCount] = useState(0)
   const [reviewsLoading, setReviewsLoading] = useState(true)
@@ -198,7 +204,7 @@ export default function Profile() {
       .catch((e: Error) => {
         const msg =
           e.message === 'HTTP 403' || e.message === 'Unauthorized'
-            ? 'Не удалось загрузить профиль. Проверьте интернет и попробуйте снова.'
+            ? t('profile.loadFail')
             : e.message
         setError(msg)
         return null
@@ -208,13 +214,7 @@ export default function Profile() {
 
   useEffect(() => {
     void reloadUser()
-    const savedLang = localStorage.getItem('profile_language')
     const savedCurrency = localStorage.getItem('profile_currency')
-    if (savedLang) {
-      const legacy: Record<string, string> = { kz: 'kk', kg: 'ky' }
-      const code = legacy[savedLang] ?? savedLang
-      if (PROFILE_LANGUAGES.some((l) => l.code === code)) setLanguage(code)
-    }
     if (savedCurrency) {
       if (PROFILE_CURRENCIES.some((c) => c.code === savedCurrency)) setCurrency(savedCurrency)
     }
@@ -255,9 +255,9 @@ export default function Profile() {
       try {
         await api.post('/v1/subscriptions/legal/confirm', paymentId ? { payment_id: paymentId } : {})
         await reloadUser()
-        setSubMsg('Подписка активирована. Уровень 3 включён.')
+        setSubMsg(t('profile.subActivated'))
       } catch (e) {
-        setSubMsg(e instanceof Error ? e.message : 'Не удалось подтвердить оплату')
+        setSubMsg(e instanceof Error ? e.message : t('profile.subConfirmFail'))
       } finally {
         setSubLoading(false)
         setSearchParams({}, { replace: true })
@@ -349,7 +349,6 @@ export default function Profile() {
 
   const selectLanguage = (code: string) => {
     setLanguage(code)
-    localStorage.setItem('profile_language', code)
     setLangModal(false)
   }
 
@@ -364,9 +363,11 @@ export default function Profile() {
     navigate('/app')
   }
 
+  const deleteConfirmWord = t('profile.deleteConfirmWord')
+
   const handleDeleteAccount = async () => {
-    if (deleteConfirm.trim().toUpperCase() !== 'УДАЛИТЬ') {
-      setDeleteError('Введите слово УДАЛИТЬ для подтверждения')
+    if (deleteConfirm.trim().toUpperCase() !== deleteConfirmWord.toUpperCase()) {
+      setDeleteError(t('profile.deleteTypeError', { word: deleteConfirmWord }))
       return
     }
     setDeleteBusy(true)
@@ -377,7 +378,7 @@ export default function Profile() {
       logout()
       navigate('/app/auth/register-request', { replace: true })
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Не удалось удалить аккаунт')
+      setDeleteError(err instanceof Error ? err.message : t('profile.deleteFail'))
     } finally {
       setDeleteBusy(false)
     }
@@ -392,11 +393,62 @@ export default function Profile() {
       await api.patch('/v1/users/me', body)
       const u = await api.get<User>('/v1/users/me')
       setUser(u)
-      setChildMsg('Сохранено')
+      setChildMsg(t('common.saved'))
     } catch (e) {
-      setChildMsg(e instanceof Error ? e.message : 'Ошибка')
+      setChildMsg(e instanceof Error ? e.message : t('common.error'))
     } finally {
       setChildSaving(false)
+    }
+  }
+
+  const openSettingsModal = () => {
+    if (!user) return
+    setEditFirstName(user.first_name?.trim() ?? '')
+    setEditLastName(user.last_name?.trim() ?? '')
+    setEditPassword('')
+    setEditPasswordConfirm('')
+    setSettingsMsg('')
+    setSettingsError('')
+    setSettingsModal(true)
+  }
+
+  const saveMySettings = async () => {
+    const fn = editFirstName.trim()
+    if (!fn) {
+      setSettingsError(t('profile.settingsNameRequired'))
+      return
+    }
+    const pwd = editPassword.trim()
+    if (pwd) {
+      if (pwd.length < 8) {
+        setSettingsError(t('auth.passwordMinLength'))
+        return
+      }
+      if (pwd !== editPasswordConfirm.trim()) {
+        setSettingsError(t('auth.passwordsMismatch'))
+        return
+      }
+    }
+    setSettingsBusy(true)
+    setSettingsError('')
+    setSettingsMsg('')
+    try {
+      await api.patch('/v1/users/me', {
+        first_name: fn,
+        last_name: editLastName.trim() || null,
+      })
+      if (pwd) {
+        await api.post('/v1/auth/set-password', { password: pwd })
+      }
+      const u = await api.get<User>('/v1/users/me')
+      setUser(u)
+      setEditPassword('')
+      setEditPasswordConfirm('')
+      setSettingsMsg(t('common.saved'))
+    } catch (e) {
+      setSettingsError(e instanceof Error ? e.message : t('common.error'))
+    } finally {
+      setSettingsBusy(false)
     }
   }
 
@@ -410,7 +462,7 @@ export default function Profile() {
   const savePhone = async () => {
     const normalized = newPhone.replace(/\s/g, '').trim()
     if (!/^\+?[0-9]{10,15}$/.test(normalized)) {
-      setPhoneError('Введите номер: 10–15 цифр, можно с + в начале')
+      setPhoneError(t('profile.phoneInvalid'))
       return
     }
     setPhoneSaving(true)
@@ -422,7 +474,7 @@ export default function Profile() {
       if (token) setAuth(token, u.phone || undefined)
       setPhoneModal(false)
     } catch (e: unknown) {
-      setPhoneError(e instanceof Error ? e.message : 'Не удалось сохранить')
+      setPhoneError(e instanceof Error ? e.message : t('profile.phoneSaveFail'))
     } finally {
       setPhoneSaving(false)
     }
@@ -431,7 +483,7 @@ export default function Profile() {
   const fullName = user
     ? (user.display_name?.trim()
         || `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim()
-        || 'Пользователь')
+        || t('common.user'))
     : '...'
 
   const initials = user
@@ -447,8 +499,11 @@ export default function Profile() {
       })()
     : '?'
 
-  const currentLang = PROFILE_LANGUAGES.find((l) => l.code === language)
+  const currentLang = APP_LANGUAGES.find((l) => l.code === language)
   const currentCurr = PROFILE_CURRENCIES.find((c) => c.code === currency)
+  const currencyLabel = currentCurr
+    ? t(`currencies.${currentCurr.code}`)
+    : t('profile.currencyRubFallback')
 
   const openNotifModal = () => {
     setNotifChat(readBoolPref(NOTIF_PREF_KEYS.chat, true))
@@ -474,7 +529,7 @@ export default function Profile() {
       <div className="px-5 py-6 space-y-4">
         <div className="glass-panel rounded-card p-md border border-red-500/30 text-red-300 text-sm">{error}</div>
         <GradientButton type="button" disabled={reloadBusy} onClick={() => void reloadUser()}>
-          {reloadBusy ? 'Загружаем…' : 'Повторить'}
+          {reloadBusy ? t('profile.loadingShort') : t('common.retry')}
         </GradientButton>
       </div>
     )
@@ -484,7 +539,7 @@ export default function Profile() {
     <div className="px-container-padding pt-2 pb-6 space-y-lg max-w-md mx-auto w-full">
       {(subMsg || subLoading) && (
         <div className={`glass-panel rounded-card p-md text-sm border ${subLoading ? 'border-primary/30 text-on-surface-variant' : 'border-secondary/30 text-secondary'}`}>
-          {subLoading ? 'Подтверждаем оплату подписки…' : subMsg}
+          {subLoading ? t('profile.subConfirming') : subMsg}
         </div>
       )}
       <input
@@ -505,7 +560,7 @@ export default function Profile() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="relative"
-              aria-label="Сменить аватар"
+              aria-label={t('profile.changeAvatar')}
             >
               <div className="w-24 h-24 rounded-2xl p-0.5 bg-gradient-to-tr from-secondary to-primary glow-cyan-heavy">
                 <div className="w-full h-full rounded-[14px] bg-surface flex items-center justify-center overflow-hidden text-3xl font-extrabold text-on-surface">
@@ -546,32 +601,34 @@ export default function Profile() {
           <button
             type="button"
             onClick={() => navigate(isChildAccount ? '/app/child/wallet' : '/app/wallet')}
-            className="glass-panel p-md rounded-card space-y-1 glow-cyan border-l-4 border-l-secondary text-left active:scale-[0.99] transition-transform"
+            className="glass-panel p-md rounded-card space-y-1 glow-cyan border-l-4 border-l-secondary text-left active:scale-[0.99] transition-transform h-full min-w-0"
           >
             <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">
-              {isChildAccount ? 'Надлики' : 'Баланс'}
+              {isChildAccount ? t('profile.nadliks') : t('profile.earned')}
             </p>
             <div className="flex items-baseline gap-1">
               <span className="text-xl font-black headline text-secondary">
                 {isChildAccount
                   ? (user.nadlik_balance ?? 0).toLocaleString('ru-RU')
-                  : formatRub(user.balance_rub)}
+                  : formatRub(user.earned_all_time_rub)}
               </span>
-              <span className="text-xs font-bold text-secondary/70">{isChildAccount ? 'надликов' : '₽'}</span>
+              <span className="text-xs font-bold text-secondary/70">{isChildAccount ? t('profile.nadliksUnit') : '₽'}</span>
             </div>
             <p className="text-[10px] text-on-surface-variant/80">
-              {isChildAccount ? 'Игровые деньги · кошелёк' : 'Доступно · кошелёк'}
+              {isChildAccount ? t('profile.walletChildHint') : t('profile.earnedAllTimeHint')}
             </p>
           </button>
           {!isChildAccount && (
-            <div className="glass-panel p-md rounded-card space-y-1 glow-cyan">
-              <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">Уровень</p>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-primary">
-                  {isVerified ? 'Профессиональный' : 'Базовый'}
+            <div className="glass-panel p-md rounded-card glow-cyan h-full min-w-0 overflow-hidden flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">{t('profile.level')}</p>
+                <span className="shrink-0 w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center">
+                  <Icon name={isVerified ? 'verified' : 'badge'} size={18} filled className="text-primary" />
                 </span>
-                <Icon name={isVerified ? 'verified' : 'badge'} size={16} filled className="text-primary" />
               </div>
+              <p className="whitespace-nowrap text-[13px] font-bold text-primary leading-none tracking-tight">
+                {isVerified ? t('profile.levelPro') : t('profile.levelBasic')}
+              </p>
             </div>
           )}
         </section>
@@ -581,9 +638,9 @@ export default function Profile() {
       {user && !isChildAccount && !user.date_of_birth && (
         <section className="glass-panel rounded-card overflow-hidden">
           <div className="p-md space-y-sm">
-            <h3 className="headline font-bold text-on-surface">Дата рождения</h3>
+            <h3 className="headline font-bold text-on-surface">{t('profile.dobTitle')}</h3>
             <p className="text-xs text-on-surface-variant">
-              Укажите дату — для пользователей младше 18 лет доступны персонаж и магазин «Надо маркет».
+              {t('profile.dobHint')}
             </p>
             <input
               type="date"
@@ -599,10 +656,10 @@ export default function Profile() {
               disabled={childSaving}
               onClick={() => void saveChildDob()}
             >
-              {childSaving ? 'Сохраняем…' : 'Сохранить'}
+              {childSaving ? t('common.saving') : t('common.save')}
             </GradientButton>
             {childMsg && (
-              <p className={`text-xs ${childMsg === 'Сохранено' ? 'text-secondary' : 'text-red-400'}`}>{childMsg}</p>
+              <p className={`text-xs ${childMsg === t('common.saved') ? 'text-secondary' : 'text-red-400'}`}>{childMsg}</p>
             )}
           </div>
         </section>
@@ -611,35 +668,42 @@ export default function Profile() {
       {/* Account Settings Group */}
       <section className="space-y-sm">
         <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-          Настройки аккаунта
+          {t('profile.accountSettings')}
         </label>
         <div className="glass-panel rounded-card overflow-hidden glow-cyan divide-y divide-white/5">
           <SettingRow
+            icon="tune"
+            iconTone="secondary"
+            label={t('profile.mySettings')}
+            value={t('common.manage')}
+            onClick={openSettingsModal}
+          />
+          <SettingRow
             icon="call"
             iconTone="secondary"
-            label="Номер телефона"
-            value={user?.phone?.trim() ? formatPhoneDisplay(user.phone) : 'Не указан'}
+            label={t('profile.phone')}
+            value={user?.phone?.trim() ? formatPhoneDisplay(user.phone) : t('common.notSpecified')}
             onClick={openPhoneModal}
           />
           <SettingRow
             icon="language"
             iconTone="secondary"
-            label="Язык"
+            label={t('profile.language')}
             value={`${currentLang?.flag ?? ''} ${currentLang?.label ?? 'Русский'}`}
             onClick={() => setLangModal(true)}
           />
           <SettingRow
             icon="payments"
             iconTone="secondary"
-            label="Валюта"
-            value={`${currentCurr?.flag ?? ''} ${currentCurr?.label ?? 'Рубль'}`}
+            label={t('profile.currency')}
+            value={`${currentCurr?.flag ?? ''} ${currencyLabel}`}
             onClick={() => setCurrModal(true)}
           />
           <SettingRow
             icon="credit_card"
             iconTone="secondary"
-            label="Способ оплаты"
-            value="Изменить"
+            label={t('profile.walletLabel')}
+            value={t('common.manage')}
             onClick={() => navigate(isChildAccount ? '/app/child/wallet' : '/app/wallet')}
           />
         </div>
@@ -649,20 +713,20 @@ export default function Profile() {
       {user && isChildAccount && (
         <section className="space-y-sm">
           <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-            Игра и персонаж
+            {t('profile.playAndHero')}
           </label>
           <div className="glass-panel rounded-card overflow-hidden glow-cyan divide-y divide-white/5">
             <SettingRow
               icon="face"
               iconTone="secondary"
-              label="Мой герой"
+              label={t('profile.myHero')}
               value={heroName(user.child_mascot)}
               onClick={() => navigate('/app/hero')}
             />
             <SettingRow
               icon="monetization_on"
               iconTone="tertiary"
-              label="Игровая монетка"
+              label={t('profile.playCoin')}
               value={coinName(user.preferred_coin)}
               onClick={() => navigate('/app/coin')}
             />
@@ -673,7 +737,7 @@ export default function Profile() {
       {/* Внешний вид */}
       <section className="space-y-sm">
         <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-          Внешний вид
+          {t('profile.appearance')}
         </label>
         <div className="glass-panel rounded-card overflow-hidden divide-y divide-white/5">
           {/* Кастомная строка с тогглом — отдельно от SettingRow, чтобы не плодить вложенные кнопки. */}
@@ -685,7 +749,7 @@ export default function Profile() {
                 className="opacity-80 shrink-0 text-primary"
               />
               <span className="text-sm font-semibold text-on-surface">
-                {themeMode === 'dark' ? 'Тёмная тема' : 'Светлая тема'}
+                {themeMode === 'dark' ? t('profile.themeDark') : t('profile.themeLight')}
               </span>
             </div>
             <button
@@ -693,7 +757,7 @@ export default function Profile() {
               onClick={toggleTheme}
               role="switch"
               aria-checked={themeMode === 'dark'}
-              aria-label={themeMode === 'dark' ? 'Выключить тёмную тему' : 'Включить тёмную тему'}
+              aria-label={themeMode === 'dark' ? t('profile.themeOff') : t('profile.themeOn')}
               className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${
                 themeMode === 'dark' ? 'bg-primary' : 'bg-surface-container-highest'
               }`}
@@ -711,25 +775,25 @@ export default function Profile() {
       {/* Безопасность */}
       <section className="space-y-sm">
         <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-          {isChildAccount ? 'Документы и уведомления' : 'Безопасность'}
+          {isChildAccount ? t('profile.docsAndNotifs') : t('profile.security')}
         </label>
         <div className="glass-panel rounded-card overflow-hidden glow-cyan divide-y divide-white/5">
           {!isChildAccount && (
             <SettingRow
               icon="verified_user"
-              label="Верификация личности"
+              label={t('profile.verification')}
               badge={
                 (user?.verification_level ?? 0) >= 3 ? (
                   <span className="text-[10px] font-bold text-tertiary uppercase bg-tertiary/10 px-2 py-1 rounded-inner">
-                    Уровень 3
+                    {t('profile.level3')}
                   </span>
                 ) : (user?.verification_level ?? 0) >= 2 ? (
                   <span className="text-[10px] font-bold text-secondary uppercase bg-secondary/10 px-2 py-1 rounded-inner">
-                    Уровень 2
+                    {t('profile.level2')}
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold text-tertiary uppercase bg-tertiary/10 px-2 py-1 rounded-inner">
-                    Требуется
+                    {t('profile.required')}
                   </span>
                 )
               }
@@ -739,14 +803,14 @@ export default function Profile() {
           {isAdminRole(user?.role) && (
             <SettingRow
               icon="admin_panel_settings"
-              label="Админ-панель"
-              value={user?.role === 'CEO' ? 'Обзор' : 'Полный доступ'}
+              label={t('profile.adminPanel')}
+              value={user?.role === 'CEO' ? t('profile.adminCeo') : t('profile.adminFull')}
               onClick={() => navigate('/app/admin')}
             />
           )}
           <SettingRow
             icon="gavel"
-            label="Юридические документы"
+            label={t('profile.legalDocs')}
             onClick={() =>
               navigate('/app/legal', {
                 state: {
@@ -759,22 +823,22 @@ export default function Profile() {
           {!isChildAccount && (
             <div className="p-md grid grid-cols-3 gap-2 border-t border-white/5 bg-black/10">
               <div className="rounded-inner border border-white/10 p-2 text-center">
-                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">Базовый</p>
+                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">{t('profile.tierBasic')}</p>
                 <Icon name="check_circle" size={18} className="text-secondary mx-auto mt-1" filled />
-                <p className="text-[9px] text-on-surface-variant mt-1">Активен</p>
+                <p className="text-[9px] text-on-surface-variant mt-1">{t('common.active')}</p>
               </div>
               <div className="rounded-inner border border-white/10 p-2 text-center">
-                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">Проф.</p>
+                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">{t('profile.tierPro')}</p>
                 <Icon
                   name={isVerified ? 'verified' : 'lock'}
                   size={18}
                   className={`mx-auto mt-1 ${isVerified ? 'text-primary' : 'text-on-surface-variant/50'}`}
                   filled={isVerified}
                 />
-                <p className="text-[9px] text-on-surface-variant mt-1">{isVerified ? 'Есть' : 'Верификация'}</p>
+                <p className="text-[9px] text-on-surface-variant mt-1">{isVerified ? t('profile.hasIt') : t('profile.verificationShort')}</p>
               </div>
               <div className={`rounded-inner border border-white/10 p-2 text-center ${(user?.verification_level ?? 0) >= 3 ? '' : 'opacity-70'}`}>
-                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">Премиум</p>
+                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">{t('profile.tierPremium')}</p>
                 <Icon
                   name={(user?.verification_level ?? 0) >= 3 ? 'stars' : 'lock'}
                   size={18}
@@ -782,25 +846,44 @@ export default function Profile() {
                   filled={(user?.verification_level ?? 0) >= 3}
                 />
                 <p className="text-[9px] text-on-surface-variant mt-1">
-                  {(user?.verification_level ?? 0) >= 3 ? 'Уровень 3' : '199 ₽/мес'}
+                  {(user?.verification_level ?? 0) >= 3 ? t('profile.level3') : t('profile.premiumPrice')}
                 </p>
               </div>
             </div>
           )}
           <SettingRow
             icon="notifications_active"
-            label="Уведомления"
-            value="Настроить"
+            label={t('profile.notifs')}
+            value={t('common.configure')}
             onClick={openNotifModal}
           />
         </div>
       </section>
 
+      {!isChildAccount && (
+        <section className="space-y-sm">
+          <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
+            Помощь
+          </label>
+          <div className="glass-panel rounded-card p-md space-y-3">
+            <TaskSupportLinks
+              hint="Споры и вопросы — только в чате на платформе. В крайних случаях — email."
+            />
+            <a
+              href={SUPPORT_MAILTO}
+              className="block text-center text-xs font-semibold text-primary"
+            >
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
+        </section>
+      )}
+
       {/* Дополнительно — только для взрослых */}
       {!isChildAccount && (
       <section className="space-y-sm">
         <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-          Дополнительно
+          {t('profile.extra')}
         </label>
         <div className="space-y-gutter">
           {user?.child_account_mode ? (
@@ -814,8 +897,8 @@ export default function Profile() {
                   <Icon name="child_care" size={22} />
                 </div>
                 <div className="text-left">
-                  <h3 className="text-sm font-bold text-on-surface">Мой кабинет</h3>
-                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">Задания и надлики</p>
+                  <h3 className="text-sm font-bold text-on-surface">{t('profile.myCabinet')}</h3>
+                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">{t('profile.myCabinetSub')}</p>
                 </div>
               </div>
               <Icon name="arrow_forward_ios" size={14} className="text-on-surface-variant group-hover:text-secondary transition-colors" />
@@ -831,8 +914,8 @@ export default function Profile() {
                   <Icon name="family_restroom" size={22} />
                 </div>
                 <div className="text-left">
-                  <h3 className="text-sm font-bold text-on-surface">Семейный кабинет</h3>
-                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">Дети и приглашения</p>
+                  <h3 className="text-sm font-bold text-on-surface">{t('profile.familyCabinet')}</h3>
+                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">{t('profile.familyCabinetSub')}</p>
                 </div>
               </div>
               <Icon name="arrow_forward_ios" size={14} className="text-on-surface-variant group-hover:text-secondary transition-colors" />
@@ -851,15 +934,15 @@ export default function Profile() {
                 </div>
                 <div className="text-left">
                   <h3 className="text-sm font-black headline text-background uppercase tracking-tight">
-                    Надо маркет
+                    {t('profile.nadoMarket')}
                   </h3>
                   <p className="text-[10px] text-background/70 font-bold uppercase">
-                    {childAccountAge !== null ? `${childAccountAge} лет — открыт` : 'для детей'}
+                    {childAccountAge !== null ? t('profile.ageOpen', { age: childAccountAge }) : t('profile.forKids')}
                   </p>
                 </div>
               </div>
               <span className="bg-background text-secondary text-[10px] font-black px-4 py-2 rounded-lg headline uppercase">
-                Открыть
+                {t('common.open')}
               </span>
             </button>
           )}
@@ -871,7 +954,7 @@ export default function Profile() {
       {user && (
       <section className="space-y-sm">
         <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-          {isChildAccount ? 'Общение' : 'Общение и отзывы'}
+          {isChildAccount ? t('profile.social') : t('profile.socialAndReviews')}
         </label>
         <div className={`grid gap-gutter ${isChildAccount ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <button
@@ -883,8 +966,8 @@ export default function Profile() {
               <Icon name="chat_bubble" size={22} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-on-surface">Чаты</h3>
-              <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">Открыть</p>
+              <h3 className="text-sm font-bold text-on-surface">{t('profile.chats')}</h3>
+              <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">{t('common.open')}</p>
             </div>
           </button>
           {!isChildAccount && (
@@ -897,9 +980,9 @@ export default function Profile() {
               <Icon name="star" size={22} filled />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-on-surface">Отзывы</h3>
+              <h3 className="text-sm font-bold text-on-surface">{t('profile.reviews')}</h3>
               <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">
-                {reviewsLoading ? '…' : `${receivedReviewCount} получено`}
+                {reviewsLoading ? '…' : t('profile.reviewsReceived', { count: receivedReviewCount })}
               </p>
             </div>
           </button>
@@ -916,7 +999,7 @@ export default function Profile() {
           className="w-full flex items-center justify-center gap-2 py-4 px-md rounded-card border border-red-500/20 bg-red-500/5 text-red-400 hover:bg-red-500/10 active:scale-[0.98] transition-all group"
         >
           <Icon name="logout" size={20} className="group-hover:scale-110 transition-transform" />
-          <span className="text-sm font-bold uppercase tracking-widest headline">Выйти из профиля</span>
+          <span className="text-sm font-bold uppercase tracking-widest headline">{t('profile.logout')}</span>
         </button>
         <button
           type="button"
@@ -928,10 +1011,10 @@ export default function Profile() {
           className="w-full flex items-center justify-center gap-2 py-3 px-md rounded-card border border-outline-variant/30 text-on-surface-variant hover:text-red-400 hover:border-red-500/20 transition-all text-sm"
         >
           <Icon name="delete_forever" size={18} />
-          Удалить аккаунт
+          {t('profile.deleteAccount')}
         </button>
         <p className="text-[10px] text-center text-on-surface-variant px-2">
-          Также можно написать на{' '}
+          {t('profile.deleteHelp')}{' '}
           <a href="mailto:nadoohelp@mail.ru" className="text-primary underline">
             nadoohelp@mail.ru
           </a>
@@ -941,49 +1024,56 @@ export default function Profile() {
       <Modal
         open={deleteModal}
         onClose={() => !deleteBusy && setDeleteModal(false)}
-        title="Удаление аккаунта"
+        title={t('profile.deleteModalTitle')}
       >
         <div className="space-y-3 text-sm text-on-surface-variant">
           <p>
-            Аккаунт и персональные данные будут удалены или обезличены. История сделок может храниться до 5 лет
-            по требованиям законодательства.
+            {t('profile.deleteModalBody')}
           </p>
           <ul className="list-disc pl-5 space-y-1 text-xs">
-            <li>Нельзя удалить при незавершённых сделках</li>
-            <li>Нельзя при зарезервированных или невыведенных средствах</li>
-            <li>Родителю — сначала отвязать детей в семейном кабинете</li>
+            <li>{t('profile.deleteRule1')}</li>
+            <li>{t('profile.deleteRule2')}</li>
+            <li>{t('profile.deleteRule3')}</li>
           </ul>
           <label className="block text-xs text-on-surface-variant">
-            Введите <span className="font-bold text-on-surface">УДАЛИТЬ</span> для подтверждения
+            {t('profile.deleteTypeLabel', { word: deleteConfirmWord }).includes(deleteConfirmWord) ? (
+              <>
+                {t('profile.deleteTypeLabel', { word: deleteConfirmWord }).split(deleteConfirmWord)[0]}
+                <span className="font-bold text-on-surface">{deleteConfirmWord}</span>
+                {t('profile.deleteTypeLabel', { word: deleteConfirmWord }).split(deleteConfirmWord).slice(1).join(deleteConfirmWord)}
+              </>
+            ) : (
+              t('profile.deleteTypeLabel', { word: deleteConfirmWord })
+            )}
           </label>
           <input
             value={deleteConfirm}
             onChange={(e) => setDeleteConfirm(e.target.value)}
             className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm"
-            placeholder="УДАЛИТЬ"
+            placeholder={deleteConfirmWord}
             disabled={deleteBusy}
           />
           {deleteError && <p className="text-xs text-red-400">{deleteError}</p>}
           <GradientButton
             variant="cta"
             fullWidth
-            disabled={deleteBusy || deleteConfirm.trim().toUpperCase() !== 'УДАЛИТЬ'}
+            disabled={deleteBusy || deleteConfirm.trim().toUpperCase() !== deleteConfirmWord.toUpperCase()}
             onClick={() => void handleDeleteAccount()}
           >
-            {deleteBusy ? 'Удаляем…' : 'Удалить аккаунт навсегда'}
+            {deleteBusy ? t('profile.deleting') : t('profile.deleteForever')}
           </GradientButton>
         </div>
       </Modal>
 
       {/* Phone modal */}
-      <Modal open={phoneModal} onClose={() => setPhoneModal(false)} title="Номер телефона">
+      <Modal open={phoneModal} onClose={() => setPhoneModal(false)} title={t('profile.phoneModalTitle')}>
         <p className="text-sm text-on-surface-variant mb-2">
-          Текущий:{' '}
+          {t('profile.phoneCurrent')}{' '}
           <span className="font-semibold text-on-surface">
-            {user?.phone?.trim() ? formatPhoneDisplay(user.phone) : 'не указан'}
+            {user?.phone?.trim() ? formatPhoneDisplay(user.phone) : t('common.notSpecifiedLower')}
           </span>
         </p>
-        <label className="text-xs text-on-surface-variant block mb-1">Новый номер</label>
+        <label className="text-xs text-on-surface-variant block mb-1">{t('profile.phoneNew')}</label>
         <input
           type="tel"
           value={newPhone}
@@ -993,14 +1083,81 @@ export default function Profile() {
         />
         {phoneError && <p className="text-xs text-red-400 mb-2">{phoneError}</p>}
         <GradientButton variant="cta" fullWidth disabled={phoneSaving} onClick={() => void savePhone()}>
-          {phoneSaving ? 'Сохраняем…' : 'Сохранить'}
+          {phoneSaving ? t('common.saving') : t('common.save')}
         </GradientButton>
       </Modal>
 
+      {/* Мои настройки: имя и пароль (герой/монета — отдельно в «Игра и персонаж») */}
+      <Modal
+        open={settingsModal}
+        onClose={() => !settingsBusy && setSettingsModal(false)}
+        title={t('profile.mySettings')}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-on-surface-variant">{t('profile.settingsHint')}</p>
+          <div>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsFirstName')}</label>
+            <input
+              type="text"
+              value={editFirstName}
+              onChange={(e) => setEditFirstName(e.target.value)}
+              placeholder={t('profile.settingsFirstNamePlaceholder')}
+              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+              autoComplete="given-name"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsLastName')}</label>
+            <input
+              type="text"
+              value={editLastName}
+              onChange={(e) => setEditLastName(e.target.value)}
+              placeholder={t('common.notSpecified')}
+              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+              autoComplete="family-name"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.newPassword')}</label>
+            <input
+              type="password"
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              placeholder={t('profile.settingsPasswordOptional')}
+              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+              autoComplete="new-password"
+              minLength={8}
+            />
+          </div>
+          <div>
+            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordConfirmLabel')}</label>
+            <input
+              type="password"
+              value={editPasswordConfirm}
+              onChange={(e) => setEditPasswordConfirm(e.target.value)}
+              placeholder={t('auth.placeholderPasswordAgain')}
+              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+              autoComplete="new-password"
+              minLength={8}
+            />
+          </div>
+          {settingsError && <p className="text-xs text-red-400">{settingsError}</p>}
+          {settingsMsg && <p className="text-xs text-secondary">{settingsMsg}</p>}
+          <GradientButton
+            variant="cta"
+            fullWidth
+            disabled={settingsBusy}
+            onClick={() => void saveMySettings()}
+          >
+            {settingsBusy ? t('common.saving') : t('common.save')}
+          </GradientButton>
+        </div>
+      </Modal>
+
       {/* Language modal */}
-      <Modal open={langModal} onClose={() => setLangModal(false)} title="Выберите язык">
+      <Modal open={langModal} onClose={() => setLangModal(false)} title={t('profile.langModalTitle')}>
         <div className="flex flex-col gap-1 max-h-[400px] overflow-y-auto no-scrollbar">
-          {PROFILE_LANGUAGES.map((l) => (
+          {APP_LANGUAGES.map((l) => (
             <button
               key={l.code}
               type="button"
@@ -1020,7 +1177,7 @@ export default function Profile() {
       </Modal>
 
       {/* Currency modal */}
-      <Modal open={currModal} onClose={() => setCurrModal(false)} title="Выберите валюту">
+      <Modal open={currModal} onClose={() => setCurrModal(false)} title={t('profile.currModalTitle')}>
         <div className="flex flex-col gap-1 max-h-[400px] overflow-y-auto no-scrollbar">
           {PROFILE_CURRENCIES.map((c) => (
             <button
@@ -1035,7 +1192,7 @@ export default function Profile() {
             >
               <span className="text-xl">{c.flag}</span>
               <div className="flex-1 text-left">
-                <p className="text-sm">{c.label}</p>
+                <p className="text-sm">{t(`currencies.${c.code}`)}</p>
                 <p className="text-[10px] text-on-surface-variant">{c.symbol}</p>
               </div>
               {currency === c.code && <Icon name="check" size={18} className="text-primary" />}
@@ -1045,27 +1202,27 @@ export default function Profile() {
       </Modal>
 
       {/* Уведомления: локальные настройки + регистрация push-токена на бэкенде */}
-      <Modal open={notifModal} onClose={() => setNotifModal(false)} title="Уведомления">
+      <Modal open={notifModal} onClose={() => setNotifModal(false)} title={t('profile.notifs')}>
         <p className="text-xs text-on-surface-variant mb-3">
-          Настройки сохраняются на этом устройстве. Отключённые типы можно снова включить здесь.
+          {t('profile.notifModalHint')}
         </p>
         <div className="space-y-3">
           {[
             {
               key: NOTIF_PREF_KEYS.chat,
-              label: 'Сообщения и чаты',
+              label: t('profile.notifChat'),
               state: notifChat,
               set: setNotifChat,
             },
             {
               key: NOTIF_PREF_KEYS.deals,
-              label: 'Сделки и оплата',
+              label: t('profile.notifDeals'),
               state: notifDeals,
               set: setNotifDeals,
             },
             {
               key: NOTIF_PREF_KEYS.system,
-              label: 'Системные и акции',
+              label: t('profile.notifSystem'),
               state: notifSystem,
               set: setNotifSystem,
             },

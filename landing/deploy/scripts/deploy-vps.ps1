@@ -47,11 +47,13 @@ $scp = (Get-Command scp.exe -ErrorAction SilentlyContinue).Source
 $ssh = (Get-Command ssh.exe -ErrorAction SilentlyContinue).Source
 if (-not $scp -or -not $ssh) { throw 'OpenSSH (scp/ssh) required. Enable in Windows Optional Features.' }
 
-$sshArgs = @('-p', $port, '-o', 'StrictHostKeyChecking=accept-new')
-$scpArgs = @('-P', $port, '-o', 'StrictHostKeyChecking=accept-new')
-if ($cfg['VPS_SSH_KEY'] -and (Test-Path $cfg['VPS_SSH_KEY'])) {
-  $sshArgs += @('-i', $cfg['VPS_SSH_KEY'])
-  $scpArgs += @('-i', $cfg['VPS_SSH_KEY'])
+$sshKey = $cfg['VPS_SSH_KEY']
+if ($sshKey -and -not [IO.Path]::IsPathRooted($sshKey)) { $sshKey = Join-Path $DeployRoot $sshKey }
+$sshArgs = @('-p', $port, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes')
+$scpArgs = @('-P', $port, '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes')
+if ($sshKey -and (Test-Path -LiteralPath $sshKey)) {
+  $sshArgs += @('-i', $sshKey)
+  $scpArgs += @('-i', $sshKey)
 }
 
 $remoteZip = "/tmp/nadoo-landing.zip"

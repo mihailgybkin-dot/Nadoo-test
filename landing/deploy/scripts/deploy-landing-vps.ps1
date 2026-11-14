@@ -1,5 +1,6 @@
 # Деплой лендинга + PHP email-релея на VPS (nadoo.ru → VPS).
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
 
 $DeployRoot = Split-Path $PSScriptRoot -Parent
@@ -25,9 +26,9 @@ if (-not $secret) { throw 'EMAIL_RELAY_SECRET missing in infra/.env.vps' }
 
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 
-$include = @('index.html', 'styles.css', 'legal.css', 'script.js', 'assets', 'legal', 'api')
+$include = @('index.html', 'styles.css', 'legal.css', 'script.js', 'robots.txt', 'sitemap.xml', '404.html', 'cookie-consent.js', 'favicon.ico', 'assets', 'legal', 'api')
 $stage = Join-Path $env:TEMP "nadoo-landing-$([guid]::NewGuid().ToString('n').Substring(0,8))"
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 foreach ($item in $include) {
@@ -46,12 +47,17 @@ Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -Force
 Remove-Item -Recurse -Force $stage
 
 Write-Host '=== Upload landing + nginx ===' -ForegroundColor Cyan
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
 try {
   foreach ($item in @(
     @{ Local = $zipPath; Remote = 'nadoo-landing.zip' },
     @{ Local = (Join-Path $DeployRoot 'nginx\nadoo.ru.conf'); Remote = 'nadoo.ru.conf' },
     @{ Local = (Join-Path $DeployRoot 'nginx\nadoo.ru.http.conf'); Remote = 'nadoo.ru.http.conf' },
+    @{ Local = (Join-Path $DeployRoot 'nginx\snippets\nadoo-sec-headers.conf'); Remote = 'nadoo-sec-headers.conf' },
+    @{ Local = (Join-Path $DeployRoot 'nginx\snippets\nadoo-hsts.conf'); Remote = 'nadoo-hsts.conf' },
+    @{ Local = (Join-Path $DeployRoot 'nginx\snippets\nadoo-app-headers.conf'); Remote = 'nadoo-app-headers.conf' },
+    @{ Local = (Join-Path $DeployRoot 'nginx\snippets\nadoo-csp-report-only.conf'); Remote = 'nadoo-csp-report-only.conf' },
+    @{ Local = (Join-Path $DeployRoot 'nginx\conf.d\nadoo-limits.conf'); Remote = 'nadoo-limits.conf' },
     @{ Local = (Join-Path $PSScriptRoot 'setup-nadoo-landing-vps.sh'); Remote = 'setup-nadoo-landing-vps.sh' }
   )) {
     $tmp = Join-Path $env:TEMP $item.Remote

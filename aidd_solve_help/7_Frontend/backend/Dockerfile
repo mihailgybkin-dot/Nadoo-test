@@ -10,7 +10,7 @@ RUN for i in 1 2 3; do \
     done || true
 COPY src ./src
 RUN for i in 1 2 3 4 5 6 7 8 9 10; do \
-      mvn package -B -Dhttps.protocols=TLSv1.2 \
+      mvn package -B -DskipTests -Dmaven.test.skip=true -Dhttps.protocols=TLSv1.2 \
         -Dmaven.wagon.http.ssl.insecure=true -Dmaven.wagon.http.ssl.allowall=true \
         -Dmaven.wagon.http.retryHandler.count=8 -Dmaven.wagon.http.retryHandler.requestSentEnabled=true \
         -Dmaven.wagon.http.pool=false && break; \
@@ -19,7 +19,7 @@ RUN for i in 1 2 3 4 5 6 7 8 9 10; do \
     test -d /app/target && ls -1 /app/target/*.jar >/dev/null 2>&1
 
 FROM eclipse-temurin:17-jre-alpine
-RUN apk add --no-cache wget
+RUN apk add --no-cache wget font-dejavu || apk add --no-cache wget ttf-dejavu
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080

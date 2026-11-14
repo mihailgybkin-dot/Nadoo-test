@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePoll } from '../hooks/usePoll'
 import { Link, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { useMeProfile } from '../hooks/useMeProfile'
 import { mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
@@ -45,6 +46,7 @@ function isVideo(url: string): boolean {
 }
 
 export default function ChildCabinet() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { profile, reload: reloadMe } = useMeProfile()
   const [tasks, setTasks] = useState<ChildTask[]>([])
@@ -104,7 +106,7 @@ export default function ChildCabinet() {
   usePoll(() => {
     loadInvites()
   }, 4000, !parentId)
-  const name = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Герой'
+  const name = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || t('child.heroFallback')
 
   const openParentChat = async () => {
     if (!parentId) return
@@ -158,13 +160,13 @@ export default function ChildCabinet() {
         const data = await api.postForm<{ url?: string }>('/v1/upload', fd)
         const url = data?.url?.trim()
         if (url) next.push(url)
-        else throw new Error('Сервер не вернул ссылку на файл')
+        else throw new Error(t('child.uploadNoUrl'))
       }
       setResponseMedia((m) => ({ ...m, [taskId]: next }))
     } catch (e) {
       setUploadError((p) => ({
         ...p,
-        [taskId]: e instanceof Error ? e.message : 'Не удалось загрузить файл',
+        [taskId]: e instanceof Error ? e.message : t('child.uploadFail'),
       }))
     } finally {
       setUploading(null)
@@ -179,12 +181,12 @@ export default function ChildCabinet() {
       fd.append('file', blob, 'voice.webm')
       const data = await api.postForm<{ url?: string }>('/v1/upload', fd)
       const url = data?.url?.trim()
-      if (!url) throw new Error('Не удалось сохранить голосовое')
+      if (!url) throw new Error(t('child.voiceSaveFail'))
       setResponseVoiceUrl((v) => ({ ...v, [taskId]: url }))
     } catch (e) {
       setUploadError((p) => ({
         ...p,
-        [taskId]: e instanceof Error ? e.message : 'Ошибка загрузки голоса',
+        [taskId]: e instanceof Error ? e.message : t('child.voiceUploadFail'),
       }))
     } finally {
       setUploading(null)
@@ -199,7 +201,7 @@ export default function ChildCabinet() {
     }
     setMicError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
-      setMicError('Запись голоса недоступна в этом браузере')
+      setMicError(t('child.micUnavailable'))
       return
     }
     try {
@@ -225,7 +227,7 @@ export default function ChildCabinet() {
       rec.start()
       setRecordingFor(taskId)
     } catch {
-      setMicError('Разрешите доступ к микрофону в настройках браузера')
+      setMicError(t('child.micDenied'))
     }
   }
 
@@ -255,7 +257,10 @@ export default function ChildCabinet() {
   const declineTask = async (task: ChildTask) => {
     const rub = Number(task.reward_amount ?? 0)
     const ok = window.confirm(
-      `Ты точно не хочешь выполнять это задание?\n\nТы мог бы заработать ${rub.toLocaleString('ru-RU')} ₽ и ${rub.toLocaleString('ru-RU')} надликов.`
+      t('child.declineConfirm', {
+        rub: rub.toLocaleString('ru-RU'),
+        nadliks: rub.toLocaleString('ru-RU'),
+      })
     )
     if (!ok) return
     setDeclining(task.id)
@@ -285,13 +290,13 @@ export default function ChildCabinet() {
           <h1 className="headline text-h2 font-extrabold text-on-surface line-clamp-1">{name}</h1>
           {profile?.child_public_id && (
             <p className="text-[11px] text-on-surface-variant mt-0.5">
-              Твой ID: <span className="font-mono font-bold text-secondary">{profile.child_public_id}</span>
+              {t('child.yourId')} <span className="font-mono font-bold text-secondary">{profile.child_public_id}</span>
             </p>
           )}
           <div className="flex items-center gap-1.5 mt-2">
             <Coin3DIcon coinId={profile?.preferred_coin} sizeClassName="w-5 h-5" />
             <span className="text-sm font-bold text-secondary">
-              {(profile?.nadlik_balance ?? 0).toLocaleString('ru-RU')} надликов
+              {t('child.nadliksCount', { count: (profile?.nadlik_balance ?? 0).toLocaleString('ru-RU') })}
             </span>
           </div>
           </div>
@@ -300,15 +305,15 @@ export default function ChildCabinet() {
           to="/app/nado-market"
           className="block w-full text-center rounded-2xl bg-gradient-cta shadow-cta px-4 py-3 text-white font-black tracking-wide active:scale-[0.98]"
         >
-          Nadoo Маркет
+          {t('child.nadooMarket')}
         </Link>
       </div>
 
       {!parentId && (
         <section className="glass-panel rounded-card p-md space-y-3">
-          <h2 className="headline text-base font-bold text-on-surface">Подключи родителя</h2>
+          <h2 className="headline text-base font-bold text-on-surface">{t('child.connectParentTitle')}</h2>
           <p className="text-sm text-on-surface-variant leading-snug">
-            Покажи родителю свой детский ID — он нажмёт «Добавить» в своём кабинете. Или прими приглашение ниже.
+            {t('child.connectParentHint')}
           </p>
           {profile?.child_public_id && (
             <div className="rounded-xl bg-surface-container-highest/50 border border-outline-variant/30 px-4 py-3 text-center">
@@ -322,7 +327,7 @@ export default function ChildCabinet() {
               {incoming.map((inv) => (
                 <div key={inv.id} className="rounded-xl border border-primary/30 p-3 space-y-2">
                   <p className="text-sm text-on-surface">
-                    {inv.parent_display_name || 'Родитель'} хочет добавить тебя в семью
+                    {t('child.parentInvite', { name: inv.parent_display_name || t('child.parentFallback') })}
                   </p>
                   <div className="flex gap-2">
                     <GradientButton
@@ -331,7 +336,7 @@ export default function ChildCabinet() {
                       disabled={inviteBusy === inv.id}
                       onClick={() => void acceptInvite(inv.id)}
                     >
-                      Принять
+                      {t('child.accept')}
                     </GradientButton>
                     <button
                       type="button"
@@ -339,7 +344,7 @@ export default function ChildCabinet() {
                       disabled={!!inviteBusy}
                       onClick={() => void rejectInvite(inv.id)}
                     >
-                      Отклонить
+                      {t('child.reject')}
                     </button>
                   </div>
                 </div>
@@ -356,20 +361,18 @@ export default function ChildCabinet() {
           onClick={() => void openParentChat()}
           className="w-full glass-panel rounded-card p-md flex items-center justify-between active:scale-[0.98]"
         >
-          <span className="text-sm font-bold text-on-surface">Чат с родителем</span>
+          <span className="text-sm font-bold text-on-surface">{t('child.parentChat')}</span>
           <Icon name="chat" size={22} className="text-primary" />
         </button>
       )}
 
       <section className="space-y-md">
-        <h2 className="headline text-h2 font-extrabold text-on-surface">Мои задания</h2>
+        <h2 className="headline text-h2 font-extrabold text-on-surface">{t('child.myTasks')}</h2>
         {loading ? (
           <div className="py-10 flex justify-center"><Spinner /></div>
         ) : myTasks.length === 0 ? (
           <div className="glass-panel rounded-card p-md text-center text-sm text-on-surface-variant">
-            {parentId
-              ? 'Родитель ещё не дал задание. Скоро появится здесь!'
-              : 'Сначала подключи родителя — тогда он сможет давать задания.'}
+            {parentId ? t('child.noTasksWithParent') : t('child.noTasksNoParent')}
           </div>
         ) : (
           <div className="space-y-3">
@@ -387,8 +390,8 @@ export default function ChildCabinet() {
                   <p className="text-sm font-bold text-on-surface">{task.description}</p>
                   <div className="flex items-center gap-1.5 text-secondary font-bold text-sm">
                     <Coin3DIcon coinId={profile?.preferred_coin} sizeClassName="w-4 h-4" />
-                    +{task.reward_amount.toLocaleString('ru-RU')} надликов
-                    <span className="text-on-surface-variant font-semibold">и {task.reward_amount.toLocaleString('ru-RU')} ₽</span>
+                    +{t('child.nadliksCount', { count: task.reward_amount.toLocaleString('ru-RU') })}
+                    <span className="text-on-surface-variant font-semibold">{t('child.rewardAnd', { amount: task.reward_amount.toLocaleString('ru-RU') })}</span>
                   </div>
                   {taskMedia.length > 0 && (
                     <div className="flex flex-wrap gap-2">
@@ -424,7 +427,7 @@ export default function ChildCabinet() {
                           )
                         })}
                       </div>
-                      <p className="mt-2 text-primary font-semibold">Ждём подтверждения родителя</p>
+                      <p className="mt-2 text-primary font-semibold">{t('child.awaitingParentConfirm')}</p>
                     </div>
                   )}
                   {canRespond && (
@@ -432,7 +435,7 @@ export default function ChildCabinet() {
                       <textarea
                         value={responseText[task.id] ?? ''}
                         onChange={(e) => setResponseText((p) => ({ ...p, [task.id]: e.target.value }))}
-                        placeholder="Расскажи, как выполнил задание…"
+                        placeholder={t('child.responsePlaceholder')}
                         rows={2}
                         className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-xl px-3 py-2 text-sm"
                       />
@@ -440,7 +443,7 @@ export default function ChildCabinet() {
                         <label className={`cursor-pointer ${uploading === task.id ? 'opacity-50 pointer-events-none' : ''}`}>
                           <span className="inline-flex items-center gap-1 rounded-lg border border-outline-variant/50 px-3 py-2 text-[11px] font-bold">
                             <Icon name="photo_camera" size={16} />
-                            {uploading === task.id ? 'Загрузка…' : 'Фото/видео'}
+                            {uploading === task.id ? t('child.uploading') : t('child.photoVideo')}
                           </span>
                           <input
                             type="file"
@@ -463,7 +466,7 @@ export default function ChildCabinet() {
                           }`}
                         >
                           <Icon name="mic" size={16} />
-                          {recordingFor === task.id ? 'Стоп' : 'Голос'}
+                          {recordingFor === task.id ? t('child.stop') : t('child.voice')}
                         </button>
                       </div>
                       {micError && recordingFor === null && (
@@ -504,7 +507,7 @@ export default function ChildCabinet() {
                         }
                         onClick={() => void sendResponse(task.id)}
                       >
-                        {responding === task.id ? 'Отправляем…' : 'Отправить выполнение'}
+                        {responding === task.id ? t('child.sending') : t('child.sendCompletion')}
                       </GradientButton>
                       <button
                         type="button"
@@ -512,15 +515,15 @@ export default function ChildCabinet() {
                         onClick={() => void declineTask(task)}
                         className="w-full rounded-xl border border-red-400/40 py-2.5 text-sm font-bold text-red-300"
                       >
-                        {declining === task.id ? 'Отказываемся…' : 'Я не буду выполнять это задание'}
+                        {declining === task.id ? t('child.declining') : t('child.declineTask')}
                       </button>
                     </div>
                   )}
                   {task.status === 'completed' && (
-                    <p className="text-xs font-bold text-green-400">Выполнено — надлики начислены!</p>
+                    <p className="text-xs font-bold text-green-400">{t('child.completed')}</p>
                   )}
                   {task.status === 'declined' && (
-                    <p className="text-xs font-bold text-red-300">Отказался — деньги вернулись родителю.</p>
+                    <p className="text-xs font-bold text-red-300">{t('child.declined')}</p>
                   )}
                 </article>
               )

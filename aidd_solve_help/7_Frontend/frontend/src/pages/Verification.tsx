@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { findLegalDoc, legalDocViewPath, navigationReturnTo } from '../lib/legalDocs'
 import {
@@ -12,14 +13,9 @@ import {
 } from '../lib/verificationUpload'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
-import {
-  BeneficiaryDetailsForm,
-  readInnDraft,
-  writeInnDraft,
-} from '../components/BeneficiaryDetailsForm'
 
-/** ФИО → email → ИНН → выплаты → согласия (ПДн+оферта+ПЭП) → документ */
-const STEPS = ['ФИО', 'Email', 'ИНН', 'Выплаты', 'Согласия', 'Документ'] as const
+/** ФИО → email → согласия (ПДн+оферта+ПЭП) → документ. ИНН/реквизиты — только при выводе средств. */
+const STEP_KEYS = ['fio', 'email', 'consents', 'document'] as const
 
 type VerificationProgress = {
   email?: string
@@ -39,20 +35,14 @@ type VerificationProgress = {
 function computeStep(
   p: VerificationProgress | null,
   level: number,
-  draftInn: string,
   hasFio: boolean,
 ): number {
-  if (level >= 2) return 5
+  if (level >= 2) return 3
   if (!hasFio) return 0
   if (!p) return hasFio ? 1 : 0
   if (!p.email_verified) return 1
-  if (!p.beneficiary_registered) {
-    const innLen = draftInn.replace(/\D/g, '').length
-    if (innLen === 10 || innLen === 12) return 3
-    return 2
-  }
-  if (!p.pd_consent || !p.offer_signed || !p.pep_consent) return 4
-  return 5
+  if (!p.pd_consent || !p.offer_signed || !p.pep_consent) return 2
+  return 3
 }
 
 function isValidEmail(value: string): boolean {
@@ -60,11 +50,11 @@ function isValidEmail(value: string): boolean {
 }
 
 export default function Verification() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [step, setStep] = useState(0)
-  const [draftInn, setDraftInn] = useState(() => readInnDraft())
   const [files, setFiles] = useState<File[]>([])
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -89,6 +79,16 @@ export default function Verification() {
 
   const hasFio = Boolean(firstName.trim() && lastName.trim())
 
+  const steps = useMemo(
+    () => STEP_KEYS.map((key) => t(`verification.steps.${key}`)),
+    [t],
+  )
+
+  const stepHints = useMemo(
+    () => STEP_KEYS.map((key) => t(`verification.stepHints.${key}`)),
+    [t],
+  )
+
   useEffect(() => {
     const urls = files.map((f) => (verificationFileKind(f) === 'photo' ? URL.createObjectURL(f) : null))
     setFilePreviewUrls(urls)
@@ -106,7 +106,7 @@ export default function Verification() {
     const errors: string[] = []
     for (const raw of incoming) {
       if (next.length >= VERIFICATION_MAX_FILES) {
-        errors.push(`Можно прикрепить не больше ${VERIFICATION_MAX_FILES} файлов`)
+        errors.push(t('verification.msg.maxFiles', { max: VERIFICATION_MAX_FILES }))
         break
       }
       const normalized = normalizeVerificationUpload(raw)
@@ -155,10 +155,8 @@ export default function Verification() {
     const fioOk = Boolean(u?.first_name?.trim() && u?.last_name?.trim())
     const p = await api.get<VerificationProgress>('/v1/verification/status').catch(() => null)
     setProgress(p)
-    const inn = readInnDraft()
-    setDraftInn(inn)
     if (!opts?.keepStep) {
-      setStep(computeStep(p, lvl, inn, fioOk))
+      setStep(computeStep(p, lvl, fioOk))
     }
     if (p?.pd_consent) setPdAccepted(true)
     if (p?.pep_consent) setPepAccepted(true)
@@ -175,17 +173,11 @@ export default function Verification() {
   }, [reloadAll])
 
   useEffect(() => {
-    if (location.hash === '#beneficiary' && userLevel < 2) {
-      setStep(progress?.beneficiary_registered ? 3 : 2)
-    }
-  }, [location.hash, userLevel, progress?.beneficiary_registered])
-
-  useEffect(() => {
     if (searchParams.get('offer_signed') !== '1') return
     void (async () => {
       await reloadAll()
-      setStep(5)
-      setMessage('Согласия приняты — загрузите документ')
+      setStep(3)
+      setMessage(t('verification.msg.offerSignedDoc'))
       setSuccess(true)
       searchParams.delete('offer_signed')
       setSearchParams(searchParams, { replace: true })
@@ -204,28 +196,23 @@ export default function Verification() {
     if (i === 0) return hasFio
     if (!progress) return false
     if (i === 1) return Boolean(progress.email_verified)
-    if (i === 2) {
-      const n = draftInn.replace(/\D/g, '').length
-      return Boolean(progress.beneficiary_registered) || n === 10 || n === 12
-    }
-    if (i === 3) return Boolean(progress.beneficiary_registered)
-    if (i === 4) return Boolean(progress.pd_consent && progress.offer_signed && progress.pep_consent)
-    if (i === 5) return progress.document_status === 'pending' || progress.document_status === 'verified'
+    if (i === 2) return Boolean(progress.pd_consent && progress.offer_signed && progress.pep_consent)
+    if (i === 3) return progress.document_status === 'pending' || progress.document_status === 'verified'
     return false
   }
 
   const maxReachable = (): number => {
-    if (userLevel >= 2) return 5
-    for (let i = 0; i < STEPS.length; i++) {
+    if (userLevel >= 2) return 3
+    for (let i = 0; i < STEP_KEYS.length; i++) {
       if (!stepDone(i)) return i
     }
-    return STEPS.length - 1
+    return STEP_KEYS.length - 1
   }
 
   const goToStep = (i: number) => {
     if (userLevel >= 2) return
     if (i > maxReachable()) {
-      setMessage('Сначала завершите предыдущий шаг')
+      setMessage(t('verification.finishPrevious'))
       setSuccess(false)
       return
     }
@@ -235,7 +222,7 @@ export default function Verification() {
 
   const saveFio = async () => {
     if (!firstName.trim() || !lastName.trim()) {
-      setMessage('Укажите имя и фамилию')
+      setMessage(t('verification.msg.fioRequired'))
       setSuccess(false)
       return
     }
@@ -246,12 +233,12 @@ export default function Verification() {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
       })
-      setMessage('ФИО сохранено — подтвердите email')
+      setMessage(t('verification.msg.fioSaved'))
       setSuccess(true)
       await reloadAll()
       setStep(1)
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Не удалось сохранить ФИО')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.fioSaveFail'))
       setSuccess(false)
     } finally {
       setLoading(false)
@@ -261,12 +248,12 @@ export default function Verification() {
   const requestEmailCode = async () => {
     const trimmed = email.trim()
     if (!trimmed) {
-      setMessage('Укажите email — на него придёт код подтверждения')
+      setMessage(t('verification.msg.emailRequired'))
       setSuccess(false)
       return
     }
     if (!isValidEmail(trimmed)) {
-      setMessage('Введите корректный адрес, например name@mail.ru')
+      setMessage(t('verification.msg.emailInvalid'))
       setSuccess(false)
       return
     }
@@ -276,11 +263,11 @@ export default function Verification() {
       const res = await api.post<{ dev_code?: string; message?: string }>('/v1/users/me/email/request-verify', {
         email: trimmed,
       })
-      setMessage(res?.message ?? 'Код отправлен на email')
-      if (res?.dev_code) setDevCodeHint(`Код для разработки: ${res.dev_code}`)
+      setMessage(res?.message ?? t('verification.msg.codeSent'))
+      if (res?.dev_code) setDevCodeHint(t('verification.devCode', { code: res.dev_code }))
       setSuccess(true)
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Ошибка отправки')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.sendFail'))
       setSuccess(false)
     } finally {
       setLoading(false)
@@ -289,7 +276,7 @@ export default function Verification() {
 
   const confirmEmail = async () => {
     if (!emailCode.trim()) {
-      setMessage('Введите код из письма')
+      setMessage(t('verification.msg.codeRequired'))
       setSuccess(false)
       return
     }
@@ -297,12 +284,12 @@ export default function Verification() {
     setMessage('')
     try {
       await api.post('/v1/users/me/email/confirm', { code: emailCode })
-      setMessage('Email подтверждён — укажите ИНН')
+      setMessage(t('verification.msg.emailConfirmed'))
       setSuccess(true)
       await reloadAll()
       setStep(2)
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Неверный код')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.wrongCode'))
       setSuccess(false)
     } finally {
       setLoading(false)
@@ -314,7 +301,7 @@ export default function Verification() {
     const needPep = !progress?.pep_consent
     const needOffer = !progress?.offer_signed
     if ((needPd && !pdAccepted) || (needPep && !pepAccepted) || (needOffer && !offerAccepted)) {
-      setMessage('Отметьте все оставшиеся согласия')
+      setMessage(t('verification.msg.consentsRequired'))
       setSuccess(false)
       return
     }
@@ -328,17 +315,17 @@ export default function Verification() {
         await api.post('/v1/consents/accept', { document_type: 'pep_consent', version: '1.1' })
       }
       if (needOffer) {
-        setMessage('Согласия приняты — подпишите оферту')
+        setMessage(t('verification.msg.consentsAcceptedSign'))
         setSuccess(true)
         navigate('/app/offers/sign?return=%2Fapp%2Fverification')
         return
       }
-      setMessage('Все согласия приняты — загрузите документ')
+      setMessage(t('verification.msg.consentsAcceptedDoc'))
       setSuccess(true)
       await reloadAll()
-      setStep(5)
+      setStep(3)
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Ошибка сохранения согласий')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.consentsSaveFail'))
       setSuccess(false)
     } finally {
       setLoading(false)
@@ -348,7 +335,7 @@ export default function Verification() {
   const submitDocument = async (e: React.FormEvent) => {
     e.preventDefault()
     if (files.length === 0) {
-      setMessage('Выберите фото или PDF паспорта / удостоверения (до 3 файлов)')
+      setMessage(t('verification.msg.docRequired'))
       setSuccess(false)
       return
     }
@@ -366,7 +353,7 @@ export default function Verification() {
     if (!progress?.can_submit_document) {
       const blockers = progress?.submit_blockers?.length
         ? progress.submit_blockers.join('. ')
-        : 'Сначала завершите предыдущие шаги'
+        : t('verification.finishPreviousSteps')
       setMessage(blockers)
       setSuccess(false)
       return
@@ -380,12 +367,12 @@ export default function Verification() {
         form.append('documents', f, f.name)
       }
       const res = await api.postForm<{ ok?: boolean; message?: string }>('/v1/verification/submit', form)
-      setMessage(res?.message ?? 'Документ отправлен на проверку')
+      setMessage(res?.message ?? t('verification.msg.docSubmitted'))
       setSuccess(true)
       setFiles([])
       await reloadAll()
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Не удалось отправить документ')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.docSubmitFail'))
       setSuccess(false)
     } finally {
       setLoading(false)
@@ -405,11 +392,11 @@ export default function Verification() {
       if (res?.confirmation_url) {
         window.location.href = res.confirmation_url
       } else {
-        setMessage(res?.message || 'Не удалось создать платёж. Попробуйте позже.')
+        setMessage(res?.message || t('verification.msg.paymentFail'))
         setSuccess(false)
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Ошибка оплаты')
+      setMessage(err instanceof Error ? err.message : t('verification.msg.paymentError'))
       setSuccess(false)
     } finally {
       setSubLoading(false)
@@ -422,42 +409,29 @@ export default function Verification() {
   const pepDoc = findLegalDoc('pep')
   const subscriptionDoc = findLegalDoc('subscription')
 
-  const stepHint =
-    step === 0
-      ? 'Сейчас: укажите ФИО'
-      : step === 1
-        ? 'Сейчас: подтвердите email'
-        : step === 2
-          ? 'Сейчас: укажите ИНН'
-          : step === 3
-            ? 'Сейчас: способ выплат (счёт / СБП / карта)'
-            : step === 4
-              ? 'Сейчас: согласия ПДн, оферта и ПЭП'
-              : 'Сейчас: загрузите документ'
+  const stepHint = stepHints[step] ?? stepHints[stepHints.length - 1]
 
   return (
     <div className="px-5 pt-4 pb-6 max-w-md mx-auto space-y-md">
       <div>
-        <h1 className="headline text-2xl font-extrabold text-on-surface">Верификация</h1>
+        <h1 className="headline text-2xl font-extrabold text-on-surface">{t('verification.title')}</h1>
         <p className="text-xs text-on-surface-variant mt-1">
-          Уровень {userLevel} из 3 ·{' '}
+          {t('verification.levelOf', { level: userLevel })} ·{' '}
           {verificationDoc && (
             <Link to={legalDocViewPath(verificationDoc)} className="text-primary">
-              Порядок верификации
+              {t('verification.verificationOrder')}
             </Link>
           )}
         </p>
         {userLevel < 2 && (
           <p className="text-xs text-on-surface-variant mt-2">
-            {vkLinked
-              ? 'Вход через VK ID: ФИО, email и согласия уже подтянуты — остались ИНН, выплаты и документ.'
-              : 'Шаги по порядку: ФИО → email → ИНН → выплаты → согласия → документ.'}
+            {vkLinked ? t('verification.vkHint') : t('verification.stepsHint')}
           </p>
         )}
       </div>
 
       <div className="flex gap-1 overflow-x-auto no-scrollbar">
-        {STEPS.map((label, i) => {
+        {steps.map((label, i) => {
           const reachable = i <= maxReachable()
           return (
             <button
@@ -484,10 +458,10 @@ export default function Verification() {
 
       {userLevel >= 2 && (
         <div className="rounded-xl border border-secondary/30 bg-secondary/10 p-4 text-sm text-secondary space-y-2">
-          <p>Верификация уровня {userLevel >= 3 ? '3' : '2'} завершена.</p>
+          <p>{t('verification.levelCompleted', { level: userLevel >= 3 ? '3' : '2' })}</p>
           {typeof listingsRemaining === 'number' && listingsRemaining < 999 && userLevel < 3 && (
             <p className="text-on-surface-variant text-xs">
-              Осталось публикаций в этом месяце: {listingsRemaining} из 10
+              {t('verification.listingsRemaining', { count: listingsRemaining })}
             </p>
           )}
         </div>
@@ -495,14 +469,14 @@ export default function Verification() {
 
       {userLevel >= 2 && userLevel < 3 && (
         <div className="glass-panel rounded-xl p-md space-y-3 border border-primary/20">
-          <p className="text-sm font-bold text-on-surface">Уровень 3 — подписка</p>
+          <p className="text-sm font-bold text-on-surface">{t('verification.level3Title')}</p>
           <p className="text-xs text-on-surface-variant leading-relaxed">
-            До 10 объявлений в месяц бесплатно на уровне 2. Подписка 199 ₽/мес — без лимита публикаций.
+            {t('verification.level3HintPrefix')}
             {subscriptionDoc && (
               <>
                 {' '}
                 <Link to={legalDocViewPath(subscriptionDoc)} className="text-primary underline">
-                  Условия подписки
+                  {t('verification.subscriptionTerms')}
                 </Link>
               </>
             )}
@@ -514,16 +488,16 @@ export default function Verification() {
             type="button"
             onClick={() => void startLegalSubscription()}
           >
-            {subLoading ? 'Создаём платёж…' : 'Подключить подписку 199 ₽/мес'}
+            {subLoading ? t('verification.subscribeBusy') : t('verification.subscribeBtn')}
           </GradientButton>
         </div>
       )}
 
       {(userLevel >= 3 || hasLegalSub) && (
         <div className="rounded-xl border border-tertiary/30 bg-tertiary/10 p-4 text-sm text-on-surface space-y-1">
-          <p className="font-bold">Уровень 3 активен</p>
+          <p className="font-bold">{t('verification.level3Active')}</p>
           <p className="text-xs text-on-surface-variant">
-            Подписка оплачена — публикация объявлений без лимита.
+            {t('verification.level3ActiveHint')}
           </p>
         </div>
       )}
@@ -531,28 +505,26 @@ export default function Verification() {
       {step === 0 && userLevel < 2 && (
         <div className="glass-panel rounded-xl p-md space-y-3">
           <p className="text-sm text-on-surface-variant">
-            {vkLinked
-              ? 'Шаг 1: проверьте ФИО из VK ID — при необходимости поправьте.'
-              : 'Шаг 1: укажите ФИО как в паспорте — дальше эти данные подставятся для выплат и документов.'}
+            {vkLinked ? t('verification.fioVkHint') : t('verification.fioHint')}
           </p>
           <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="ver-last">
-            Фамилия <span className="text-red-400">*</span>
+            {t('verification.lastName')} <span className="text-red-400">{t('verification.required')}</span>
           </label>
           <input
             id="ver-last"
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
-            placeholder="Иванов"
+            placeholder={t('verification.lastNamePlaceholder')}
             className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
           />
           <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="ver-first">
-            Имя <span className="text-red-400">*</span>
+            {t('verification.firstName')} <span className="text-red-400">{t('verification.required')}</span>
           </label>
           <input
             id="ver-first"
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
-            placeholder="Иван"
+            placeholder={t('verification.firstNamePlaceholder')}
             className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
           />
           <GradientButton
@@ -562,7 +534,7 @@ export default function Verification() {
             type="button"
             onClick={() => void saveFio()}
           >
-            Сохранить и продолжить
+            {t('verification.saveAndContinue')}
           </GradientButton>
         </div>
       )}
@@ -570,7 +542,10 @@ export default function Verification() {
       {step === 1 && userLevel < 2 && progress?.email_verified && (
         <div className="glass-panel rounded-xl p-md space-y-3">
           <p className="text-sm text-secondary font-semibold">
-            Email уже подтверждён{vkLinked ? ' через VK ID' : ''}: {email || progress.email}
+            {t('verification.emailVerified', {
+              vkSuffix: vkLinked ? t('verification.vkSuffix') : '',
+              email: email || progress.email,
+            })}
           </p>
           <GradientButton
             variant="cta"
@@ -578,20 +553,20 @@ export default function Verification() {
             type="button"
             onClick={() => {
               setStep(2)
-              setMessage('Переходим к ИНН')
+              setMessage(t('verification.msg.goToConsents'))
               setSuccess(true)
             }}
           >
-            Далее — ИНН
+            {t('verification.nextConsents')}
           </GradientButton>
         </div>
       )}
 
       {step === 1 && userLevel < 2 && !progress?.email_verified && (
         <div className="glass-panel rounded-xl p-md space-y-3">
-          <p className="text-sm text-on-surface-variant">Шаг 2: подтвердите email.</p>
+          <p className="text-sm text-on-surface-variant">{t('verification.emailStepHint')}</p>
           <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="verification-email">
-            Email <span className="text-red-400">*</span>
+            {t('verification.emailLabel')} <span className="text-red-400">{t('verification.required')}</span>
           </label>
           <input
             id="verification-email"
@@ -599,7 +574,7 @@ export default function Verification() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
+            placeholder={t('verification.emailPlaceholder')}
             className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
           />
           <GradientButton
@@ -609,13 +584,13 @@ export default function Verification() {
             type="button"
             onClick={() => void requestEmailCode()}
           >
-            Отправить код на email
+            {t('verification.sendCode')}
           </GradientButton>
           {devCodeHint && <p className="text-xs text-warning">{devCodeHint}</p>}
           <input
             value={emailCode}
             onChange={(e) => setEmailCode(e.target.value)}
-            placeholder="Код из письма"
+            placeholder={t('verification.codePlaceholder')}
             className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm text-center tracking-widest"
           />
           <GradientButton
@@ -625,58 +600,17 @@ export default function Verification() {
             type="button"
             onClick={() => void confirmEmail()}
           >
-            Подтвердить email
+            {t('verification.confirmEmail')}
           </GradientButton>
         </div>
       )}
 
       {step === 2 && userLevel < 2 && (
-        <BeneficiaryDetailsForm
-          embedded
-          mode="inn"
-          innValue={draftInn}
-          onInnReady={(inn) => {
-            writeInnDraft(inn)
-            setDraftInn(inn)
-            setStep(3)
-            setMessage('ИНН принят — выберите способ выплат')
-            setSuccess(true)
-          }}
-        />
-      )}
-
-      {step === 3 && userLevel < 2 && (
-        <div className="space-y-2" id="beneficiary">
-          <p className="text-sm text-on-surface-variant px-0.5">
-            Шаг 4: один способ выплат — расчётный счёт, СБП или карта.
-          </p>
-          <BeneficiaryDetailsForm
-            embedded
-            mode="payout"
-            innValue={draftInn}
-            onPayoutSaved={() => {
-              void (async () => {
-                const { p } = await reloadAll()
-                if (p?.pd_consent && p?.offer_signed && p?.pep_consent) {
-                  setStep(5)
-                  setMessage('Реквизиты сохранены — загрузите документ')
-                } else {
-                  setStep(4)
-                  setMessage('Реквизиты сохранены — примите согласия')
-                }
-                setSuccess(true)
-              })()
-            }}
-          />
-        </div>
-      )}
-
-      {step === 4 && userLevel < 2 && (
         <div className="glass-panel rounded-xl p-md space-y-3">
           <p className="text-sm text-on-surface-variant">
             {vkLinked && progress?.pd_consent && progress?.offer_signed
-              ? 'Шаг: подтвердите согласие на ПЭП (остальные согласия уже приняты при входе через VK).'
-              : 'Шаг: отметьте согласия и продолжите.'}
+              ? t('verification.consentsVkHint')
+              : t('verification.consentsHint')}
           </p>
           {!progress?.pd_consent && (
             <label className="flex items-start gap-3 cursor-pointer">
@@ -687,13 +621,13 @@ export default function Verification() {
                 className="mt-1 h-4 w-4 rounded border-white/20 accent-primary shrink-0"
               />
               <span className="text-xs text-on-surface-variant leading-relaxed">
-                Даю{' '}
+                {t('verification.pdConsentPrefix')}{' '}
                 {pdDoc && (
                   <Link to={legalDocViewPath(pdDoc)} className="text-primary underline" onClick={(e) => e.stopPropagation()}>
-                    согласие на обработку ПДн
+                    {t('verification.pdConsentLink')}
                   </Link>
                 )}
-                , в том числе для передачи банку при выплатах.
+                {t('verification.pdConsentSuffix')}
               </span>
             </label>
           )}
@@ -706,10 +640,10 @@ export default function Verification() {
                 className="mt-1 h-4 w-4 rounded border-white/20 accent-primary shrink-0"
               />
               <span className="text-xs text-on-surface-variant leading-relaxed">
-                Ознакомлен с{' '}
+                {t('verification.offerPrefix')}{' '}
                 {offerDoc && (
                   <Link to={legalDocViewPath(offerDoc)} className="text-primary underline" onClick={(e) => e.stopPropagation()}>
-                    публичной офертой
+                    {t('verification.offerLink')}
                   </Link>
                 )}
               </span>
@@ -724,10 +658,10 @@ export default function Verification() {
                 className="mt-1 h-4 w-4 rounded border-white/20 accent-primary shrink-0"
               />
               <span className="text-xs text-on-surface-variant leading-relaxed">
-                Принимаю{' '}
+                {t('verification.pepPrefix')}{' '}
                 {pepDoc && (
                   <Link to={legalDocViewPath(pepDoc)} className="text-primary underline" onClick={(e) => e.stopPropagation()}>
-                    согласие на ПЭП
+                    {t('verification.pepLink')}
                   </Link>
                 )}
               </span>
@@ -745,40 +679,40 @@ export default function Verification() {
             type="button"
             onClick={() => void acceptAllConsents()}
           >
-            {progress?.offer_signed || offerAccepted ? 'Принять и продолжить' : 'Принять и подписать оферту'}
+            {progress?.offer_signed || offerAccepted ? t('verification.acceptContinue') : t('verification.acceptAndSignOffer')}
           </GradientButton>
         </div>
       )}
 
-      {step === 5 && userLevel < 2 && (
+      {step === 3 && userLevel < 2 && (
         <>
           {docStatus === 'pending' && (
             <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm text-on-surface">
-              Документ на проверке у модератора. После одобрения уровень 2 активируется автоматически.
+              {t('verification.docPending')}
             </div>
           )}
           {docStatus === 'rejected' && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
-              Документ отклонён модератором. Загрузите новый файл.
+              {t('verification.docRejected')}
             </div>
           )}
           {docStatus === 'verified' && (
             <div className="rounded-xl border border-secondary/30 bg-secondary/10 p-4 text-sm text-secondary">
-              <p className="font-semibold">Документ одобрен.</p>
+              <p className="font-semibold">{t('verification.docApproved')}</p>
             </div>
           )}
           {docStatus !== 'pending' && docStatus !== 'verified' && (
             <div className="glass-panel rounded-xl p-md space-y-3">
               <p className="text-sm text-on-surface-variant">
-                Шаг 6: прикрепите до {VERIFICATION_MAX_FILES} файлов — фото паспорта / удостоверения или PDF.
+                {t('verification.docStepHint', { max: VERIFICATION_MAX_FILES })}
               </p>
               {!progress?.can_submit_document && (
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-amber-200">Сначала завершите:</p>
+                  <p className="text-xs font-semibold text-amber-200">{t('verification.finishFirst')}</p>
                   <ul className="text-xs text-amber-100/90 list-disc pl-4 space-y-0.5">
                     {(progress?.submit_blockers?.length
                       ? progress.submit_blockers
-                      : ['Завершите предыдущие шаги']
+                      : [t('verification.finishPreviousSteps')]
                     ).map((b) => (
                       <li key={b}>{b}</li>
                     ))}
@@ -816,7 +750,7 @@ export default function Verification() {
                     className="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-dashed border-white/10 bg-surface-container-highest hover:border-primary/40 transition-colors disabled:opacity-40"
                   >
                     <Icon name="photo_camera" size={28} className="text-primary" />
-                    <span className="text-xs font-semibold text-on-surface text-center">Фото</span>
+                    <span className="text-xs font-semibold text-on-surface text-center">{t('verification.photo')}</span>
                   </button>
                   <button
                     type="button"
@@ -825,13 +759,13 @@ export default function Verification() {
                     className="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-dashed border-white/10 bg-surface-container-highest hover:border-primary/40 transition-colors disabled:opacity-40"
                   >
                     <Icon name="picture_as_pdf" size={28} className="text-primary" />
-                    <span className="text-xs font-semibold text-on-surface text-center">PDF</span>
+                    <span className="text-xs font-semibold text-on-surface text-center">{t('verification.pdf')}</span>
                   </button>
                 </div>
                 {files.length > 0 && (
                   <div className="space-y-2">
                     <p className="text-xs text-on-surface-variant">
-                      Выбрано: {files.length} / {VERIFICATION_MAX_FILES}
+                      {t('verification.selectedFiles', { count: files.length, max: VERIFICATION_MAX_FILES })}
                     </p>
                     {files.map((file, index) => (
                       <div
@@ -850,13 +784,13 @@ export default function Verification() {
                             className="text-xs text-on-surface-variant underline shrink-0"
                             onClick={() => removeFileAt(index)}
                           >
-                            Убрать
+                            {t('verification.remove')}
                           </button>
                         </div>
                         {filePreviewUrls[index] && (
                           <img
                             src={filePreviewUrls[index]!}
-                            alt="Предпросмотр"
+                            alt={t('verification.previewAlt')}
                             className="max-h-40 rounded-lg mx-auto object-contain"
                           />
                         )}
@@ -870,7 +804,7 @@ export default function Verification() {
                   disabled={files.length === 0 || !progress?.can_submit_document || loading}
                   type="submit"
                 >
-                  {loading ? 'Отправляем…' : 'Отправить на проверку'}
+                  {loading ? t('verification.submitting') : t('verification.submitDoc')}
                 </GradientButton>
               </form>
             </div>
@@ -893,7 +827,7 @@ export default function Verification() {
         state={navigationReturnTo(location.pathname, location.search)}
         className="block text-center text-sm text-primary font-semibold"
       >
-        Юридические документы →
+        {t('verification.legalDocsLink')}
       </Link>
     </div>
   )

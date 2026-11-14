@@ -8,6 +8,7 @@ import {
 import { getHeroEquippedLoadKey, getHeroLoadPaths, heroGlbPath, heroHas3D } from '../../lib/hero3d'
 import { HeroCanvas } from './HeroCanvas'
 import { Spinner } from '../../ui/Spinner'
+import { webGlBlocked } from '../../lib/webglGuard'
 
 type Mood = 'idle' | 'happy' | 'like' | 'showoff'
 
@@ -77,7 +78,7 @@ export function ChildHero3DScene({
   const compact = variant === 'compact'
   const boxHeight = compact ? COMPACT_HEIGHT : STAGE_HEIGHT
   const basePath = heroGlbPath(m)
-  const [webglFailed, setWebglFailed] = useState(false)
+  const [webglFailed, setWebglFailed] = useState(() => webGlBlocked())
   const [glbReady, setGlbReady] = useState(() => !!getCachedHeroGlb(basePath))
   const [glbError, setGlbError] = useState(false)
   const [progress, setProgress] = useState(() => (getCachedHeroGlb(basePath) ? 100 : 0))
@@ -107,6 +108,10 @@ export function ChildHero3DScene({
   }, [m, equippedKey, basePath])
 
   useEffect(() => {
+    if (webGlBlocked()) {
+      setWebglFailed(true)
+      return
+    }
     try {
       const c = document.createElement('canvas')
       if (!c.getContext('webgl') && !c.getContext('experimental-webgl')) {
@@ -118,7 +123,7 @@ export function ChildHero3DScene({
   }, [])
 
   useEffect(() => {
-    if (!heroHas3D(m)) return
+    if (webGlBlocked() || !heroHas3D(m)) return
 
     const gen = ++loadGenRef.current
     const baseCached = !!getCachedHeroGlb(basePath)
@@ -135,16 +140,23 @@ export function ChildHero3DScene({
           await loadHeroGlb(basePath, (pct) => {
             if (loadGenRef.current !== gen) return
             setProgress(Math.min(99, Math.round(pct)))
-          })
+          }, 'high')
         }
         if (loadGenRef.current !== gen) return
         setProgress(100)
         setGlbReady(true)
-      } catch {
-        if (loadGenRef.current === gen) {
-          setGlbError(true)
-          setGlbReady(false)
+      } catch (err) {
+        if (loadGenRef.current !== gen) return
+        // Отмена при уходе из маркета — сразу пробуем ещё раз, не застреваем на 0%.
+        const aborted = err instanceof DOMException && err.name === 'AbortError'
+        if (aborted) {
+          window.setTimeout(() => {
+            if (loadGenRef.current === gen) setRetryKey((k) => k + 1)
+          }, 50)
+          return
         }
+        setGlbError(true)
+        setGlbReady(false)
       }
     }
 
@@ -160,14 +172,14 @@ export function ChildHero3DScene({
     )
   }, [glbReady, accessoryPaths])
 
-  if (!heroHas3D(m)) {
+  if (webGlBlocked() || !heroHas3D(m)) {
     return (
       <GameAvatar
         mascot={mascot}
         equipped={equipped}
         mood={mood}
         size={compact ? 'compact' : 'large'}
-        showLabels={!compact}
+        showLabels={false}
         className={className}
       />
     )
@@ -180,7 +192,7 @@ export function ChildHero3DScene({
         equipped={equipped}
         mood={mood}
         size={compact ? 'compact' : 'large'}
-        showLabels={!compact}
+        showLabels={false}
         className={className}
       />
     )
@@ -222,11 +234,6 @@ export function ChildHero3DScene({
           />
         )}
       </div>
-      {!compact && glbReady && !glbError && (
-        <p className="absolute bottom-2 left-0 right-0 z-10 text-center text-[10px] text-on-surface-variant/80 pointer-events-none">
-          Свайп вверх/вниз — листать · влево/вправо — крутить героя
-        </p>
-      )}
     </div>
   )
 }

@@ -38,9 +38,19 @@ public interface EscrowPaymentProvider {
     Optional<PayoutResult> payoutToUser(UUID userId, BigDecimal amountRub,
                                        String destinationType, String destination, String description);
 
-    record HoldResult(String externalPaymentId, String confirmationUrl, String status, String externalDealId) {
+    record HoldResult(String externalPaymentId, String confirmationUrl, String status, String externalDealId,
+                      String autoPostAction, Map<String, String> autoPostFields) {
+        public HoldResult(String externalPaymentId, String confirmationUrl, String status, String externalDealId) {
+            this(externalPaymentId, confirmationUrl, status, externalDealId, null, null);
+        }
+
         public HoldResult(String externalPaymentId, String confirmationUrl, String status) {
-            this(externalPaymentId, confirmationUrl, status, null);
+            this(externalPaymentId, confirmationUrl, status, null, null, null);
+        }
+
+        public boolean hasAutoPost() {
+            return autoPostAction != null && !autoPostAction.isBlank()
+                    && autoPostFields != null && !autoPostFields.isEmpty();
         }
     }
 
