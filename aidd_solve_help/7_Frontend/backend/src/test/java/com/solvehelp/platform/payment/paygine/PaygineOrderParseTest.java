@@ -14,6 +14,7 @@ class PaygineOrderParseTest {
                 <order>
                 <id>449420</id>
                 <state>COMPLETED</state>
+                <amount>554000</amount>
                 <operations>
                 <operation>
                 <id>5020139</id>
@@ -30,6 +31,7 @@ class PaygineOrderParseTest {
         assertEquals("mir", info.card().brand());
         assertEquals("5020139", info.approvedOperationId());
         assertEquals("", info.reference() == null ? "" : info.reference());
+        assertEquals(554000L, info.amountKop());
     }
 
     @Test
@@ -75,5 +77,34 @@ class PaygineOrderParseTest {
         assertTrue(PaygineKubyshkaClient.isSuccessfulSdState(null));
         assertFalse(PaygineKubyshkaClient.isSuccessfulSdState("REGISTERED"));
         assertFalse(PaygineKubyshkaClient.isSuccessfulSdState("PENDING"));
+    }
+
+    @Test
+    void findsApprovedReverseOpByAmount() {
+        String xml = """
+                <order>
+                <id>16136210</id>
+                <state>COMPLETED</state>
+                <amount>542000</amount>
+                <operations>
+                <operation>
+                <id>5436192</id>
+                <type>COMPLETE</type>
+                <state>APPROVED</state>
+                <amount>542000</amount>
+                </operation>
+                <operation>
+                <id>5436299</id>
+                <type>REVERSE</type>
+                <state>APPROVED</state>
+                <amount>198931</amount>
+                </operation>
+                </operations>
+                </order>
+                """;
+        var doc = PaygineXml.parse(xml).orElseThrow();
+        assertEquals("5436299",
+                PaygineKubyshkaClient.findApprovedReverseOpId(doc, 198931L).orElseThrow());
+        assertTrue(PaygineKubyshkaClient.findApprovedReverseOpId(doc, 111L).isEmpty());
     }
 }

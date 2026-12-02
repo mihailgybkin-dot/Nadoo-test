@@ -24,14 +24,18 @@ function serveRoomModels(): Plugin {
   }
 }
 
-/** В production-сборке панель имитации СБП не попадает в бандл. */
+/**
+ * Панель SBPTestCase нужна на VPS с test.best2pay.net (флаг с бэка paygine_sbp_test).
+ * Вырезать только явно: VITE_STRIP_SBP_TEST_PANEL=true на живом проде без тестового шлюза.
+ */
 function stripSbpTestPanel(mode: string) {
   const stubId = '\0paygine-sbp-test-stub'
+  const forceStrip = process.env.VITE_STRIP_SBP_TEST_PANEL === 'true'
   return {
     name: 'strip-sbp-test-panel',
     enforce: 'pre' as const,
     resolveId(source: string) {
-      if (mode !== 'production') return null
+      if (!forceStrip || mode !== 'production') return null
       if (source.replace(/\\/g, '/').includes('PaygineSbpTestPanel')) return stubId
       return null
     },

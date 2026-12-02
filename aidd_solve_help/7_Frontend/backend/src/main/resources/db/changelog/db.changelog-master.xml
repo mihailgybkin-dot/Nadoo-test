@@ -91,4 +91,5 @@
     <include file="db/changelog/changes/086-listing-view-count.xml"/>
     <include file="db/changelog/changes/087-kubyshka-guarantee.xml"/>
     <include file="db/changelog/changes/088-deposit-transfer-fee.xml"/>
+    <include file="db/changelog/changes/089-deposit-at-handover.xml"/>
 </databaseChangeLog>

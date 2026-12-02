@@ -12,14 +12,20 @@ import { listingPreviewUrl, mediaSrcForDisplay, type ListingPreviewFields } from
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
 import { DealHistoryPanel } from '../components/DealHistoryPanel'
+import { PublicUserAvatar, ProfileRatingInline, profileFullName } from '../components/PublicUserMini'
 import { Map2GIS } from '../components/map/Map2GIS'
 import { bookingCountdownRemainingMs, formatCountdownMs } from '../lib/rentalElapsed'
 import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
-import { rentalPayQuote } from '../lib/paygineEconomics'
+import { rentalBankPartnerFee, rentalPayQuote } from '../lib/paygineEconomics'
 import { isCompletedRentalListing, userParticipatesInRentalDeal } from '../lib/rentalDealPick'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 import { trackBookingStart, trackListingView } from '../lib/analytics'
+import { stripLeadingCityRepeats } from '../lib/addressFormat'
+import {
+  payMethodFromPrimaryWallet,
+  type WalletPrimaryCardDto,
+} from '../lib/walletPrimaryPayMethod'
 type DepositMethod = 'platform' | 'cash'
 type PayMethod = 'card' | 'sbp'
 
@@ -28,6 +34,12 @@ type Rental = ListingPreviewFields & {
   owner_id: string
   /** Публичное имя с бэкенда (ФИО или телефон) */
   owner_display_name?: string
+  owner_avatar_url?: string
+  owner_rating_avg?: number | string | null
+  owner_rating_count?: number
+  owner_verification_status?: string
+  owner_first_name?: string
+  owner_last_name?: string
   title: string
   latitude: number
   longitude: number
@@ -89,7 +101,12 @@ function parseMeta(
   const get = (key: string) => d.match(new RegExp(`(^|\\n)${esc(key)}: ([^\\n]+)`))?.[2]?.trim()
 
   const category = get('Категория') ?? 'other'
-  const address = (addressFromApi && addressFromApi.trim()) || get('Адрес') || ''
+  const city = get('Город') || ''
+  const addressRaw = (addressFromApi && addressFromApi.trim()) || get('Адрес') || ''
+  const address = stripLeadingCityRepeats(addressRaw, city)
+  const addressWithCity = city && address
+    ? (address.toLowerCase().startsWith(city.toLowerCase()) ? address : `${city}, ${address}`)
+    : (address || city)
 
   let depositLine = get('Залог')
   if (!depositLine?.trim()) {
@@ -194,7 +211,7 @@ function parseMeta(
 
   return {
     category,
-    address,
+    address: addressWithCity || address,
     deliveryMode,
     cityDeliveryPrice,
     cityDeliveryLineRaw,
@@ -234,7 +251,7 @@ function computeBookingTotals(
   periodMode: PeriodMode,
   deliveryChoice: DeliveryChoice,
   durationCount = 1,
-  depositMethod: DepositMethod = 'platform',
+  _depositMethod: DepositMethod = 'platform',
 ) {
   const meta = parseMeta(rental.description, rental.address, rentalMetaFlags(rental))
   const unit =
@@ -257,11 +274,11 @@ function computeBookingTotals(
     return meta.depositAmount != null ? Number(meta.depositAmount) : 0
   })()
   const guestFee = roundMoney((first + delivery) * 0.05)
-  const platformDeposit = depositMethod === 'platform' && deposit > 0
-  const holdFee = platformDeposit ? Math.max(49, roundMoney(deposit * 0.045)) : 0
+  // Залог и сбор за залог — после осмотра, не в сумме брони.
+  const holdFee = deposit > 0 ? Math.max(49, roundMoney(deposit * 0.045)) : 0
   const rentCapture = first + delivery + guestFee
-  const chargeNow = rentCapture + holdFee
-  const holdAmount = platformDeposit ? deposit : 0
+  const chargeNow = rentCapture
+  const nadooOnlyDeposit = deposit > 0 && !meta.cashDepositAllowed
   return {
     deposit,
     first,
@@ -270,8 +287,9 @@ function computeBookingTotals(
     holdFee,
     rentCapture,
     chargeNow,
-    holdAmount,
-    total: chargeNow + holdAmount,
+    holdAmount: 0,
+    total: chargeNow,
+    nadooOnlyDeposit,
     meta,
     days: n,
     hours: n,
@@ -403,7 +421,7 @@ export default function RentalDetail() {
   const [durationText, setDurationText] = useState('1')
   const [deliveryChoice, setDeliveryChoice] = useState<DeliveryChoice>('pickup')
   const [depositMethod, setDepositMethod] = useState<DepositMethod>('platform')
-  const [payMethod, setPayMethod] = useState<PayMethod>('sbp')
+  const [payMethod, setPayMethod] = useState<PayMethod>('card')
   const [paygineReady, setPaygineReady] = useState(false)
   const [primaryCardLast4, setPrimaryCardLast4] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -563,26 +581,32 @@ export default function RentalDetail() {
     }
   }, [])
 
-  useEffect(() => {
+  const applyPrimaryWalletPayMethod = useCallback(async () => {
     if (!token) {
       setPrimaryCardLast4(null)
+      setPayMethod('sbp')
       return
     }
-    let cancelled = false
-    api
-      .get<{ attached?: boolean; last4?: string }>('/v1/wallet/card')
-      .then((c) => {
-        if (cancelled) return
-        const last4 = c?.attached && c.last4 ? String(c.last4) : ''
-        setPrimaryCardLast4(last4 || null)
-      })
-      .catch(() => {
-        if (!cancelled) setPrimaryCardLast4(null)
-      })
-    return () => {
-      cancelled = true
+    try {
+      const [c, cardsRes] = await Promise.all([
+        api.get<WalletPrimaryCardDto>('/v1/wallet/card'),
+        api.get<{ cards?: Array<{ kind?: string; last4?: string; is_primary?: boolean }> }>('/v1/wallet/cards')
+          .catch(() => ({ cards: [] as Array<{ kind?: string; last4?: string; is_primary?: boolean }> })),
+      ])
+      const cardRows = (cardsRes?.cards ?? []).filter((x) => (x.kind ?? 'card') !== 'sbp')
+      const primaryCard = cardRows.find((x) => x.is_primary) ?? cardRows[0]
+      const next = payMethodFromPrimaryWallet(c, primaryCard?.last4)
+      setPrimaryCardLast4(next.cardLast4)
+      setPayMethod(next.payMethod)
+    } catch {
+      setPrimaryCardLast4(null)
+      setPayMethod('sbp')
     }
   }, [token])
+
+  useEffect(() => {
+    void applyPrimaryWalletPayMethod()
+  }, [applyPrimaryWalletPayMethod])
 
   useEffect(() => {
     if (!id) return
@@ -632,11 +656,11 @@ export default function RentalDetail() {
       setOwnerProfileExtra(null)
       return
     }
-    if (rental.owner_display_name?.trim()) {
+    // Всегда тянем профиль: аватар и отзывы не приходят в owner_display_name.
+    if (!token) {
       setOwnerProfileExtra(null)
       return
     }
-    if (!token) return
     let cancelled = false
     fetchUserProfile(rental.owner_id)
       .then((p) => {
@@ -648,7 +672,7 @@ export default function RentalDetail() {
     return () => {
       cancelled = true
     }
-  }, [id, rental?.owner_id, rental?.owner_display_name, token, rental])
+  }, [id, rental?.owner_id, token])
 
   const isPaid = listingDeal?.status === 'active' || listingDeal?.status === 'completed'
   const isBooked = listingDeal?.status === 'draft' || isPaid
@@ -741,22 +765,16 @@ export default function RentalDetail() {
       setBookingNeedsVerification(true)
       return
     }
+    if (paygineReady && payMethod === 'card' && !primaryCardLast4) {
+      setBookingError('Привяжите карту в кошельке — оплату списываем только с привязанной карты.')
+      return
+    }
     const bm = parseMeta(rental?.description, rental?.address, rentalMetaFlags(rental))
     setBookingLoading(true)
     try {
       const canUseHourly = bm.hourlyRate !== null && bm.hourlyRate > 0
       const rental_period_mode = canUseHourly ? periodMode : 'daily'
       const days = parseDurationCount(durationText, rental_period_mode)
-      const deposit = (() => {
-        const raw = rental?.deposit_amount
-        if (raw != null && String(raw).trim() !== '') {
-          const n = Number(String(raw).replace(',', '.'))
-          if (Number.isFinite(n)) return n
-        }
-        return bm.depositAmount != null ? Number(bm.depositAmount) : 0
-      })()
-      const effectiveDepositMethod: DepositMethod | 'none' =
-        deposit <= 0 ? 'none' : !bm.cashDepositAllowed ? 'platform' : depositMethod
       const deal = await api.post<
         Deal & {
           rent_confirmation_url?: string
@@ -774,7 +792,6 @@ export default function RentalDetail() {
         rental_period_mode,
         delivery_choice: deliveryChoice,
         rental_duration_days: days,
-        deposit_method: effectiveDepositMethod,
         meetup_extra_docs_accepted: true,
         cancel_terms_accepted: true,
         pay_method: payMethod,
@@ -789,20 +806,25 @@ export default function RentalDetail() {
         navigate(`/app/rentals/active/${deal.id}`)
         return
       }
+      // Тест СБП: бэкенд сам SBPTestCase — сразу активная бронь, без окна банков.
+      if (deal.paygine_sbp_test) {
+        navigate(`/app/rentals/active/${deal.id}`)
+        return
+      }
       if (submitPaygineAutoPost(deal.paygine_auto_post)) {
         return
       }
+      // Anna: Debit с привязанной картой (CVV) или живой СБП-QR.
       const payUrl =
         deal.rent_confirmation_url ||
         deal.sber_confirmation_url ||
         deal.confirmation_url ||
         deal.deposit_confirmation_url
-      if (deal.paygine_sbp_test) {
-        navigate(`/app/rentals/active/${deal.id}`)
-        return
-      }
       if (payUrl) {
-        window.location.href = payUrl
+        const { openPaygineDebitOnce } = await import('../lib/paygineDebitOnce')
+        if (!openPaygineDebitOnce(deal.id, payUrl)) {
+          navigate(`/app/rentals/active/${deal.id}`)
+        }
         return
       }
       navigate(`/app/rentals/active/${deal.id}`)
@@ -835,6 +857,8 @@ export default function RentalDetail() {
     setDepositMethod('platform')
     setBookingError('')
     setBookingNeedsVerification(false)
+    // Снова читаем основной способ из кошелька (могли сменить СБП/карту без перезагрузки).
+    void applyPrimaryWalletPayMethod()
     openBookModal()
   }
 
@@ -979,10 +1003,43 @@ export default function RentalDetail() {
   const latNum = asFiniteNumber(rental.latitude)
   const lngNum = asFiniteNumber(rental.longitude)
 
+  const ownerProfileFromListing: UserProfile | null = rental.owner_id
+    ? {
+        id: rental.owner_id,
+        first_name: (rental.owner_first_name ?? '').trim(),
+        last_name: (rental.owner_last_name ?? '').trim(),
+        display_name:
+          rental.owner_display_name?.trim()
+          || ownerProfileExtra?.display_name?.trim()
+          || t('rental.landlord'),
+        avatar_url: rental.owner_avatar_url?.trim() || ownerProfileExtra?.avatar_url || null,
+        verification_status:
+          rental.owner_verification_status?.trim()
+          || ownerProfileExtra?.verification_status,
+        rating_avg:
+          ownerProfileExtra?.rating_avg ??
+          (typeof rental.owner_rating_avg === 'string'
+            ? parseFloat(rental.owner_rating_avg)
+            : rental.owner_rating_avg ?? null),
+        rating_count:
+          ownerProfileExtra?.rating_count ??
+          (typeof rental.owner_rating_count === 'number' ? rental.owner_rating_count : 0),
+      }
+    : null
+  const ownerProfile: UserProfile | null = ownerProfileExtra
+    ? {
+        ...ownerProfileFromListing!,
+        ...ownerProfileExtra,
+        avatar_url: ownerProfileExtra.avatar_url || ownerProfileFromListing?.avatar_url,
+        rating_avg: ownerProfileExtra.rating_avg ?? ownerProfileFromListing?.rating_avg,
+        rating_count: ownerProfileExtra.rating_count ?? ownerProfileFromListing?.rating_count,
+      }
+    : ownerProfileFromListing
   const ownerLabel =
-    rental.owner_display_name?.trim()
+    (ownerProfile ? profileFullName(ownerProfile) : '')
+    || rental.owner_display_name?.trim()
     || ownerProfileExtra?.display_name?.trim()
-    || t('common.user')
+    || t('rental.landlord')
   const iAmOwner = iAmOwnerEarly
 
   const submitDelete = async () => {
@@ -1302,16 +1359,30 @@ export default function RentalDetail() {
         )}
 
         {rental.owner_id && !(listingDeal && participatesInDeal) && (
-          <section className="glass-panel rounded-card p-md flex items-center justify-between glow-cyan">
-            <div className="flex items-center gap-md min-w-0">
-              <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-secondary/30 relative flex items-center justify-center bg-surface-container-highest">
-                <span className="text-on-surface font-bold">{ownerLabel.charAt(0).toUpperCase()}</span>
-              </div>
-              <div className="min-w-0">
-                <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">{iAmOwner ? t('rental.you') : ownerLabel}</div>
-                <div className="font-label-sm text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
-                  <span className="material-symbols-outlined text-[14px]">task_alt</span>
-                  <span>{t('wallet.profile')}</span>
+          <section className="glass-panel rounded-card p-md flex items-center justify-between glow-cyan gap-3">
+            <div className="flex items-center gap-md min-w-0 flex-1">
+              {ownerProfile ? (
+                <PublicUserAvatar profile={ownerProfile} userId={rental.owner_id} />
+              ) : (
+                <div className="w-10 h-10 rounded-full overflow-hidden border border-outline-variant/40 relative flex items-center justify-center bg-surface-container-highest shrink-0">
+                  <span className="text-on-surface font-bold text-[11px]">{ownerLabel.charAt(0).toUpperCase()}</span>
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">
+                  {iAmOwner ? t('rental.you') : ownerLabel}
+                </div>
+                <div className="font-label-sm text-[11px] text-on-surface-variant flex items-center gap-1 mt-0.5">
+                  <Icon name="task_alt" size={14} className="text-secondary shrink-0" />
+                  <span className="truncate">
+                    {iAmOwner ? t('rental.you') : t('rental.ownerOfListing')}
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <ProfileRatingInline
+                    avg={ownerProfile?.rating_avg}
+                    count={ownerProfile?.rating_count}
+                  />
                 </div>
               </div>
             </div>
@@ -1319,9 +1390,9 @@ export default function RentalDetail() {
               type="button"
               aria-label={t('rental.writeOwner')}
               onClick={onChatClick}
-              className="w-10 h-10 rounded-full bg-surface-container-highest/30 border border-outline-variant/30 hover:bg-surface-container-highest transition-colors flex items-center justify-center text-on-surface disabled:opacity-40"
+              className="w-10 h-10 shrink-0 rounded-full bg-surface-container-highest/30 border border-outline-variant/30 hover:bg-surface-container-highest transition-colors flex items-center justify-center text-on-surface disabled:opacity-40"
             >
-              <span className="material-symbols-outlined text-[20px]">chat_bubble</span>
+              <Icon name="chat_bubble" size={20} />
             </button>
           </section>
         )}
@@ -1430,10 +1501,12 @@ export default function RentalDetail() {
           parseDurationCount(durationText, effectivePeriod),
           effectiveDepositMethod,
         )
-        const showDepositSection = totals.deposit > 0
         const serviceSum = totals.first + totals.delivery
-        const payByCard = rentalPayQuote(serviceSum, totals.holdAmount, totals.holdFee, true)
-        const payBySbp = rentalPayQuote(serviceSum, totals.holdAmount, totals.holdFee, false)
+        const payByCard = rentalPayQuote(serviceSum, 0, 0, true)
+        const payBySbp = rentalPayQuote(serviceSum, 0, 0, false)
+        const serviceFeeCard = Math.round((totals.guestFee + rentalBankPartnerFee(serviceSum, 0, 0, true)) * 100) / 100
+        const serviceFeeSbp = Math.round((totals.guestFee + rentalBankPartnerFee(serviceSum, 0, 0, false)) * 100) / 100
+        const serviceFeeNow = payMethod === 'card' ? serviceFeeCard : serviceFeeSbp
         const payNow = payMethod === 'card' ? payByCard : payBySbp
         const durationMax = effectivePeriod === 'hourly' ? 72 : 365
         const applyDurationText = (raw: string) => {
@@ -1615,15 +1688,23 @@ export default function RentalDetail() {
                         {totals.first.toLocaleString('ru-RU')} ₽
                       </span>
                     </div>
-                    <div className="flex justify-between items-center">
+                    <div className="flex justify-between items-start gap-3">
                       <span className="font-body text-body-md text-on-surface-variant">
                         {t('rental.serviceFee')}
                         <span className="block text-[10px] uppercase tracking-wider mt-0.5 opacity-80">
                           {t('rental.nonRefundable')}
                         </span>
+                        {serviceFeeCard !== serviceFeeSbp && (
+                          <span className="block text-[10px] uppercase tracking-wider mt-0.5 opacity-80">
+                            {t('rental.serviceFeeByRail', {
+                              card: serviceFeeCard.toLocaleString('ru-RU'),
+                              sbp: serviceFeeSbp.toLocaleString('ru-RU'),
+                            })}
+                          </span>
+                        )}
                       </span>
-                      <span className="font-body text-body-md text-on-surface font-bold">
-                        {totals.guestFee.toLocaleString('ru-RU')} ₽
+                      <span className="font-body text-body-md text-on-surface font-bold shrink-0">
+                        {serviceFeeNow.toLocaleString('ru-RU')} ₽
                       </span>
                     </div>
                     {totals.delivery > 0 && (
@@ -1636,70 +1717,22 @@ export default function RentalDetail() {
                     )}
                   </div>
 
-                  {showDepositSection && (
+                  {totals.deposit > 0 && (
                     <div className="space-y-sm border-b border-white/5 pb-md">
-                      <h4 className="font-body text-body-md font-semibold text-on-surface">{t('rental.depositHowTitle')}</h4>
-                      {meta.cashDepositAllowed ? (
-                        <Radio.Group
-                          value={effectiveDepositMethod}
-                          onChange={(v) => setDepositMethod(v as DepositMethod)}
-                        >
-                          <Stack gap="xs">
-                            <Radio
-                              value="platform"
-                              label={
-                                <div>
-                                  <div className="font-bold text-on-surface">{t('rental.depositPlatform')}</div>
-                                  <div className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
-                                    {t('rental.depositCardExplain')}
-                                  </div>
-                                </div>
-                              }
-                            />
-                            <Radio
-                              value="cash"
-                              label={
-                                <div>
-                                  <div className="font-bold text-on-surface">{t('rental.depositCash')}</div>
-                                  <div className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
-                                    {t('rental.depositCashExplain')}
-                                  </div>
-                                </div>
-                              }
-                            />
-                          </Stack>
-                        </Radio.Group>
+                      {totals.nadooOnlyDeposit ? (
+                        <Alert color="yellow" variant="light" title={t('rental.depositNadooOnlyTitle')}>
+                          <Text size="sm">
+                            {t('rental.depositNadooOnlyWarn', {
+                              deposit: totals.deposit.toLocaleString('ru-RU'),
+                              fee: totals.holdFee.toLocaleString('ru-RU'),
+                            })}
+                          </Text>
+                        </Alert>
                       ) : (
                         <p className="text-xs text-on-surface-variant leading-relaxed">
-                          {t('rental.depositCardOnlyOnListing')}
-                        </p>
-                      )}
-
-                      {effectiveDepositMethod === 'platform' ? (
-                        <>
-                          <div className="flex justify-between items-center">
-                            <span className="font-body text-body-md text-on-surface-variant">
-{t('rental.depositHold')}
-                            </span>
-                            <span className="font-body text-body-md text-on-surface font-bold">
-                              {totals.deposit.toLocaleString('ru-RU')} ₽
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="font-body text-body-md text-on-surface-variant">
-{t('rental.holdReservationFee')}
-                              <span className="block text-[10px] uppercase tracking-wider mt-0.5 opacity-80">
-{t('rental.nonRefundable')}
-                              </span>
-                            </span>
-                            <span className="font-body text-body-md text-on-surface font-bold">
-                              {totals.holdFee.toLocaleString('ru-RU')} ₽
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <p className="text-xs text-on-surface-variant leading-relaxed">
-{t('rental.cashDepositHint')}
+                          {t('rental.depositAfterInspectHint', {
+                            deposit: totals.deposit.toLocaleString('ru-RU'),
+                          })}
                         </p>
                       )}
                     </div>
@@ -1712,26 +1745,13 @@ export default function RentalDetail() {
                           {t('rental.totalChargeNow')}
                         </div>
                         <div className="font-inter text-[10px] uppercase font-medium text-secondary mt-0.5 tracking-wider">
-                          {t('rental.chargeBreakdown')}
-                          {effectiveDepositMethod === 'platform' && totals.deposit > 0
-                            ? t('rental.holdFeeExtra')
-                            : ''}
+                          {t('rental.chargeBreakdownPeriodOnly')}
                         </div>
                       </div>
                       <div className="headline text-h2 text-secondary">
                         {payNow.toLocaleString('ru-RU')} ₽
                       </div>
                     </div>
-                    {effectiveDepositMethod === 'cash' && totals.deposit > 0 && (
-                      <div className="flex justify-between items-center pt-1">
-                        <span className="font-body text-body-md text-on-surface-variant">
-                          {t('rental.depositCashOnMeetup')}
-                        </span>
-                        <span className="font-body text-body-md text-on-surface font-bold">
-                          {totals.deposit.toLocaleString('ru-RU')} ₽
-                        </span>
-                      </div>
-                    )}
                   </div>
                 </section>
 
@@ -1749,23 +1769,6 @@ export default function RentalDetail() {
                       <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
                         <div className="flex items-center gap-md">
                           <input
-                            checked={payMethod === 'sbp'}
-                            onChange={() => setPayMethod('sbp')}
-                            className="w-5 h-5"
-                            name="payMethod"
-                            type="radio"
-                          />
-                          <div>
-                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.paySbp')} — {payBySbp.toLocaleString('ru-RU')} ₽</div>
-                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
-                              {t('rental.paySbpHint')}
-                            </div>
-                          </div>
-                        </div>
-                      </label>
-                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
-                        <div className="flex items-center gap-md">
-                          <input
                             checked={payMethod === 'card'}
                             onChange={() => setPayMethod('card')}
                             className="w-5 h-5"
@@ -1776,8 +1779,27 @@ export default function RentalDetail() {
                             <div className="font-body text-body-md text-on-surface font-bold">{t('rental.payCard')} — {payByCard.toLocaleString('ru-RU')} ₽</div>
                             <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
                               {primaryCardLast4
-                                  ? t('rental.payCardHintSaved', { last4: primaryCardLast4 })
-                                  : t('rental.payCardHint')}
+                                ? t('rental.payCardHintSaved', { last4: primaryCardLast4 })
+                                : t('rental.payCardHint')}
+                            </div>
+                          </div>
+                        </div>
+                      </label>
+                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
+                        <div className="flex items-center gap-md">
+                          <input
+                            checked={payMethod === 'sbp'}
+                            onChange={() => setPayMethod('sbp')}
+                            className="w-5 h-5"
+                            name="payMethod"
+                            type="radio"
+                          />
+                          <div>
+                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.paySbp')} — {payBySbp.toLocaleString('ru-RU')} ₽</div>
+                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
+                              {serviceFeeCard !== serviceFeeSbp
+                                ? t('rental.paySbpHintCheaper')
+                                : t('rental.paySbpHint')}
                             </div>
                           </div>
                         </div>
@@ -1834,7 +1856,9 @@ export default function RentalDetail() {
                     onClick={() => void submitBooking()}
                     className="w-full bg-gradient-emerald py-4 rounded-card font-headline text-body-md font-extrabold uppercase tracking-wider text-background shadow-[0_0_25px_rgba(0,236,236,0.3)] transition-all active:scale-[0.98] disabled:opacity-60"
                   >
-                    {bookingLoading ? '...' : t('rental.confirmBooking')}
+                    {bookingLoading
+                      ? (payMethod === 'card' ? 'Резервируем бронь…' : '…')
+                      : t('rental.confirmBooking')}
                   </button>
                 ) : (
                   <Link

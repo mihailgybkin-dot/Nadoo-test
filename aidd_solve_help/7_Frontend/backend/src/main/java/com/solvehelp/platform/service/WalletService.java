@@ -421,6 +421,27 @@ public class WalletService {
     }
 
     /**
+     * Учёт заработка исполнителя по Кубышке (задание): SDPayOut уже ушёл, баланс кошелька не трогаем.
+     */
+    @Transactional
+    public void recordPaygineTaskEarn(UUID executorId, BigDecimal grossRub, UUID dealId, UUID taskListingId) {
+        if (executorId == null || grossRub == null || grossRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        if (alreadyRecorded(dealId, "TASK_EARN")) {
+            return;
+        }
+        BigDecimal[] split = netAndServiceFee(grossRub);
+        walletLedgerService.record(executorId, split[0], "CREDIT", "TASK_EARN",
+                "Вознаграждение по заданию", dealId, taskListingId);
+        if (split[1].compareTo(BigDecimal.ZERO) > 0) {
+            walletLedgerService.record(executorId, split[1], "DEBIT", "SERVICE_FEE",
+                    "Сервисный сбор — задание", dealId, taskListingId);
+            creditPlatformCommission(split[1]);
+        }
+    }
+
+    /**
      * Учёт заработка арендодателя по Кубышке: деньги уже ушли SDPayOut, баланс кошелька не трогаем.
      * Счётчик «Заработано» в ЛК читает CREDIT RENTAL_EARN_* / RENTAL_RENEWAL_EARN.
      */
@@ -824,6 +845,34 @@ public class WalletService {
                 title != null ? title : "Возврат заморозки при отмене аренды", dealId, null, rentalListingId);
         instantPayoutService.payNow(tenantId, release,
                 title != null ? title : "Возврат при отмене аренды", dealId);
+        return true;
+    }
+
+    /**
+     * Долг арендатора за автоотмену «зависшей» брони: баланс может уйти в минус,
+     * пока не погасят (или пока не спишем с привязанной карты отдельно).
+     */
+    @Transactional
+    public boolean recordTenantNoShowDebt(UUID tenantId, BigDecimal penalty,
+                                          UUID dealId, UUID rentalListingId, String title) {
+        if (tenantId == null || penalty == null || penalty.compareTo(BigDecimal.ZERO) <= 0) {
+            return false;
+        }
+        if (alreadyRecorded(dealId, "RENTAL_NO_SHOW_PENALTY")) {
+            return true;
+        }
+        penalty = penalty.setScale(2, RoundingMode.HALF_UP);
+        User u = lockUser(tenantId);
+        if (u == null) {
+            return false;
+        }
+        u.setBalanceRub(nz(u.getBalanceRub()).subtract(penalty));
+        userRepository.save(u);
+        walletLedgerService.record(tenantId, penalty, "DEBIT", "RENTAL_NO_SHOW_PENALTY",
+                title != null ? title : "Штраф за незавершённую бронь", dealId, null, rentalListingId);
+        // alreadyRecorded / platform commission only — баланс арендатора уже уменьшили выше.
+        creditPlatformServiceFee(null, penalty, dealId, rentalListingId,
+                title != null ? title : "Штраф за незавершённую бронь");
         return true;
     }
 

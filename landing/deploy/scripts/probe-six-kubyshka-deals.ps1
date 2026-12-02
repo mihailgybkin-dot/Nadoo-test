@@ -158,10 +158,13 @@ def purchase(sd_ref, amount_kop, uk):
     oid, st, info = register(amount_kop, sd_ref, "NADOO")
     if not oid:
         return "reg-fail " + info
+    fd = ('{"type":1,"customerContact":"nadoohelp@mail.ru","items":[{"itemId":1,"quantity":1,"price":%d,"tax":6,'
+          '"text":"NADOO","paymentMethodType":4,"paymentSubjectType":4}],'
+          '"receiptClose":{"taxationSystem":1,"payments":[{"type":2,"amount":%d}]}}') % (amount_kop, amount_kop)
     form = {
         "sector": sector, "id": oid, "amount": str(amount_kop), "currency": cur,
         "sd_ref": sd_ref, "description": "NADOO", "unique_key": uk,
-        "fiscal_positions": "1;%s;6;NADOO" % amount_kop, "acc_number": acc,
+        "fiscaldata": fd, "acc_number": acc,
         "signature": sig(sector, oid, str(amount_kop), cur, sd_ref, uk),
     }
     st, body = call("POST", "/webapi/b2puser/sd-services/SDPurchase", form)

@@ -94,13 +94,10 @@ try {
         '-R', "${dockerIp}:9443:test.best2pay.net:443",
         "${user}@$($cfg['VPS_HOST'])"
       )
-      # Windows PowerShell 5.1 Start-Process re-splits an argument array on spaces.
-      $argLine = ($sshArgs | ForEach-Object {
-        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-      }) -join ' '
       Write-Host ("{0:HH:mm:ss} Paygine tunnel up: VPS {1}:9443 -> test.best2pay.net:443 (OpenSSH)" -f (Get-Date), $dockerIp)
-      $p = Start-Process -FilePath $ssh -ArgumentList $argLine -PassThru -WindowStyle Hidden -Wait
-      Write-Host ("{0:HH:mm:ss} ssh exited code={1}, reconnecting" -f (Get-Date), $p.ExitCode)
+      # Call operator keeps paths with spaces intact (unlike Start-Process -ArgumentList).
+      & $ssh @sshArgs
+      Write-Host ("{0:HH:mm:ss} ssh exited code={1}, reconnecting" -f (Get-Date), $LASTEXITCODE)
       $backoff = 5
     } catch {
       Write-Host ("{0:HH:mm:ss} tunnel error: {1}" -f (Get-Date), $_.Exception.Message)

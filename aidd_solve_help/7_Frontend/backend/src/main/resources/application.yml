@@ -105,10 +105,11 @@ app:
     dossier-export-key: ${DOSSIER_EXPORT_KEY:}
   rental:
     renewal:
-      poll-ms: 60000
+      # Дожим первой выплаты / продлений — не ждать минуту после актов.
+      poll-ms: 5000
     # Автоотмена просроченной брони без передачи вещи (см. DealsService)
     booking-expiry:
-      poll-ms: 60000
+      poll-ms: 15000
     # Сколько ждать оплату первого шага ЮKassa, пока объявление занято (90с мало для 3DS — 10 мин)
     pending-payment-timeout-seconds: ${RENTAL_PENDING_PAYMENT_TIMEOUT_SECONDS:600}
   escrow:
@@ -134,7 +135,17 @@ app:
       test-sbp-phone: ${PAYGINE_TEST_SBP_PHONE:70115110123}
       # Имитация оплаты SBPTestCase. На живом сервере всегда false, даже если api-url ещё тестовый.
       sbp-simulate-enabled: ${PAYGINE_SBP_SIMULATE_ENABLED:false}
+      # На test Debit/ACS без браузера не даёт AUTHORIZED. После успешного Register —
+      # Anna 23.11.2026: на тесте живой Debit→Complete; simulate=false. Откат: =true
+      test-card-hold-simulate: ${PAYGINE_TEST_CARD_HOLD_SIMULATE:false}
       platform-account: ${PAYGINE_PLATFORM_ACCOUNT:}
+      # SDPurchase чек: только fiscaldata (Anna). fiscal_positions на Purchase не шлём.
+      purchase-fiscal-mode: ${PAYGINE_PURCHASE_FISCAL_MODE:fiscaldata}
+      purchase-fiscal-legacy-fallback: ${PAYGINE_PURCHASE_FISCAL_LEGACY_FALLBACK:true}
+      # Возврат: sd_reverse (Anna) | piggy_payout. Откат: PAYGINE_REFUND_MODE=piggy_payout
+      refund-mode: ${PAYGINE_REFUND_MODE:sd_reverse}
+      # После SDReverse (с fiscaldata) — SDPayOut, если Reverse 217/296/туннель.
+      refund-piggy-fallback: ${PAYGINE_REFUND_PIGGY_FALLBACK:true}
   payment:
     enabled: ${PAYMENT_ENABLED:true}
     # Stub-режим платежей (имитация без провайдера) — ТОЛЬКО dev-профиль (application-dev.yml).

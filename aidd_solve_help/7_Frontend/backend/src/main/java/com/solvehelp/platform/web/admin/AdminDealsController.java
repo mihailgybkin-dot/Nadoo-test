@@ -45,15 +45,13 @@ public class AdminDealsController {
         if (adminId == null) return ResponseEntity.status(401).build();
         String refund = body != null ? body.get("refund") : "full";
         String reason = body != null ? body.get("reason") : "";
-        return adminDealsService.adminCancel(adminId, id, refund, reason)
-                .map(d -> ResponseEntity.ok(AdminDealMapper.toDetail(d)))
-                .orElse(ResponseEntity.badRequest().body(Map.of(
-                        "message", "Не удалось отменить сделку. Укажите reason; проверьте статус.")));
+        Map<String, Object> r = adminDealsService.adminCancel(adminId, id, refund, reason);
+        return Boolean.TRUE.equals(r.get("ok")) ? ResponseEntity.ok(r) : ResponseEntity.badRequest().body(r);
     }
 
     /**
-     * Приоритетная выплата поддержки: landlord_period | landlord_delivery | landlord_due | tenant_leftover.
-     * Обходит backoff Кубышки, не списывает залог.
+     * Приоритетная выплата: landlord_period | landlord_delivery | landlord_due |
+     * tenant_leftover | tenant_full (весь остаток Кубышки, включая залог).
      */
     @PostMapping("/{id}/force-payout")
     public ResponseEntity<Map<String, Object>> forcePayout(@AuthenticationPrincipal UUID adminId,
@@ -72,10 +70,8 @@ public class AdminDealsController {
                                                         @RequestBody Map<String, String> body) {
         if (adminId == null) return ResponseEntity.status(401).build();
         String reason = body != null ? body.get("reason") : "";
-        return adminDealsService.adminComplete(adminId, id, reason)
-                .map(d -> ResponseEntity.ok(AdminDealMapper.toDetail(d)))
-                .orElse(ResponseEntity.badRequest().body(Map.of(
-                        "message", "Не удалось завершить сделку. Укажите reason и проверьте тип/статус.")));
+        Map<String, Object> r = adminDealsService.adminComplete(adminId, id, reason);
+        return Boolean.TRUE.equals(r.get("ok")) ? ResponseEntity.ok(r) : ResponseEntity.badRequest().body(r);
     }
 
     /**

@@ -347,20 +347,26 @@ public class SupportInboxService {
             }
             case "cancel_deal_full" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.adminCancel(adminId, inc.getDealId(), "full", comment).isPresent();
+                Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "full", comment);
+                ok = Boolean.TRUE.equals(cancel.get("ok"));
                 summary = "Сделка отменена с полным возвратом";
+                result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "cancel_deal_deposit_only" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.adminCancel(adminId, inc.getDealId(), "deposit_only", comment).isPresent();
+                Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "deposit_only", comment);
+                ok = Boolean.TRUE.equals(cancel.get("ok"));
                 summary = "Сделка отменена, возврат только залога";
+                result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "cancel_deal_none" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.adminCancel(adminId, inc.getDealId(), "none", comment).isPresent();
+                Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "none", comment);
+                ok = Boolean.TRUE.equals(cancel.get("ok"));
                 summary = "Сделка отменена без возврата";
+                result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "pause_payouts_both" -> {

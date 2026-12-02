@@ -18,6 +18,8 @@ ENV VITE_VKID_REDIRECT_URL=$VITE_VKID_REDIRECT_URL
 
 COPY package.json package-lock.json* ./
 RUN npm install
+# CACHEBUST из deploy-скрипта сбрасывает слой COPY, если BuildKit иначе кэширует исходники.
+ARG CACHEBUST=1
 COPY . .
 # VITE_2GIS_KEY — основное имя; старое VITE_2GIS_MAPS_API_KEY остаётся запасным, без значения в репозитории.
 RUN if [ -z "$VITE_2GIS_MAPS_API_KEY" ]; then export VITE_2GIS_MAPS_API_KEY="$VITE_2GIS_KEY"; fi; npm run build

@@ -411,17 +411,29 @@ public class NotificationService {
         }
     }
 
-    /** Бесплатная бронь истекла без передачи вещи — сделка автоотменена, заморозка возвращена арендатору. */
+    /** Бесплатная бронь истекла без передачи вещи — сделка автоотменена. */
     @Transactional
     public void notifyRentalBookingExpired(UUID tenantId, UUID landlordId, UUID dealId, UUID rentalListingId,
                                            String listingTitle) {
+        notifyRentalBookingExpired(tenantId, landlordId, dealId, rentalListingId, listingTitle, null);
+    }
+
+    @Transactional
+    public void notifyRentalBookingExpired(UUID tenantId, UUID landlordId, UUID dealId, UUID rentalListingId,
+                                           String listingTitle, java.math.BigDecimal tenantPenaltyRub) {
         String title = listingTitle != null && !listingTitle.isBlank() ? listingTitle : "Объявление";
         String payload = String.format("{\"deal_id\":\"%s\",\"rental_listing_id\":\"%s\"}", dealId, rentalListingId);
+        boolean withPenalty = tenantPenaltyRub != null && tenantPenaltyRub.compareTo(java.math.BigDecimal.ZERO) > 0;
+        String tenantBody = withPenalty
+                ? ("Время брони истекло без завершения сделки. Начислен штраф "
+                + tenantPenaltyRub.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+                + " ₽ (списание с карты или долг). " + title)
+                : ("Время брони истекло, вещь не была передана. Заморозка возвращена на баланс. " + title);
         persist(AppNotification.builder()
                 .userId(tenantId)
                 .type("rental_booking_expired")
                 .title("Бронь отменена автоматически")
-                .body("Время брони истекло, вещь не была передана. Заморозка возвращена на баланс. " + title)
+                .body(tenantBody)
                 .payloadJson(payload)
                 .build());
         if (landlordId != null) {

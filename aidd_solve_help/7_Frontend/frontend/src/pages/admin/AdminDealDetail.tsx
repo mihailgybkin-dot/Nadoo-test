@@ -19,16 +19,18 @@ type ConfirmAction =
   | 'force_delivery'
   | 'force_due'
   | 'force_tenant'
+  | 'force_tenant_full'
   | null
 
 const FORCE_TARGETS: Record<
-  'force_period' | 'force_delivery' | 'force_due' | 'force_tenant',
-  'landlord_period' | 'landlord_delivery' | 'landlord_due' | 'tenant_leftover'
+  'force_period' | 'force_delivery' | 'force_due' | 'force_tenant' | 'force_tenant_full',
+  'landlord_period' | 'landlord_delivery' | 'landlord_due' | 'tenant_leftover' | 'tenant_full'
 > = {
   force_period: 'landlord_period',
   force_delivery: 'landlord_delivery',
   force_due: 'landlord_due',
   force_tenant: 'tenant_leftover',
+  force_tenant_full: 'tenant_full',
 }
 
 type DepositClaim = {
@@ -203,8 +205,8 @@ export default function AdminDealDetail() {
     setMessage('')
     try {
       if (confirm === 'complete') {
-        await adminApi.completeDeal(dealId, reason.trim())
-        setMessage(t('admin.dealCompleted'))
+        const res = await adminApi.completeDeal(dealId, reason.trim())
+        setMessage(asString(res.message) || t('admin.dealCompleted'))
       } else if (confirm in FORCE_TARGETS) {
         const res = await adminApi.forcePayout(
           dealId,
@@ -224,8 +226,8 @@ export default function AdminDealDetail() {
       } else {
         const refund =
           confirm === 'cancel_full' ? 'full' : confirm === 'cancel_deposit' ? 'deposit_only' : 'none'
-        await adminApi.cancelDeal(dealId, refund, reason.trim())
-        setMessage(t('admin.dealCancelled'))
+        const res = await adminApi.cancelDeal(dealId, refund, reason.trim())
+        setMessage(asString(res.message) || t('admin.dealCancelled'))
       }
       setConfirm(null)
       setReason('')
@@ -439,38 +441,47 @@ export default function AdminDealDetail() {
           {asString(data.last_paygine_error) && (
             <p className="text-xs text-red-300">{asString(data.last_paygine_error)}</p>
           )}
-          {status !== 'cancelled' && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
-                onClick={() => setConfirm('force_due')}
-              >
-                {t('admin.forcePayoutDue')}
-              </button>
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
-                onClick={() => setConfirm('force_period')}
-              >
-                {t('admin.forcePayoutPeriod')}
-              </button>
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm"
-                onClick={() => setConfirm('force_delivery')}
-              >
-                {t('admin.forcePayoutDelivery')}
-              </button>
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-200 text-sm"
-                onClick={() => setConfirm('force_tenant')}
-              >
-                {t('admin.forceRefundTenant')}
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {status !== 'cancelled' && status !== 'completed' && (
+              <>
+                <button
+                  type="button"
+                  className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
+                  onClick={() => setConfirm('force_due')}
+                >
+                  {t('admin.forcePayoutDue')}
+                </button>
+                <button
+                  type="button"
+                  className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
+                  onClick={() => setConfirm('force_period')}
+                >
+                  {t('admin.forcePayoutPeriod')}
+                </button>
+                <button
+                  type="button"
+                  className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm"
+                  onClick={() => setConfirm('force_delivery')}
+                >
+                  {t('admin.forcePayoutDelivery')}
+                </button>
+                <button
+                  type="button"
+                  className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-200 text-sm"
+                  onClick={() => setConfirm('force_tenant')}
+                >
+                  {t('admin.forceRefundTenant')}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl border border-red-500/50 text-red-200 text-sm font-semibold"
+              onClick={() => setConfirm('force_tenant_full')}
+            >
+              {t('admin.forceRefundTenantFull')}
+            </button>
+          </div>
         </div>
       )}
 
@@ -688,6 +699,8 @@ export default function AdminDealDetail() {
                           ? t('admin.forcePayoutDelivery')
                           : confirm === 'force_tenant'
                             ? t('admin.forceRefundTenant')
+                            : confirm === 'force_tenant_full'
+                              ? t('admin.forceRefundTenantFull')
                     : t('admin.actionCancel')
         }
         size="md"

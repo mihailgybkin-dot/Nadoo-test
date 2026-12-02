@@ -8,6 +8,8 @@ RUN for i in 1 2 3; do \
         -Dmaven.wagon.http.pool=false && break; \
       echo "mvn go-offline failed, retry $i" && sleep 7; \
     done || true
+# CACHEBUST из deploy-скрипта сбрасывает слой COPY, если BuildKit иначе кэширует src.
+ARG CACHEBUST=1
 COPY src ./src
 RUN for i in 1 2 3 4 5 6 7 8 9 10; do \
       mvn package -B -DskipTests -Dmaven.test.skip=true -Dhttps.protocols=TLSv1.2 \

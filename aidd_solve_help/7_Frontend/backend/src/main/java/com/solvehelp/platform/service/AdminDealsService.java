@@ -232,8 +232,9 @@ public class AdminDealsService {
     }
 
     /**
-     * Приоритетная выплата поддержки: обходит backoff и акты, не трогает залог.
-     * target: landlord_period | landlord_delivery | landlord_due | tenant_leftover
+     * Приоритетная выплата поддержки: обходит backoff и акты.
+     * target: landlord_period | landlord_delivery | landlord_due | tenant_leftover | tenant_full
+     * tenant_full — весь живой остаток Кубышки (включая залог); высший приоритет админки.
      */
     @Transactional
     public Map<String, Object> forcePayout(UUID adminId, UUID dealId, String target, String reason) {
@@ -245,7 +246,8 @@ public class AdminDealsService {
             return out;
         }
         String tgt = target != null ? target.trim().toLowerCase() : "";
-        if (!List.of("landlord_period", "landlord_delivery", "landlord_due", "tenant_leftover").contains(tgt)) {
+        if (!List.of("landlord_period", "landlord_delivery", "landlord_due",
+                "tenant_leftover", "tenant_full").contains(tgt)) {
             out.put("ok", false);
             out.put("error", "unknown_target");
             out.put("message", "Неизвестный тип выплаты.");
@@ -258,7 +260,7 @@ public class AdminDealsService {
             out.put("message", "Принудительная выплата доступна только для аренды.");
             return out;
         }
-        if ("cancelled".equals(d.getStatus())) {
+        if ("cancelled".equals(d.getStatus()) && !"tenant_full".equals(tgt)) {
             out.put("ok", false);
             out.put("error", "cancelled");
             out.put("message", "Сделка отменена — выплаты недоступны.");
@@ -267,7 +269,19 @@ public class AdminDealsService {
         String why = reason.trim();
         boolean ok;
         BigDecimal moved = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        if ("tenant_leftover".equals(tgt)) {
+        if ("tenant_full".equals(tgt)) {
+            escrowPaymentService.preparePaygineSplit(d.getId(), true);
+            Optional<BigDecimal> live = escrowPaymentService.livePiggyBalanceRub(d.getId());
+            moved = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0)
+                    .orElse(nz(escrowPaymentService.escrowRemainingRub(d.getId())))
+                    .setScale(2, RoundingMode.HALF_UP);
+            ok = escrowPaymentService.refundFullPiggyToTenantPriority(
+                    d.getId(), "Поддержка: полный возврат Кубышки — " + why);
+            if (ok && moved.compareTo(BigDecimal.ZERO) > 0) {
+                d.setDepositHoldStatus("refunded");
+                dealRepository.save(d);
+            }
+        } else if ("tenant_leftover".equals(tgt)) {
             BigDecimal leftover = tenantLeftoverAmount(d);
             ok = payoutTenantLeftover(d, leftover, why);
             if (ok) {
@@ -282,21 +296,24 @@ public class AdminDealsService {
         out.put("ok", ok);
         out.put("target", tgt);
         out.put("amount_rub", moved.toPlainString());
-        out.putAll(moneySnapshot(d));
+        out.putAll(moneySnapshot(dealRepository.findById(dealId).orElse(d)));
         if (ok) {
             out.put("message", switch (tgt) {
                 case "landlord_delivery" -> "Доставка перечислена арендодателю.";
                 case "tenant_leftover" -> "Остаток аренды (без залога) возвращён арендатору.";
+                case "tenant_full" -> "Весь остаток Кубышки (включая залог) возвращён арендатору.";
                 default -> "Выплата арендодателю выполнена. Залог в резерве не тронут.";
             });
-            adminAuditService.log(adminId, "force_payout_" + tgt, dealId, d.getLandlordId(), moved, why, null);
+            adminAuditService.log(adminId, "force_payout_" + tgt, dealId,
+                    "tenant_full".equals(tgt) || "tenant_leftover".equals(tgt) ? d.getTenantId() : d.getLandlordId(),
+                    moved, why, null);
         } else {
             String paygine = escrowPaymentService.lastPaygineError();
             out.put("error", "payout_failed");
             out.put("paygine_error", paygine != null ? paygine : "");
             out.put("message", paygine != null && !paygine.isBlank()
                     ? "Не удалось выплатить: " + paygine
-                    : "Не удалось выплатить. Проверьте карту получателя и остаток резерва (залог не списывается).");
+                    : "Не удалось выплатить. Проверьте карту получателя, туннель B2P и остаток Кубышки.");
         }
         return out;
     }
@@ -416,39 +433,82 @@ public class AdminDealsService {
         return remaining.setScale(2, RoundingMode.HALF_UP);
     }
 
+    /**
+     * Админ-отмена. На Paygine деньги двигаются реально; при сбое возврата сделка НЕ закрывается.
+     */
     @Transactional
-    public Optional<Deal> adminCancel(UUID adminId, UUID dealId, String refund, String reason) {
+    public Map<String, Object> adminCancel(UUID adminId, UUID dealId, String refund, String reason) {
+        Map<String, Object> out = new LinkedHashMap<>();
         if (reason == null || reason.trim().isEmpty()) {
-            return Optional.empty();
+            out.put("ok", false);
+            out.put("error", "reason_required");
+            out.put("message", "Укажите причину.");
+            return out;
         }
         Deal d = dealRepository.findById(dealId).orElse(null);
         if (d == null || "cancelled".equals(d.getStatus()) || "completed".equals(d.getStatus())) {
-            return Optional.empty();
+            out.put("ok", false);
+            out.put("error", "bad_status");
+            out.put("message", "Сделка не найдена или уже закрыта.");
+            return out;
         }
         String refundMode = refund != null ? refund.trim().toLowerCase() : "full";
         BigDecimal amountMoved = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         if ("rental".equals(d.getDealType())) {
-            BigDecimal frozenRemaining = rentalFrozenRemaining(d);
-            if (!"none".equals(refundMode) && frozenRemaining.compareTo(BigDecimal.ZERO) > 0) {
-                escrowPaymentService.refundHeldEscrow(d.getId(), frozenRemaining, "Админ: " + reason);
-            }
-            BigDecimal deposit = nz(d.getEscrowDepositRub()).min(frozenRemaining);
-            if ("none".equals(refundMode)) {
-                // no refund
-            } else if ("deposit_only".equals(refundMode)) {
-                if (d.getTenantId() != null && deposit.compareTo(BigDecimal.ZERO) > 0) {
-                    walletService.releaseRentalDepositToTenant(
-                            d.getTenantId(), deposit, d.getId(), d.getRentalListingId(),
-                            "Админ: возврат залога — " + reason);
-                    amountMoved = deposit;
-                }
-            } else {
-                if (d.getTenantId() != null && frozenRemaining.compareTo(BigDecimal.ZERO) > 0) {
-                    walletService.releaseRentalEscrowFullRefundToTenant(
-                            d.getTenantId(), frozenRemaining, d.getId(), d.getRentalListingId(),
-                            "Админ: возврат остатка заморозки — " + reason);
-                    amountMoved = frozenRemaining;
+            if (!"none".equals(refundMode)) {
+                escrowPaymentService.preparePaygineSplit(d.getId(), true);
+                boolean paygine = RentalCardPaymentService.isPaygineRail(d.getPaymentRail());
+                if (paygine) {
+                    boolean refundOk;
+                    if ("deposit_only".equals(refundMode)) {
+                        BigDecimal deposit = nz(d.getEscrowDepositRub());
+                        refundOk = deposit.compareTo(BigDecimal.ZERO) <= 0
+                                || escrowPaymentService.refundHeldEscrowPriority(
+                                d.getId(), deposit, "Админ: возврат залога — " + reason,
+                                PaygineKubyshkaEscrowProvider.uniqueKey(d.getId(), "ade"));
+                        amountMoved = deposit;
+                    } else {
+                        Optional<BigDecimal> live = escrowPaymentService.livePiggyBalanceRub(d.getId());
+                        BigDecimal toRefund = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0)
+                                .orElse(rentalFrozenRemaining(d));
+                        // При полной отмене сборы площадки не возвращаем, если ещё не списаны с копилки.
+                        BigDecimal keep = escrowPaymentService.platformKeepOnCancelRub(d);
+                        toRefund = toRefund.subtract(keep).max(BigDecimal.ZERO)
+                                .setScale(2, RoundingMode.HALF_UP);
+                        refundOk = toRefund.compareTo(BigDecimal.ZERO) <= 0
+                                || escrowPaymentService.refundHeldEscrowPriority(
+                                d.getId(), toRefund, "Админ: полный возврат — " + reason,
+                                PaygineKubyshkaEscrowProvider.uniqueKey(d.getId(), "adc"));
+                        amountMoved = toRefund;
+                    }
+                    if (!refundOk) {
+                        String paygineErr = escrowPaymentService.lastPaygineError();
+                        out.put("ok", false);
+                        out.put("error", "refund_failed");
+                        out.put("paygine_error", paygineErr != null ? paygineErr : "");
+                        out.put("message", paygineErr != null && !paygineErr.isBlank()
+                                ? "Возврат не прошёл, сделка не отменена: " + paygineErr
+                                : "Возврат не прошёл (туннель/карта). Сделка не отменена.");
+                        out.putAll(moneySnapshot(d));
+                        return out;
+                    }
+                } else {
+                    BigDecimal frozenRemaining = rentalFrozenRemaining(d);
+                    BigDecimal deposit = nz(d.getEscrowDepositRub()).min(frozenRemaining);
+                    if ("deposit_only".equals(refundMode)) {
+                        if (d.getTenantId() != null && deposit.compareTo(BigDecimal.ZERO) > 0) {
+                            walletService.releaseRentalDepositToTenant(
+                                    d.getTenantId(), deposit, d.getId(), d.getRentalListingId(),
+                                    "Админ: возврат залога — " + reason);
+                            amountMoved = deposit;
+                        }
+                    } else if (d.getTenantId() != null && frozenRemaining.compareTo(BigDecimal.ZERO) > 0) {
+                        walletService.releaseRentalEscrowFullRefundToTenant(
+                                d.getTenantId(), frozenRemaining, d.getId(), d.getRentalListingId(),
+                                "Админ: возврат остатка заморозки — " + reason);
+                        amountMoved = frozenRemaining;
+                    }
                 }
             }
         } else if ("task".equals(d.getDealType()) && d.getCustomerId() != null && d.getTaskListingId() != null) {
@@ -468,80 +528,171 @@ public class AdminDealsService {
         d.setCompletedAt(Instant.now());
         Deal saved = dealRepository.save(d);
         adminAuditService.log(adminId, "deal_cancel_" + refundMode, dealId, null, amountMoved, reason, null);
-        return Optional.of(saved);
+        out.put("ok", true);
+        out.put("message", "Сделка отменена" + (amountMoved.compareTo(BigDecimal.ZERO) > 0
+                ? (", возврат " + amountMoved.toPlainString() + " ₽") : ""));
+        out.put("amount_rub", amountMoved.toPlainString());
+        out.put("deal", AdminDealMapper.toDetail(saved));
+        return out;
     }
 
+    /**
+     * Принудительное завершение. Админка всегда закрывает статус.
+     * Деньги — best-effort: сбои Paygine пишем в {@code warnings}, сделку не блокируем.
+     */
     @Transactional
-    public Optional<Deal> adminComplete(UUID adminId, UUID dealId, String reason) {
+    public Map<String, Object> adminComplete(UUID adminId, UUID dealId, String reason) {
+        Map<String, Object> out = new LinkedHashMap<>();
         if (reason == null || reason.trim().isEmpty()) {
-            return Optional.empty();
+            out.put("ok", false);
+            out.put("error", "reason_required");
+            out.put("message", "Укажите причину.");
+            return out;
         }
         Deal d = dealRepository.findById(dealId).orElse(null);
         if (d == null || "cancelled".equals(d.getStatus()) || "completed".equals(d.getStatus())) {
-            return Optional.empty();
+            out.put("ok", false);
+            out.put("error", "bad_status");
+            out.put("message", "Сделка не найдена или уже закрыта.");
+            return out;
         }
+        List<String> warnings = new ArrayList<>();
         if ("task".equals(d.getDealType()) && d.getCustomerId() != null) {
+            if (d.getExecutorId() == null) {
+                out.put("ok", false);
+                out.put("error", "no_executor");
+                out.put("message", "У задания нет исполнителя — завершить с выплатой нельзя.");
+                return out;
+            }
             if (!"pending_payment".equals(d.getStatus())) {
                 d.setStatus("pending_payment");
                 dealRepository.save(d);
             }
             DealsService.TaskDealCompletionResult r = dealsService.completeTaskDeal(dealId, d.getCustomerId());
             if (r != DealsService.TaskDealCompletionResult.SUCCESS) {
-                return Optional.empty();
+                String paygineErr = escrowPaymentService.lastPaygineError();
+                String moneyNote = r == DealsService.TaskDealCompletionResult.INSUFFICIENT_FUNDS
+                        ? (paygineErr != null && !paygineErr.isBlank()
+                        ? "Выплата исполнителю не прошла: " + paygineErr
+                        : "Недостаточно средств на эскроу/балансе для выплаты исполнителю.")
+                        : "Штатное завершение задачи не прошло — статус закрыт принудительно.";
+                warnings.add(moneyNote);
+                Deal force = dealRepository.findById(dealId).orElse(d);
+                force.setStatus("completed");
+                force.setCompletedAt(Instant.now());
+                Deal saved = dealRepository.save(force);
+                adminAuditService.log(adminId, "deal_complete_forced", dealId, d.getCustomerId(), null, reason, null);
+                out.put("ok", true);
+                out.put("forced", true);
+                out.put("warnings", warnings);
+                out.put("paygine_error", paygineErr != null ? paygineErr : "");
+                out.put("message", "Сделка завершена принудительно. Внимание: " + moneyNote);
+                out.put("deal", AdminDealMapper.toDetail(saved));
+                return out;
             }
             Deal saved = dealRepository.findById(dealId).orElse(d);
             adminAuditService.log(adminId, "deal_complete", dealId, d.getCustomerId(), null, reason, null);
-            return Optional.of(saved);
+            out.put("ok", true);
+            out.put("message", "Сделка завершена.");
+            out.put("deal", AdminDealMapper.toDetail(saved));
+            return out;
         }
-        if ("rental".equals(d.getDealType())) {
-            BigDecimal paidOut = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-            boolean landlordDuePending = false;
-            if (d.getTenantId() != null && d.getLandlordId() != null) {
-                boolean due = !d.isFirstPeriodPaidToLandlord()
-                        || (!d.isDeliveryFeePaidToLandlord() && nz(d.getDeliveryFeeRub()).compareTo(BigDecimal.ZERO) > 0);
-                if (due) {
-                    PayoutMoved r = payoutLandlordTarget(d, "landlord_due", reason);
-                    // Поддержка должна уметь закрывать сделку даже при сбое выплаты:
-                    // долг арендодателя остаётся в Кубышке, добить можно «Принудительной выплатой».
-                    landlordDuePending = !r.ok();
-                    paidOut = r.moved();
-                    d = dealRepository.findById(dealId).orElse(d);
-                }
-                if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
-                    if (!landlordDuePending) {
-                        escrowPaymentService.capturePayginePlatformFees(d);
-                        Optional<BigDecimal> live = escrowPaymentService.livePiggyBalanceRub(d.getId());
-                        BigDecimal leftover = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0)
-                                .orElse(nz(escrowPaymentService.escrowRemainingRub(d.getId())));
-                        leftover = leftover.subtract(nz(escrowPaymentService.platformFeesDueRub(d)))
-                                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
-                        if (leftover.compareTo(BigDecimal.ZERO) > 0) {
-                            escrowPaymentService.refundHeldEscrowPriority(
-                                    d.getId(), leftover, "Админ: возврат остатка Кубышки при завершении — " + reason,
-                                    PaygineKubyshkaEscrowProvider.uniqueKey(d.getId(), "adc"));
-                        }
+        if (!"rental".equals(d.getDealType())) {
+            out.put("ok", false);
+            out.put("error", "unsupported");
+            out.put("message", "Неизвестный тип сделки.");
+            return out;
+        }
+        BigDecimal paidOut = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        if (d.getTenantId() != null && d.getLandlordId() != null) {
+            boolean due = !d.isFirstPeriodPaidToLandlord()
+                    || (!d.isDeliveryFeePaidToLandlord() && nz(d.getDeliveryFeeRub()).compareTo(BigDecimal.ZERO) > 0);
+            if (due) {
+                PayoutMoved r = payoutLandlordTarget(d, "landlord_due", reason);
+                if (!r.ok()) {
+                    String paygineErr = escrowPaymentService.lastPaygineError();
+                    warnings.add(paygineErr != null && !paygineErr.isBlank()
+                            ? "Выплата арендодателю не прошла: " + paygineErr
+                            : "Выплата арендодателю не прошла — деньги могли остаться в Кубышке.");
+                    if (paygineErr != null && !paygineErr.isBlank()) {
+                        out.put("paygine_error", paygineErr);
                     }
-                    // При невыплаченном долге остаток НЕ возвращаем арендатору,
-                    // иначе деньги арендодателя уйдут не туда.
                 } else {
+                    paidOut = r.moved();
+                }
+                d = dealRepository.findById(dealId).orElse(d);
+            }
+            if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+                if (!escrowPaymentService.capturePayginePlatformFees(d)) {
+                    String paygineErr = escrowPaymentService.lastPaygineError();
+                    warnings.add(paygineErr != null && !paygineErr.isBlank()
+                            ? "Списание комиссии Nadoo не прошло: " + paygineErr
+                            : "Списание комиссии Nadoo не прошло.");
+                    if (paygineErr != null && !paygineErr.isBlank()) {
+                        out.put("paygine_error", paygineErr);
+                    }
+                }
+                Optional<BigDecimal> live = escrowPaymentService.livePiggyBalanceRub(d.getId());
+                BigDecimal leftover = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0)
+                        .orElse(nz(escrowPaymentService.escrowRemainingRub(d.getId())));
+                leftover = leftover.subtract(nz(escrowPaymentService.platformFeesDueRub(d)))
+                        .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+                if (leftover.compareTo(BigDecimal.ZERO) > 0) {
+                    boolean refundOk = escrowPaymentService.refundHeldEscrowPriority(
+                            d.getId(), leftover, "Админ: возврат остатка Кубышки при завершении — " + reason,
+                            PaygineKubyshkaEscrowProvider.uniqueKey(d.getId(), "adc"));
+                    if (!refundOk) {
+                        String paygineErr = escrowPaymentService.lastPaygineError();
+                        warnings.add(paygineErr != null && !paygineErr.isBlank()
+                                ? "Возврат арендатору не прошёл: " + paygineErr
+                                : "Возврат арендатору не прошёл.");
+                        if (paygineErr != null && !paygineErr.isBlank()) {
+                            out.put("paygine_error", paygineErr);
+                        }
+                        out.put("amount_rub", leftover.toPlainString());
+                    } else {
+                        Optional<BigDecimal> after = escrowPaymentService.livePiggyBalanceRub(d.getId());
+                        if (after.isPresent() && after.get().compareTo(new BigDecimal("1.00")) > 0) {
+                            BigDecimal feesLeft = nz(escrowPaymentService.platformFeesDueRub(d));
+                            if (after.get().subtract(feesLeft).compareTo(new BigDecimal("1.00")) > 0) {
+                                warnings.add("В Кубышке ещё " + after.get().toPlainString()
+                                        + " ₽ — при необходимости нажмите «Вернуть ВСЮ Кубышку».");
+                            }
+                        }
+                        paidOut = paidOut.add(leftover);
+                    }
+                }
+            } else {
                 BigDecimal deposit = nz(d.getEscrowDepositRub());
                 if (deposit.compareTo(BigDecimal.ZERO) > 0) {
                     walletService.releaseRentalDepositToTenant(
                             d.getTenantId(), deposit, d.getId(), d.getRentalListingId(),
                             "Админ: возврат залога при завершении — " + reason);
-                    }
                 }
             }
-            d.setStatus("completed");
-            d.setCompletedAt(Instant.now());
-            d.setRentalNextChargeAt(null);
-            Deal saved = dealRepository.save(d);
-            adminAuditService.log(adminId,
-                    landlordDuePending ? "deal_complete_rental_payout_pending" : "deal_complete_rental",
-                    dealId, d.getTenantId(), paidOut, reason, null);
-            return Optional.of(saved);
         }
-        return Optional.empty();
+        d.setStatus("completed");
+        d.setCompletedAt(Instant.now());
+        d.setRentalNextChargeAt(null);
+        if (d.getDepositHoldStatus() != null
+                && !"succeeded".equalsIgnoreCase(d.getDepositHoldStatus())
+                && !"captured".equalsIgnoreCase(d.getDepositHoldStatus())) {
+            d.setDepositHoldStatus("cancelled");
+        }
+        Deal saved = dealRepository.save(d);
+        adminAuditService.log(adminId, "deal_complete_rental", dealId, d.getTenantId(), paidOut, reason, null);
+        out.put("ok", true);
+        out.put("amount_rub", paidOut.toPlainString());
+        out.put("deal", AdminDealMapper.toDetail(saved));
+        out.putAll(moneySnapshot(saved));
+        if (!warnings.isEmpty()) {
+            out.put("forced", true);
+            out.put("warnings", warnings);
+            out.put("message", "Сделка завершена принудительно. Внимание: " + String.join(" ", warnings));
+        } else {
+            out.put("message", "Сделка завершена, деньги переведены.");
+        }
+        return out;
     }
 
     /**

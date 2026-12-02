@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -37,11 +37,14 @@ import { mediaSrcForDisplay, listingPreviewUrl, listingPublicBlurb, type Listing
 import { RentalCounterpartySection } from '../components/RentalCounterpartySection'
 import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/RentalHandoverPanel'
 import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
+import { isPaygineSbpTestDeal } from '../lib/paygineSbpTest'
+import {
+  clearPaygineDebitOpened,
+  openPaygineDebitOnce,
+  wasPaygineDebitOpened,
+} from '../lib/paygineDebitOnce'
+import { stripLeadingCityRepeats } from '../lib/addressFormat'
 import { TaskSupportLinks } from '../lib/taskSupport'
-
-const PaygineSbpTestPanel = lazy(() =>
-  import('../components/PaygineSbpTestPanel').then((m) => ({ default: m.PaygineSbpTestPanel })),
-)
 
 
 
@@ -139,7 +142,8 @@ export default function ActiveRental() {
   const [abandonBusy, setAbandonBusy] = useState(false)
   const [payCheckMsg, setPayCheckMsg] = useState('')
   const [payFailed, setPayFailed] = useState(false)
-  const [payAgainBusy, setPayAgainBusy] = useState(false)
+  const [bookingBusy, setBookingBusy] = useState<'arrival' | 'extend' | null>(null)
+  const autoPayStarted = useRef(false)
 
 
 
@@ -193,33 +197,164 @@ export default function ActiveRental() {
 
 
   useEffect(() => {
-    if (searchParams.get('escrow') === 'fail') setPayFailed(true)
+    if (searchParams.get('escrow') === 'fail' || searchParams.get('deposit') === 'fail') {
+      setPayFailed(true)
+    }
   }, [searchParams])
+
+  const sameUuid = (a?: string | null, b?: string | null) => {
+    const x = (a ?? '').replace(/-/g, '').trim().toLowerCase()
+    const y = (b ?? '').replace(/-/g, '').trim().toLowerCase()
+    return x.length >= 32 && y.length >= 32 && x === y
+  }
+
+  // Тихо дожимаем оплату. Не открываем CVV-форму по кругу после возврата с B2P.
+  // Тестовый СБП: бэкенд сам Register→SDPayInSBP→SBPTestCase; UI банков не открываем.
+  useEffect(() => {
+    if (!dealId || !deal || !meId) return
+    const st = (deal.status ?? '').trim().toLowerCase()
+    if (st !== 'pending_escrow' && st !== 'pending_payment') return
+    if (!sameUuid(meId, deal.tenant_id)) return
+    if (autoPayStarted.current) return
+    const escrowQ = searchParams.get('escrow')
+    if (escrowQ === 'done' || searchParams.get('deposit') === 'done') return
+    if (isPaygineSbpTestDeal(deal)) {
+      autoPayStarted.current = true
+      void api.post<{ charged?: boolean }>(`/v1/deals/${dealId}/escrow/pay`, {})
+        .then(async (res) => {
+          if (res.charged) clearPaygineDebitOpened(dealId)
+          try {
+            const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+            setDeal(d)
+          } catch { /* poll */ }
+        })
+        .catch((e) => setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentInitFail')))
+      return
+    }
+    // После fail — сбросить one-shot и дать CVV снова; иначе только poll уже открытой формы.
+    if (escrowQ === 'fail') {
+      clearPaygineDebitOpened(dealId)
+      setPayFailed(true)
+      setPayCheckMsg('Оплата на стороне банка не завершена. Откроем форму ещё раз или отмените бронь.')
+    }
+    if (escrowQ === 'fail' || wasPaygineDebitOpened(dealId)) {
+      autoPayStarted.current = true
+      void (async () => {
+        for (let i = 0; i < 12; i++) {
+          try {
+            const res = await api.post<{
+              charged?: boolean
+              confirmation_url?: string
+              paygine_auto_post?: PaygineAutoPost
+            }>(`/v1/deals/${dealId}/escrow/pay`, {})
+            if (res.charged) {
+              clearPaygineDebitOpened(dealId)
+              const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+              setDeal(d)
+              return
+            }
+            if (escrowQ === 'fail' && i === 0) {
+              if (submitPaygineAutoPost(res.paygine_auto_post)) return
+              if (res.confirmation_url && openPaygineDebitOnce(dealId, res.confirmation_url)) return
+            }
+            await api.post(`/v1/deals/${dealId}/deposit`, {}).catch(() => undefined)
+            const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+            setDeal(d)
+            const ns = (d.status ?? '').trim().toLowerCase()
+            if (ns !== 'pending_escrow' && ns !== 'pending_payment') {
+              clearPaygineDebitOpened(dealId)
+              return
+            }
+          } catch { /* ignore */ }
+          await new Promise((r) => setTimeout(r, 2500))
+        }
+      })()
+      return
+    }
+    autoPayStarted.current = true
+    void api.post<{
+      confirmation_url?: string
+      charged?: boolean
+      awaiting_browser?: boolean
+      paygine_auto_post?: PaygineAutoPost
+    }>(`/v1/deals/${dealId}/escrow/pay`, {})
+      .then(async (res) => {
+        if (res.charged) {
+          clearPaygineDebitOpened(dealId)
+          try {
+            const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+            setDeal(d)
+          } catch { /* poll подхватит */ }
+          return
+        }
+        if (submitPaygineAutoPost(res.paygine_auto_post)) return
+        if (res.confirmation_url && openPaygineDebitOnce(dealId, res.confirmation_url)) return
+        try {
+          const d = await api.get<Deal>(`/v1/deals/${dealId}`)
+          setDeal(d)
+        } catch { /* ignore */ }
+      })
+      .catch((e) => setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentInitFail')))
+  }, [dealId, deal, meId, searchParams, t])
+
+  useEffect(() => {
+    if (!dealId) return
+    const depositFail = searchParams.get('deposit') === 'fail'
+    if (!depositFail) return
+    void api.post(`/v1/deals/${dealId}/deposit/confirm`, { method: 'platform', abort_pending: true })
+      .catch(() => { /* best-effort clear pending order */ })
+  }, [dealId, searchParams])
 
   useEffect(() => {
     if (!dealId) return
     const escrowDone = searchParams.get('escrow') === 'done'
-    if (!escrowDone) return
+    const depositDone = searchParams.get('deposit') === 'done'
+    if (!escrowDone && !depositDone) return
     let cancelled = false
     void (async () => {
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 12; i++) {
         try {
-          await api.post(`/v1/deals/${dealId}/deposit`, {})
+          if (depositDone) {
+            // После ACS PayIn на осмотре: зафиксировать залог + материализацию холда в Кубышке.
+            await api.post(`/v1/deals/${dealId}/deposit/confirm`, { method: 'platform' })
+          } else {
+            await api.post(`/v1/deals/${dealId}/deposit`, {})
+          }
         } catch { /* webhook may have already confirmed */ }
         if (cancelled) return
         try {
           const d = await api.get<Deal>(`/v1/deals/${dealId}`)
           setDeal(d)
-          const st = (d.status ?? '').trim().toLowerCase()
-          if (st !== 'pending_escrow' && st !== 'pending_payment' && st !== 'draft') {
-            return
+          if (depositDone) {
+            const dep = (d.deposit_hold_status ?? '').trim().toLowerCase()
+            if (dep === 'held' || dep === 'captured' || dep === 'cash_acked' || d.deposit_confirmed_at) {
+              // Одной цепочкой: после залога сразу акт получения, если ещё не подписан.
+              if (
+                meId &&
+                d.tenant_id &&
+                meId.replace(/-/g, '').toLowerCase() === String(d.tenant_id).replace(/-/g, '').toLowerCase() &&
+                !d.tenant_receipt_confirmed_at?.trim()
+              ) {
+                try {
+                  await api.post(`/v1/deals/${dealId}/confirm-handover`, {})
+                  const d2 = await api.get<Deal>(`/v1/deals/${dealId}`)
+                  if (!cancelled) setDeal(d2)
+                } catch { /* акт может быть ещё недоступен */ }
+              }
+              return
+            }
+          } else {
+            const st = (d.status ?? '').trim().toLowerCase()
+            if (st !== 'pending_escrow' && st !== 'pending_payment' && st !== 'draft') {
+              return
+            }
           }
         } catch { /* ignore */ }
         await new Promise((r) => setTimeout(r, 1500))
       }
     })()
     return () => { cancelled = true }
-  }, [dealId, searchParams])
+  }, [dealId, searchParams, meId])
 
 
 
@@ -263,6 +398,15 @@ export default function ActiveRental() {
 
   }, 4000, !!dealId && !!deal)
 
+  // После завершения / отмены не держим «активную аренду» — уводим в список.
+  useEffect(() => {
+    const st = (deal?.status ?? '').trim().toLowerCase()
+    if (!dealId || !st) return
+    if (st === 'completed' || st === 'cancelled' || st === 'disputed') {
+      navigate('/app/rentals', { replace: true })
+    }
+  }, [deal?.status, dealId, navigate])
+
 
 
   const periodPaid =
@@ -273,7 +417,21 @@ export default function ActiveRental() {
 
   const tenantAtHandover = !!(deal?.tenant_reported_handover_arrival_at?.trim())
 
-  const bookingUntil = deal?.booking_free_until_at?.trim()
+  const bookingUntil = (() => {
+    const direct = deal?.booking_free_until_at?.trim()
+    if (direct) return direct
+    const started = deal?.started_at?.trim()
+    if (started) {
+      const t = Date.parse(started)
+      if (Number.isFinite(t)) return new Date(t + 60 * 60 * 1000).toISOString()
+    }
+    const st = (deal?.status ?? '').trim().toLowerCase()
+    if (['active', 'draft', 'pending_confirmation', 'pending_escrow', 'pending_payment'].includes(st)
+      && !periodPaid && !landlordHandoverConfirmed && !tenantAtHandover) {
+      return new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    }
+    return ''
+  })()
 
   const inBookingPhase =
 
@@ -287,7 +445,8 @@ export default function ActiveRental() {
 
     !!bookingUntil &&
 
-    (deal.status === 'active' || deal.status === 'draft' || deal.status === 'pending_confirmation')
+    ['active', 'draft', 'pending_confirmation', 'pending_escrow', 'pending_payment']
+      .includes((deal.status ?? '').trim().toLowerCase())
 
 
 
@@ -314,19 +473,15 @@ export default function ActiveRental() {
 
 
   const pickupAddress = useMemo(() => {
-
-    const direct = listing?.address
-
-    if (typeof direct === 'string' && direct.trim()) return direct.trim()
-
     const d = (listing?.description ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-
-    const m = d.match(/(^|\n)Адрес:\s*([^\n]+)/i)
-
-    const t = m?.[2]?.trim()
-
-    return t || ''
-
+    const city = d.match(/(^|\n)Город:\s*([^\n]+)/i)?.[2]?.trim() || ''
+    const direct = listing?.address
+    const fromDesc = d.match(/(^|\n)Адрес:\s*([^\n]+)/i)?.[2]?.trim() || ''
+    const raw = (typeof direct === 'string' && direct.trim()) ? direct.trim() : fromDesc
+    const cleaned = stripLeadingCityRepeats(raw, city)
+    if (!cleaned) return ''
+    if (city && !cleaned.toLowerCase().startsWith(city.toLowerCase())) return `${city}, ${cleaned}`
+    return cleaned
   }, [listing])
 
 
@@ -416,9 +571,16 @@ export default function ActiveRental() {
 
 
   const status = deal.status ?? 'loading'
-  const awaitingPay = ['pending_escrow', 'pending_payment'].includes(status.trim().toLowerCase())
-  const isTenant = !!meId && !!deal.tenant_id && meId === deal.tenant_id
+  // Не прячем бронь за «оплата обрабатывается», если окно брони уже есть.
+  const awaitingPay =
+    ['pending_escrow', 'pending_payment'].includes(status.trim().toLowerCase()) && !inBookingPhase
+  const isTenant = sameUuid(meId, deal.tenant_id)
+  const isLandlord = sameUuid(meId, deal.landlord_id)
+  // Пока /me не подтянулся — не прячем действия участника (сделку уже открыли).
+  const showTenantActions = isTenant || (!meId && !isLandlord)
+  const showLandlordActions = isLandlord || (!meId && !isTenant)
   const listingTitle = (listing?.title ?? '').trim() || (deal.listing_title ?? '').trim()
+  const extensionRequested = !!deal.booking_extension_requested_at?.trim()
 
 
 
@@ -438,97 +600,37 @@ export default function ActiveRental() {
 
       {awaitingPay && isTenant && (
         <div className="glass-panel rounded-card p-md border border-warning/30">
-          <p className="text-sm font-bold text-on-surface mb-1">{t('deal.payBooking')}</p>
-          <p className="text-xs text-on-surface-variant leading-relaxed">
-            {payFailed ? t('deal.payFailedRetry') : t('deal.escrowPayHint')}
+          <p className="text-sm font-bold text-on-surface mb-1">
+            {payFailed ? t('deal.payFailedRetry') : t('deal.payBooking')}
           </p>
-          <p className="text-xs text-on-surface-variant leading-relaxed mt-2">{t('deal.cancelUnpaidHint')}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={payAgainBusy}
-              className="bg-gradient-emerald text-background rounded-card px-4 py-2 font-bold text-sm disabled:opacity-60"
-              onClick={() => {
-                if (!dealId) return
-                setPayAgainBusy(true)
-                setPayFailed(false)
-                setPayCheckMsg('')
-                void api.post<{
-                  confirmation_url?: string
-                  charged?: boolean
-                  paygine_sbp_test?: boolean
-                  paygine_auto_post?: PaygineAutoPost
-                }>(`/v1/deals/${dealId}/escrow/pay`, {})
-                  .then(async (res) => {
-                    if (res.charged) {
-                      await refreshDeal()
-                      return
-                    }
-                    if (submitPaygineAutoPost(res.paygine_auto_post)) return
-                    if (res.paygine_sbp_test) {
-                      await refreshDeal()
-                      return
-                    }
-                    if (res.confirmation_url) {
-                      window.location.href = res.confirmation_url
-                      return
-                    }
-                    await refreshDeal()
-                  })
-                  .catch((e) => setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentInitFail')))
-                  .finally(() => setPayAgainBusy(false))
-              }}
-            >
-              {payAgainBusy ? '...' : t('deal.payAgain')}
-            </button>
-            <button
-              type="button"
-              className="bg-gradient-cta text-white rounded-card px-4 py-2 font-bold text-sm"
-              onClick={() => {
-                if (!dealId) return
-                setPayCheckMsg('')
-                void (async () => {
-                  try {
-                    await api.post(`/v1/deals/${dealId}/deposit`, {})
-                    setPayCheckMsg('')
-                  } catch (e) {
-                    setPayCheckMsg(e instanceof Error ? e.message : t('deal.paymentNotConfirmed'))
-                  }
-                  await refreshDeal()
-                })()
-              }}
-            >
-              {t('deal.iPaidCheck')}
-            </button>
-            <button
-              type="button"
-              disabled={abandonBusy}
-              className="rounded-card px-4 py-2 font-bold text-sm border border-red-400/40 text-red-300"
-              onClick={() => {
-                if (!dealId) return
-                setAbandonBusy(true)
-                void api.post<{ listing_id?: string; rental_listing_id?: string }>(
-                  `/v1/deals/${dealId}/escrow/abandon`,
-                  {},
-                )
-                  .then((res) => {
-                    const listingId = res.listing_id || res.rental_listing_id || deal.rental_listing_id
-                    if (listingId) navigate(`/app/rentals/${listingId}`, { replace: true })
-                    else void refreshDeal()
-                  })
-                  .catch((e) => setErr(e instanceof Error ? e.message : t('deal.cancelFail')))
-                  .finally(() => setAbandonBusy(false))
-              }}
-            >
-              {t('deal.cancelUnpaidBooking')}
-            </button>
-          </div>
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            Оплата обрабатывается автоматически. Не закрывайте страницу.
+          </p>
           {payCheckMsg && (
             <p className="mt-2 text-xs text-red-300 leading-relaxed">{payCheckMsg}</p>
           )}
-          <Suspense fallback={null}>
-            <PaygineSbpTestPanel dealId={dealId!} deal={deal} onRefresh={refreshDeal} />
-          </Suspense>
+          <button
+            type="button"
+            disabled={abandonBusy}
+            className="mt-3 rounded-card px-4 py-2 font-bold text-sm border border-red-400/40 text-red-300"
+            onClick={() => {
+              if (!dealId) return
+              setAbandonBusy(true)
+              void api.post<{ listing_id?: string; rental_listing_id?: string }>(
+                `/v1/deals/${dealId}/escrow/abandon`,
+                {},
+              )
+                .then((res) => {
+                  const listingId = res.listing_id || res.rental_listing_id || deal.rental_listing_id
+                  if (listingId) navigate(`/app/rentals/${listingId}`, { replace: true })
+                  else void refreshDeal()
+                })
+                .catch((e) => setErr(e instanceof Error ? e.message : t('deal.cancelFail')))
+                .finally(() => setAbandonBusy(false))
+            }}
+          >
+            {t('deal.cancelUnpaidBooking')}
+          </button>
         </div>
       )}
 
@@ -643,6 +745,93 @@ export default function ActiveRental() {
 
                 {t('rental.bookingBeforePaidHint')}
 
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2">
+                {showTenantActions && isPickup && !tenantAtHandover && (
+                  <button
+                    type="button"
+                    disabled={bookingBusy != null}
+                    className="bg-gradient-cta text-white rounded-card px-4 py-2.5 font-bold text-sm disabled:opacity-50"
+                    onClick={() => {
+                      if (!dealId) return
+                      setBookingBusy('arrival')
+                      void api.post(`/v1/deals/${dealId}/report-handover-arrival`, {})
+                        .then(() => refreshDeal())
+                        .catch((e) => setErr(e instanceof Error ? e.message : t('handover.markArrivalFail')))
+                        .finally(() => setBookingBusy(null))
+                    }}
+                  >
+                    {bookingBusy === 'arrival' ? '...' : t('handover.atLocationStart')}
+                  </button>
+                )}
+                {showTenantActions && !isPickup && !landlordHandoverConfirmed && (
+                  <p className="text-xs text-on-surface-variant leading-relaxed">
+                    {t('handover.waitLandlordSend')}
+                  </p>
+                )}
+                {showLandlordActions && !isPickup && !landlordHandoverConfirmed && (
+                  <button
+                    type="button"
+                    disabled={bookingBusy != null}
+                    className="bg-gradient-cta text-white rounded-card px-4 py-2.5 font-bold text-sm disabled:opacity-50"
+                    onClick={() => {
+                      if (!dealId) return
+                      setBookingBusy('arrival')
+                      void api.post(`/v1/deals/${dealId}/handover/landlord-confirm`, { photo_urls: [] })
+                        .then(() => refreshDeal())
+                        .catch((e) => setErr(e instanceof Error ? e.message : t('handover.confirmHandoverFail')))
+                        .finally(() => setBookingBusy(null))
+                    }}
+                  >
+                    {bookingBusy === 'arrival' ? '...' : t('handover.confirmSendAct')}
+                  </button>
+                )}
+                {bookingLeft > 0 && (
+                  (isPickup ? showTenantActions : showLandlordActions) ? (
+                    <button
+                      type="button"
+                      disabled={bookingBusy != null || extensionRequested}
+                      className="rounded-card px-4 py-2.5 font-bold text-sm border border-warning/40 text-warning disabled:opacity-50"
+                      onClick={() => {
+                        if (!dealId) return
+                        setBookingBusy('extend')
+                        void api.post(`/v1/deals/${dealId}/request-booking-extension`, {})
+                          .then(() => refreshDeal())
+                          .catch((e) => setErr(e instanceof Error ? e.message : t('handover.extendFail')))
+                          .finally(() => setBookingBusy(null))
+                      }}
+                    >
+                      {extensionRequested
+                        ? t('handover.extendRequested')
+                        : isPickup
+                          ? t('handover.askExtendArrival')
+                          : t('handover.askExtendDelivery')}
+                    </button>
+                  ) : null
+                )}
+                {extensionRequested && (isPickup ? showLandlordActions : showTenantActions) && (
+                  <div className="flex flex-wrap gap-2">
+                    {[30, 60, 90].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        disabled={bookingBusy != null}
+                        className="rounded-card px-3 py-2 font-bold text-sm border border-warning/40 text-warning disabled:opacity-50"
+                        onClick={() => {
+                          if (!dealId) return
+                          setBookingBusy('extend')
+                          void api.post(`/v1/deals/${dealId}/extend-booking-free`, { minutes: mins })
+                            .then(() => refreshDeal())
+                            .catch((e) => setErr(e instanceof Error ? e.message : t('handover.extendBookingFail')))
+                            .finally(() => setBookingBusy(null))
+                        }}
+                      >
+                        +{mins} мин
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
             </div>

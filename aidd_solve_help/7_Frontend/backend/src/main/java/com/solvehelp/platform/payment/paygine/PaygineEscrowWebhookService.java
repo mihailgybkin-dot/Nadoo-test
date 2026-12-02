@@ -96,7 +96,10 @@ public class PaygineEscrowWebhookService {
         String paymentId = !PaygineXml.child(doc, "order_id").isBlank()
                 ? PaygineXml.child(doc, "order_id")
                 : e.getExternalPaymentId();
-        escrowPaymentService.onHoldSucceeded(e.getDealId(), paymentId);
+        String holdStatus = "AUTHORIZED".equalsIgnoreCase(orderState) ? "authorized" : "held";
+        escrowPaymentService.onHoldSucceeded(e.getDealId(), paymentId, holdStatus);
+        // Второй платёж (залог на акте) по тому же sd_ref.
+        escrowPaymentService.markDepositPaidIfPending(e.getDealId());
         String pan = first(
                 PaygineXml.descendant(doc, "pan"),
                 first(PaygineXml.descendant(doc, "pan4"), PaygineXml.child(doc, "pan")));
@@ -125,6 +128,7 @@ public class PaygineEscrowWebhookService {
             return Result.OK;
         }
         escrowPaymentService.onHoldSucceeded(escrow.get().getDealId(), escrow.get().getExternalPaymentId());
+        escrowPaymentService.markDepositPaidIfPending(escrow.get().getDealId());
         return Result.OK;
     }
 

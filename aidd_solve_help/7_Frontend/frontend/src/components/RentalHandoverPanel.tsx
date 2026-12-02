@@ -4,6 +4,8 @@ import { Box, Text, Button, Alert } from '@mantine/core'
 import { api } from '../auth'
 import { reportClientError } from '../lib/clientErrorReporter'
 import { mediaSrcForDisplay, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
+import { depositHandoverQuote } from '../lib/paygineEconomics'
+import type { PaygineAutoPost } from '../lib/paygineAutoPost'
 import { PhotoLightbox } from './PhotoLightbox'
 import { DepositClaimPanel, type DepositReturnMode } from './DepositClaimPanel'
 import { TaskSupportLinks } from '../lib/taskSupport'
@@ -57,6 +59,11 @@ export type RentalHandoverDeal = {
   listing_status?: string
   listing_archived_reason?: string
   deposit_method?: string
+  deposit_hold_status?: string
+  deposit_confirmed_at?: string
+  deposit_cash_tenant_acked_at?: string
+  deposit_cash_landlord_acked_at?: string
+  deposit_step_complete?: boolean | string
   rental_duration_days?: string | number
   guest_fee_rub?: string
   hold_fee_rub?: string
@@ -91,7 +98,9 @@ function sameUser(a: string | null | undefined, b: string | null | undefined): b
 
 function rentalDealInBookingPhase(deal: RentalHandoverDeal): boolean {
   const st = (deal.status ?? '').trim().toLowerCase()
+  // pending_escrow после холда тоже окно брони (кнопки «Я на месте» / продление).
   return st === 'active' || st === 'draft' || st === 'pending_confirmation'
+    || st === 'pending_escrow' || st === 'pending_payment'
 }
 
 function canLandlordCancelDelivery(deal: RentalHandoverDeal, meId: string | null): boolean {
@@ -156,7 +165,7 @@ async function uploadPhotoFiles(files: File[]): Promise<string[]> {
 type Props = {
   deal: RentalHandoverDeal
   meId: string | null
-  onRefresh: () => void
+  onRefresh: () => void | Promise<void>
   variant?: 'card' | 'page'
 }
 
@@ -164,19 +173,30 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
   const { t } = useTranslation()
   const th = useAppTheme()
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState<'transfer' | 'receive' | 'arrival' | 'cancel' | 'photo' | 'return' | null>(null)
+  const [busy, setBusy] = useState<'transfer' | 'receive' | 'arrival' | 'cancel' | 'photo' | 'return' | 'deposit' | null>(null)
   const [returnFlowStarted, setReturnFlowStarted] = useState(false)
   const [depositReady, setDepositReady] = useState(false)
   const [depositMode, setDepositMode] = useState<DepositReturnMode | null>(null)
+  const [handoverDepositMethod, setHandoverDepositMethod] = useState<'platform' | 'cash' | null>(null)
   const [lightbox, setLightbox] = useState<{ urls: string[]; index: number; alt: string } | null>(null)
   const [pendingReturnUrls, setPendingReturnUrls] = useState<string[]>([])
   const [pendingLandlordUrls, setPendingLandlordUrls] = useState<string[]>([])
   const [pendingPickupUrls, setPendingPickupUrls] = useState<string[]>([])
   const [, setTick] = useState(0)
+  /** Мгновенный UI после «подписать»: не ждём Paygine/refresh. */
+  const [optLandlordAt, setOptLandlordAt] = useState<string | null>(null)
+  const [optTenantAt, setOptTenantAt] = useState<string | null>(null)
   const inspectionPhotoRef = useRef<HTMLInputElement | null>(null)
   const returnPhotoRef = useRef<HTMLInputElement | null>(null)
   const landlordReturnPhotoRef = useRef<HTMLInputElement | null>(null)
   const landlordPickupPhotoRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (deal.landlord_handover_confirmed_at?.trim()) setOptLandlordAt(null)
+  }, [deal.landlord_handover_confirmed_at])
+  useEffect(() => {
+    if (deal.tenant_receipt_confirmed_at?.trim()) setOptTenantAt(null)
+  }, [deal.tenant_receipt_confirmed_at])
 
   const isRentalDeal = deal.deal_type === 'rental'
   const dealStatus = (deal.status ?? '').trim().toLowerCase()
@@ -185,18 +205,35 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     (dealStatus === 'active' ||
       dealStatus === 'draft' ||
       dealStatus === 'pending_confirmation' ||
+      dealStatus === 'pending_escrow' ||
+      dealStatus === 'pending_payment' ||
       dealStatus === 'return_requested')
   const iAmLandlord = sameUser(meId, deal.landlord_id)
   const iAmTenant = sameUser(meId, deal.tenant_id)
-  const landlordOk = !!(deal.landlord_handover_confirmed_at?.trim())
+  const landlordAt = (deal.landlord_handover_confirmed_at?.trim() || optLandlordAt || '')
+  const tenantReceiptAt = (deal.tenant_receipt_confirmed_at?.trim() || optTenantAt || '')
+  const landlordOk = !!landlordAt
   const tenantAtLocation = !!(deal.tenant_reported_handover_arrival_at?.trim())
-  const tenantReceiptOk = !!(deal.tenant_receipt_confirmed_at?.trim())
+  const tenantReceiptOk = !!tenantReceiptAt
   const handoverDone = isHandoverPayoutComplete(deal)
   /** Платная аренда и возврат — после обоих актов (получение + передача). */
   const rentalFullyStarted = landlordOk && tenantReceiptOk
   const isPickup = !deal.delivery_choice || deal.delivery_choice === 'pickup'
   const isReturnRequested = deal.status === 'return_requested'
-  const bookingUntil = deal.booking_free_until_at?.trim()
+  // Если booking_free_until_at потерялся после холда — считаем окно от started_at (+60 мин).
+  const bookingUntil = (() => {
+    const direct = deal.booking_free_until_at?.trim()
+    if (direct) return direct
+    const started = deal.started_at?.trim()
+    if (started) {
+      const t = Date.parse(started)
+      if (Number.isFinite(t)) return new Date(t + 60 * 60 * 1000).toISOString()
+    }
+    if (rentalDealInBookingPhase(deal) && !rentalFullyStarted && !tenantAtLocation && !landlordOk) {
+      return new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    }
+    return ''
+  })()
   const handoverStarted = isPickup ? tenantAtLocation : landlordOk
   const inInspectionPhase =
     !tenantReceiptOk &&
@@ -250,7 +287,11 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
 
   if (!isLiveRental) return null
 
-  const elapsed = rentalActiveElapsedMs(deal)
+  const elapsed = rentalActiveElapsedMs({
+    ...deal,
+    landlord_handover_confirmed_at: landlordAt || undefined,
+    tenant_receipt_confirmed_at: tenantReceiptAt || undefined,
+  })
   const bookingLeft = bookingCountdownRemainingMs(bookingUntil)
   const inspectionLeft = bookingCountdownRemainingMs(deal.handover_inspection_ends_at)
   const startedMs = rentalBookingStartMs(deal)
@@ -268,25 +309,219 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
     showBookingCountdown && extensionRequested && (isPickup ? iAmLandlord : iAmTenant)
 
   const inspectionUrls = (deal.inspection_photo_urls ?? []).filter(Boolean)
+  const depositRub = Number(deal.escrow_deposit_rub ?? 0)
+  const depositStepDone =
+    truthyFlag(deal.deposit_step_complete) ||
+    !!deal.deposit_confirmed_at?.trim() ||
+    depositRub <= 0 ||
+    ['held', 'captured', 'cash_acked', 'none'].includes((deal.deposit_hold_status ?? '').trim().toLowerCase())
+  // Залог — на осмотре после «Я на месте» (холд брони уже прошёл при активации сделки).
+  const showDepositStep =
+    !depositStepDone &&
+    depositRub > 0 &&
+    !rentalFullyStarted &&
+    !isReturnRequested &&
+    (inInspectionPhase || tenantAtLocation || tenantReceiptOk || (!isPickup && landlordOk))
+  const listingAllowsCash =
+    (deal.deposit_method ?? '').trim().toLowerCase() === 'pending' ||
+    (deal.deposit_method ?? '').trim().toLowerCase() === 'cash'
+  const listingPlatformOnly =
+    (deal.deposit_method ?? '').trim().toLowerCase() === 'platform'
   const showTenantInspectionActions = iAmTenant && showInspectionCountdown
+  // Акт арендатора отдельно только если залог уже зафиксирован (например после ACS).
+  // При незакрытом залоге акт идёт одной кнопкой вместе со списанием/наличными.
   const showTenantConfirmReceipt =
-    iAmTenant && !tenantReceiptOk && !rentalFullyStarted && (isPickup ? inInspectionPhase : landlordOk)
+    iAmTenant &&
+    !tenantReceiptOk &&
+    !rentalFullyStarted &&
+    depositStepDone &&
+    (isPickup ? inInspectionPhase : landlordOk)
   const showLandlordConfirmHandover =
-    iAmLandlord && !landlordOk && !isReturnRequested && (isPickup ? tenantReceiptOk : true)
+    iAmLandlord &&
+    !landlordOk &&
+    !isReturnRequested &&
+    (isPickup
+      ? tenantReceiptOk && (depositStepDone || ((deal.deposit_method ?? '').toLowerCase() === 'cash' && !!deal.deposit_cash_tenant_acked_at?.trim()))
+      : true)
   const returnUrls = (deal.return_photo_urls ?? []).filter(Boolean)
   const landlordReturnUrls = (deal.landlord_return_photo_urls ?? []).filter(Boolean)
   const pickupUrls = (deal.pickup_photo_urls ?? []).filter(Boolean)
+
+  const depositLooksDone = (d: RentalHandoverDeal) => {
+    const st = (d.deposit_hold_status ?? '').trim().toLowerCase()
+    return (
+      truthyFlag(d.deposit_step_complete) ||
+      !!d.deposit_confirmed_at?.trim() ||
+      ['held', 'captured', 'cash_acked', 'none'].includes(st)
+    )
+  }
+
+  /** Свежий GET: onRefresh обновляет props только на следующем рендере. */
+  const fetchDepositDone = async (): Promise<boolean> => {
+    try {
+      const d = await api.get<RentalHandoverDeal>(`/v1/deals/${deal.id}`)
+      return depositLooksDone(d)
+    } catch {
+      return false
+    }
+  }
+
+  const doConfirmDeposit = async (method: 'platform' | 'cash', andSignAct = false) => {
+    setErr('')
+    setBusy(andSignAct ? (iAmLandlord ? 'transfer' : 'receive') : 'deposit')
+    try {
+      let res: {
+        confirmation_url?: string
+        paygine_auto_post?: PaygineAutoPost
+        charged?: boolean
+        confirmed?: boolean
+        already?: boolean
+        already_confirmed?: boolean
+        message?: string
+        error?: string
+      } | undefined
+      // Параллельный poll: если B2P уже списал, а HTTP confirm ещё висит — не крутим кнопку вечно.
+      let pollStop = false
+      const pollDone = (async () => {
+        if (method !== 'platform') return
+        for (let i = 0; i < 45 && !pollStop; i++) {
+          await new Promise((r) => setTimeout(r, 2000))
+          if (pollStop) return
+          void onRefresh()
+          if (await fetchDepositDone()) {
+            res = { charged: true, confirmed: true }
+            pollStop = true
+            return
+          }
+        }
+      })()
+      try {
+        const apiRes = await api.post<typeof res>(`/v1/deals/${deal.id}/deposit/confirm`, { method })
+        if (!pollStop) res = apiRes
+      } catch (e) {
+        // Долгий Paygine/туннель: прокси мог оборвать ответ, а списание уже прошло.
+        for (let i = 0; i < 8 && !pollStop; i++) {
+          await new Promise((r) => setTimeout(r, 2000))
+          void onRefresh()
+          if ((await fetchDepositDone()) || method === 'cash') {
+            res = { charged: true, confirmed: true }
+            pollStop = true
+            break
+          }
+          try {
+            const again = await api.post<typeof res>(`/v1/deals/${deal.id}/deposit/confirm`, { method })
+            if (again?.charged || again?.confirmed || again?.already || again?.already_confirmed) {
+              res = again
+              pollStop = true
+              break
+            }
+          } catch {
+            /* ещё ждём sync */
+          }
+        }
+        if (!res?.charged && !res?.confirmed && !res?.already && !res?.already_confirmed && method === 'platform') {
+          if (await fetchDepositDone()) {
+            res = { charged: true, confirmed: true }
+          } else {
+            throw e instanceof Error ? e : new Error(t('rental.depositAtHandoverTitle'))
+          }
+        }
+      } finally {
+        pollStop = true
+        await pollDone.catch(() => undefined)
+      }
+      // Залог — только тихое списание с привязанной карты (без B2P-формы).
+      // confirmation_url здесь = сбой туннеля/ACS, не «карта отвязалась».
+      if (res?.paygine_auto_post || res?.confirmation_url) {
+        setErr(
+          (typeof res?.message === 'string' && res.message.trim()) ||
+            'Платёжный сервис не подтвердил списание залога. Повторите через минуту — карту заново привязывать не нужно.',
+        )
+        return
+      }
+      let depositOk = Boolean(
+        res?.charged || res?.confirmed || res?.already || res?.already_confirmed,
+      )
+      if (!depositOk && method === 'platform') {
+        void onRefresh()
+        if (await fetchDepositDone()) {
+          depositOk = true
+        } else {
+          setErr(
+            (typeof res?.message === 'string' && res.message.trim()) ||
+              (typeof res?.error === 'string' && res.error.trim()) ||
+              'Не удалось тихо списать залог с привязанной карты. Попробуйте ещё раз.',
+          )
+          return
+        }
+      }
+      // Карта: акт только после успешного списания. Наличные: после своего ack (арендатор)
+      // или после полного cash_acked (арендодатель).
+      const canSignNow = depositOk || (method === 'cash' && (iAmTenant || depositOk))
+      if (andSignAct && canSignNow) {
+        // После оплаты залог мог уже быть в piggy, а акт ещё не принят — повторяем sync + акт.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            if (attempt > 0 && method === 'platform') {
+              await api.post(`/v1/deals/${deal.id}/deposit/confirm`, { method: 'platform' })
+            }
+            if (iAmTenant && !tenantReceiptOk) {
+              const at = new Date().toISOString()
+              if (landlordOk) setOptTenantAt(at)
+              await api.post(`/v1/deals/${deal.id}/confirm-handover`, {})
+              setOptTenantAt(at)
+            } else if (iAmLandlord && !landlordOk) {
+              const at = new Date().toISOString()
+              if (tenantReceiptOk) setOptLandlordAt(at)
+              await api.post(`/v1/deals/${deal.id}/handover/landlord-confirm`, {
+                photo_urls: pendingPickupUrls,
+              })
+              setPendingPickupUrls([])
+              setOptLandlordAt(at)
+            }
+            break
+          } catch {
+            await new Promise((r) => setTimeout(r, 800))
+          }
+        }
+      }
+      await onRefresh()
+    } catch (e) {
+      await Promise.resolve(onRefresh()).catch(() => undefined)
+      if (method === 'platform' && (await fetchDepositDone())) {
+        setErr('')
+      } else {
+        setErr(e instanceof Error ? e.message : t('rental.depositAtHandoverTitle'))
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const doLandlordTransfer = async () => {
     setErr('')
     setBusy('transfer')
     try {
+      // Наличные: одной кнопкой — ack + акт (если залог ещё не зафиксирован).
+      if (
+        (deal.deposit_method ?? '').toLowerCase() === 'cash' &&
+        !depositStepDone &&
+        !!deal.deposit_cash_tenant_acked_at?.trim() &&
+        !deal.deposit_cash_landlord_acked_at?.trim()
+      ) {
+        await doConfirmDeposit('cash', true)
+        return
+      }
+      const optimisticAt = new Date().toISOString()
+      if (tenantReceiptOk) setOptLandlordAt(optimisticAt)
       await api.post(`/v1/deals/${deal.id}/handover/landlord-confirm`, {
         photo_urls: pendingPickupUrls,
       })
       setPendingPickupUrls([])
+      setOptLandlordAt(optimisticAt)
       await onRefresh()
     } catch (e) {
+      setOptLandlordAt(null)
       setErr(e instanceof Error ? e.message : t('handover.confirmHandoverFail'))
     } finally {
       setBusy(null)
@@ -296,10 +531,14 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
   const doTenantReceive = async () => {
     setErr('')
     setBusy('receive')
+    const optimisticAt = new Date().toISOString()
+    if (landlordOk) setOptTenantAt(optimisticAt)
     try {
       await api.post(`/v1/deals/${deal.id}/confirm-handover`, {})
+      setOptTenantAt(optimisticAt)
       await onRefresh()
     } catch (e) {
+      setOptTenantAt(null)
       setErr(e instanceof Error ? e.message : t('handover.confirmReceiveFail'))
     } finally {
       setBusy(null)
@@ -701,6 +940,98 @@ export function RentalHandoverPanel({ deal, meId, onRefresh, variant = 'card' }:
               : t('handover.inspectionTenantHint')}
           </Text>
         </Box>
+      )}
+
+      {showDepositStep && (
+        <Box
+          style={{
+            marginBottom: 10,
+            background: th.isDark ? 'rgba(0,236,236,0.08)' : '#e6fcf5',
+            borderRadius: 10,
+            padding: '10px 12px',
+            border: `1px solid ${th.isDark ? 'rgba(0,236,236,0.25)' : '#96f2d7'}`,
+          }}
+        >
+          <Text size="sm" fw={800} style={{ color: th.textMain }}>{t('rental.depositAtHandoverTitle')}</Text>
+          <Text size="xs" style={{ color: th.textMuted, marginTop: 4, marginBottom: 8 }}>
+            {t('rental.depositAtHandoverHint')}
+          </Text>
+          <Text size="xs" style={{ color: th.textMuted, marginBottom: 8 }}>
+            {t('rental.depositHold')}: {depositRub.toLocaleString('ru-RU')} ₽
+            {iAmTenant && (listingPlatformOnly || handoverDepositMethod === 'platform' || (!listingAllowsCash && !handoverDepositMethod))
+              ? ` · ${t('deal.holdFee')}: ${depositHandoverQuote(depositRub, true).holdFee.toLocaleString('ru-RU')} ₽`
+              : ''}
+          </Text>
+          {iAmTenant && listingAllowsCash && !listingPlatformOnly && (
+            <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <Button
+                size="xs"
+                variant={handoverDepositMethod === 'platform' ? 'filled' : 'light'}
+                styles={cardBtnStyles}
+                onClick={() => setHandoverDepositMethod('platform')}
+              >
+                {t('rental.depositPlatform')}
+              </Button>
+              <Button
+                size="xs"
+                variant={handoverDepositMethod === 'cash' ? 'filled' : 'light'}
+                styles={cardBtnStyles}
+                onClick={() => setHandoverDepositMethod('cash')}
+              >
+                {t('rental.depositCash')}
+              </Button>
+            </Box>
+          )}
+          {iAmTenant && (listingPlatformOnly || handoverDepositMethod === 'platform' || (!listingAllowsCash && !handoverDepositMethod)) && (
+            <Button
+              color="teal"
+              size={btnSize}
+              styles={cardBtnStyles}
+              style={btnStyle}
+              loading={busy === 'deposit' || busy === 'receive'}
+              disabled={busy != null}
+              onClick={() => void doConfirmDeposit('platform', true)}
+            >
+              {t('rental.depositPayPlatform')}
+              {' · '}
+              {depositHandoverQuote(depositRub, true).charge.toLocaleString('ru-RU')} ₽
+            </Button>
+          )}
+          {iAmTenant && listingAllowsCash && handoverDepositMethod === 'cash' && (
+            <>
+              <Button
+                color="teal"
+                size={btnSize}
+                styles={cardBtnStyles}
+                style={btnStyle}
+                loading={busy === 'deposit' || busy === 'receive'}
+                disabled={busy != null || !!deal.deposit_cash_tenant_acked_at?.trim()}
+                onClick={() => void doConfirmDeposit('cash', true)}
+              >
+                {t('rental.depositAckCashTenant')}
+              </Button>
+              {!!deal.deposit_cash_tenant_acked_at?.trim() && (
+                <Text size="xs" style={{ color: th.textMuted, marginTop: 6 }}>
+                  {t('rental.depositCashWaitingLandlord')}
+                </Text>
+              )}
+            </>
+          )}
+          {iAmLandlord && (deal.deposit_method ?? '').toLowerCase() !== 'cash' && (
+            <Text size="xs" style={{ color: th.textMuted, marginTop: 4 }}>
+              {t('rental.depositCashWaitingTenant')}
+            </Text>
+          )}
+          {iAmLandlord && (deal.deposit_method ?? '').toLowerCase() === 'cash' && !deal.deposit_cash_tenant_acked_at?.trim() && (
+            <Text size="xs" style={{ color: th.textMuted, marginTop: 6 }}>
+              {t('rental.depositCashWaitingOther')}
+            </Text>
+          )}
+        </Box>
+      )}
+
+      {depositStepDone && depositRub > 0 && inInspectionPhase && !rentalFullyStarted && (
+        <Text size="xs" style={{ color: '#2f9e44', marginBottom: 8 }}>{t('rental.depositStepDone')}</Text>
       )}
 
       {rentalFullyStarted && !isReturnRequested && (

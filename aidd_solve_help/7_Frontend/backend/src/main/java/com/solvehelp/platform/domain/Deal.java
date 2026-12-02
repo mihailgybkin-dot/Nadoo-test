@@ -276,9 +276,21 @@ public class Deal {
     @Column(name = "rent_payment_status", length = 32)
     private String rentPaymentStatus;
 
-    /** pending | held | canceled | captured | failed */
+    /** none | pending | held | cash_acked | canceled | captured | failed */
     @Column(name = "deposit_hold_status", length = 32)
     private String depositHoldStatus;
+
+    /** Арендатор отметил получение наличного залога на встрече. */
+    @Column(name = "deposit_cash_tenant_acked_at")
+    private Instant depositCashTenantAckedAt;
+
+    /** Арендодатель отметил получение наличного залога на встрече. */
+    @Column(name = "deposit_cash_landlord_acked_at")
+    private Instant depositCashLandlordAckedAt;
+
+    /** Залог зафиксирован (карта списана или наличка подтверждена обеими сторонами). */
+    @Column(name = "deposit_confirmed_at")
+    private Instant depositConfirmedAt;
 
     /** Последний успешный платёж автопродления (идемпотентность webhook). */
     @Column(name = "rental_last_renewal_payment_id", length = 100)
@@ -288,7 +300,7 @@ public class Deal {
     @Column(name = "rental_pending_renewal_payment_id", length = 100)
     private String rentalPendingRenewalPaymentId;
 
-    /** platform | cash | none — способ залога. */
+    /** platform | cash | pending | none — способ залога (pending = выбрать на акте). */
     @Column(name = "deposit_method", length = 16)
     private String depositMethod;
 

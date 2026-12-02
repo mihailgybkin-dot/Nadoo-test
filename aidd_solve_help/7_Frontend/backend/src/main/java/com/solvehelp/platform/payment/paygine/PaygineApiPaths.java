@@ -29,14 +29,21 @@ public final class PaygineApiPaths {
      */
     public static final String SBP_TEST_CASE = "/test/SBPTestCase";
 
-    /** Двухстадийное холдирование (не используем: у нас одностадийный SDPayIn). */
+    /** Двухстадийное холдирование карты: Debit → Complete при актах. */
     public static final String SD_PAY_IN_DEBIT = "/webapi/b2puser/sd-services/SDPayInDebit";
     public static final String SD_PAY_IN_DEBIT2 = "/webapi/b2puser/sd-services/SDPayInDebit2";
     public static final String SD_COMPLETE = "/webapi/b2puser/sd-services/SDComplete";
 
     /**
+     * Anna 23.11.2026 (sector 9778): рабочий Complete без b2puser —
+     * {@code /webapi/sd/SDComplete?sector=&id=&signature=} (подпись sector+id+password).
+     */
+    public static final String SD_COMPLETE_CLASSIC = "/webapi/sd/SDComplete";
+
+    /**
      * Списание с Кубышки на р/с ЮЛ (ИП Губкин / ЮЛ исполнителя).
-     * Обязательны {@code acc_number} и FiscalData ({@code fiscal_positions}).
+     * Обязательны {@code acc_number} и FiscalData: Anna — только {@code fiscaldata}
+     * (без {@code fiscal_positions}).
      */
     public static final String SD_PURCHASE = "/webapi/b2puser/sd-services/SDPurchase";
 

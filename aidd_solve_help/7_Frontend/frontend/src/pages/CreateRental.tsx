@@ -13,6 +13,7 @@ import { getCurrentMapPosition } from '../lib/nativeGeo'
 import { MapPicker } from '../components/map/MapPicker'
 import { AddressSuggestInput } from '../components/AddressSuggestInput'
 import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2gis'
+import { composeCityStreet, stripLeadingCityRepeats } from '../lib/addressFormat'
 import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 
 const CATEGORIES = [
@@ -58,7 +59,8 @@ function parseRentalFormMeta(description?: string, addressFromApi?: string | nul
 
   const category = get('Категория') ?? 'other'
   const city = get('Город') ?? ''
-  const address = (addressFromApi && addressFromApi.trim()) || get('Адрес') || ''
+  const addressRaw = (addressFromApi && addressFromApi.trim()) || get('Адрес') || ''
+  const address = stripLeadingCityRepeats(addressRaw, city)
   const addressComment = get('Комментарий к адресу') ?? ''
 
   let depositLine = get('Залог')
@@ -310,7 +312,9 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     setDeliveryCityFeeStr(String(meta.cityDeliveryPrice ?? 0))
     setOutOfCityNegotiated(meta.outOfCity)
     setCity(meta.city)
-    setStreet(meta.address)
+    // meta.address уже полный «Город, улица» — в street только хвост, иначе при сохранении
+    // снова префиксуется город → «Краснодар, Краснодар, …».
+    setStreet(stripLeadingCityRepeats(meta.address, meta.city))
     setAddressComment(meta.addressComment === '—' ? '' : meta.addressComment)
     setDescription(cleanRentalUserDescription(desc))
     if (typeof listing.latitude === 'number') setLatitude(listing.latitude)
@@ -525,7 +529,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         .filter(Boolean)
         .join(', ')
         .trim()
-      const addressFull = [city.trim(), tail].filter(Boolean).join(', ').trim()
+      const addressFull = composeCityStreet(city, tail)
       const addressLine = addressFull || '—'
       const meta = buildRentalTariffMetaBlock(
         deliveryMode,
@@ -781,8 +785,9 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
               inputClassName={fieldClass}
               onPick={(s) => {
                 const parts = splitAddressFromGeocodeLabel(s.label)
+                const nextCity = parts.city || city
                 if (parts.city) setCity(parts.city)
-                setStreet(parts.street || s.label)
+                setStreet(stripLeadingCityRepeats(parts.street || s.label, nextCity))
                 void applyCoordsFromMap(s.lat, s.lon)
               }}
               minChars={2}

@@ -129,8 +129,11 @@ public class EscrowPaymentProperties {
     @Value("${app.escrow.paygine.connect-port:443}")
     private int paygineConnectPort;
 
-    /** Тестовая карта для SDPayOut, если у получателя ещё нет PAN (только test.best2pay.net). */
-    @Value("${app.escrow.paygine.test-payout-pan:2200019999000007}")
+    /**
+     * Опциональный PAN для SDPayOut только если явно задан в env.
+     * По умолчанию пусто: выплаты идут по token привязанной карты из ЛК, без зашитого MIR.
+     */
+    @Value("${app.escrow.paygine.test-payout-pan:}")
     private String paygineTestPayoutPan;
 
     /** НСПК bank_id для SDPayOutSBP. На тесте по умолчанию значение из письма Paygine. */
@@ -149,9 +152,38 @@ public class EscrowPaymentProperties {
     @Value("${app.escrow.paygine.sbp-simulate-enabled:false}")
     private boolean paygineSbpSimulateEnabled;
 
+    /**
+     * На test.best2pay.net SDPayInDebit не отдаёт AUTHORIZED без браузера/3DS.
+     * Если true — после успешного Register бронь с привязанной карты считается authorized,
+     * чтобы можно было тестировать осмотр / залог / акты. На проде всегда выключено.
+     */
+    @Value("${app.escrow.paygine.test-card-hold-simulate:false}")
+    private boolean paygineTestCardHoldSimulate;
+
     /** Р/с ИП для SDPurchase (acc_number + FiscalData). Пусто — списание на сектор без acc_number. */
     @Value("${app.escrow.paygine.platform-account:}")
     private String payginePlatformAccount;
+
+    /**
+     * Чек на SDPurchase (Anna): {@code fiscaldata} | {@code both} | {@code positions}.
+     * Эталон B2P сейчас — только {@code fiscaldata}; {@code both} — прежний рабочий вариант.
+     */
+    @Value("${app.escrow.paygine.purchase-fiscal-mode:fiscaldata}")
+    private String payginePurchaseFiscalMode;
+
+    /** При ошибке SDPurchase пробовать прежние режимы (both → positions). */
+    @Value("${app.escrow.paygine.purchase-fiscal-legacy-fallback:true}")
+    private boolean payginePurchaseFiscalLegacyFallback;
+
+    /**
+     * Возврат с кубышки: {@code sd_reverse} (Anna, сектор настроен) | {@code piggy_payout} (прежний обход).
+     */
+    @Value("${app.escrow.paygine.refund-mode:sd_reverse}")
+    private String paygineRefundMode;
+
+    /** Если SDReverse не прошёл — отдать через SDPayOut/SBP (legacy). */
+    @Value("${app.escrow.paygine.refund-piggy-fallback:true}")
+    private boolean paygineRefundPiggyFallback;
 
     public boolean enabled() {
         return enabled;
@@ -331,7 +363,7 @@ public class EscrowPaymentProperties {
 
     public String paygineTestPayoutPan() {
         String pan = paygineTestPayoutPan == null ? "" : paygineTestPayoutPan.replaceAll("\\D", "");
-        return pan.length() >= 16 ? pan : "2200019999000007";
+        return pan.length() >= 16 ? pan : "";
     }
 
     public String paygineSbpBankId() {
@@ -350,6 +382,11 @@ public class EscrowPaymentProperties {
         return paygineSbpTestCaseId > 0 ? paygineSbpTestCaseId : 150;
     }
 
+    /** Имитация AUTHORIZED после Register на test API (без реального Debit 3DS) — пакет Anna 19.11. */
+    public boolean paygineTestCardHoldSimulateAllowed() {
+        return paygineTestCardHoldSimulate && isPaygineProvider() && paygineTestApi();
+    }
+
     /** 20-значный р/с для SDPurchase в ЮЛ площадки; иначе SBER_IP_ACCOUNT_NUMBER. */
     public String payginePlatformAccount() {
         String a = payginePlatformAccount == null ? "" : payginePlatformAccount.replaceAll("\\D", "");
@@ -358,5 +395,31 @@ public class EscrowPaymentProperties {
         }
         String sber = sberIpAccountNumber == null ? "" : sberIpAccountNumber.replaceAll("\\D", "");
         return sber.length() == 20 ? sber : "";
+    }
+
+    /** fiscaldata (Anna) | both (legacy) | positions. */
+    public String payginePurchaseFiscalMode() {
+        String m = payginePurchaseFiscalMode == null ? "" : payginePurchaseFiscalMode.trim().toLowerCase();
+        if ("both".equals(m) || "positions".equals(m) || "fiscal_positions".equals(m)) {
+            return "fiscal_positions".equals(m) ? "positions" : m;
+        }
+        return "fiscaldata";
+    }
+
+    public boolean payginePurchaseFiscalLegacyFallback() {
+        return payginePurchaseFiscalLegacyFallback;
+    }
+
+    /** sd_reverse (Anna) | piggy_payout (legacy). */
+    public String paygineRefundMode() {
+        String m = paygineRefundMode == null ? "" : paygineRefundMode.trim().toLowerCase();
+        if ("piggy_payout".equals(m) || "payout".equals(m) || "piggy".equals(m)) {
+            return "piggy_payout";
+        }
+        return "sd_reverse";
+    }
+
+    public boolean paygineRefundPiggyFallback() {
+        return paygineRefundPiggyFallback;
     }
 }

@@ -35,10 +35,19 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CardPaymentsService {
 
     public static final BigDecimal BIND_AMOUNT_RUB = new BigDecimal("1.00");
-    /** Тестовая карта Best2Pay MIR из кабинета Paygine. */
-    public static final String PAYGINE_TEST_PAN = "2200019999000007";
-    public static final String PAYGINE_TEST_LAST4 = PAYGINE_TEST_PAN.substring(PAYGINE_TEST_PAN.length() - 4);
-    public static final String PAYGINE_TEST_METHOD_ID = "paygine-test-mir-0007";
+    /**
+     * Устаревший seed «paygine-test-mir-0007» (автоподстановка в ЛК) — не используем для операций.
+     * Реальные тестовые карты Paygine привязываются один раз через форму B2P; дальше только token/parent.
+     */
+    public static final String PAYGINE_SEED_METHOD_ID = "paygine-test-mir-0007";
+    public static final String PAYGINE_SEED_LAST4 = "0007";
+    /** @deprecated только для детекта старого seed в БД; полный PAN в коде не храним и не выдумываем. */
+    @Deprecated
+    public static final String PAYGINE_TEST_PAN = "";
+    @Deprecated
+    public static final String PAYGINE_TEST_LAST4 = PAYGINE_SEED_LAST4;
+    @Deprecated
+    public static final String PAYGINE_TEST_METHOD_ID = PAYGINE_SEED_METHOD_ID;
     /** Тестовая «мусорная» MIR Best2Pay — никогда не списываем и не выплачиваем на неё. */
     public static final String BLOCKED_PAYOUT_LAST4 = "0105";
     /** sd_ref / reference привязки карты: cbind-{userUuid} */
@@ -138,8 +147,8 @@ public class CardPaymentsService {
             if (paygineKubyshkaClient.isConfigured()) {
                 return startPaygineBindCard(userId, returnPath);
             }
-            // Локально без ключей Paygine — тестовая MIR, чтобы кабинет не был пустым.
-            return Optional.of(attachPaygineTestCard(userId));
+            lastBindError = "Paygine не настроен: привязка карты недоступна. Не подставляем выдуманные тестовые карты.";
+            return Optional.empty();
         }
         if (!paymentsAvailable()) {
             lastBindError = "Платёжный сервис не подключён.";
@@ -253,6 +262,9 @@ public class CardPaymentsService {
             reference = info.reference() == null ? "" : info.reference();
             sdRefFromOrder = info.sdRef() == null ? "" : info.sdRef();
             cardToken = info.token();
+            if (!isUsablePaygineCardToken(cardToken)) {
+                cardToken = null;
+            }
             if (info.card() != null) {
                 last4 = info.card().last4();
                 brand = info.card().brand();
@@ -362,8 +374,8 @@ public class CardPaymentsService {
     }
 
     /**
-     * Карта для списания без формы: живая привязка с токеном / заказом,
-     * иначе официальная тестовая MIR ····0007. Карту ····0105 не используем.
+     * Карта для списания без формы: только живая привязка из ЛК (token / parent order).
+     * Полный PAN не выдумываем. Seed ····0007 и ····0105 не используем.
      */
     public Optional<SavedPaygineCharge> resolvePaygineChargeCard(UUID userId) {
         if (userId == null) {
@@ -374,15 +386,13 @@ public class CardPaymentsService {
                 .findByUserIdOrderByPrimaryDescCreatedAtDesc(userId).stream()
                 .filter(this::isPaygineMethod)
                 .filter(pm -> !isBlockedPayoutLast4(pm.getCardLast4()))
+                .filter(pm -> !isSeededFakeTestCard(pm))
                 .toList();
         for (UserPaymentMethod pm : orderedChargeCandidates(cards)) {
             Optional<SavedPaygineCharge> charge = chargeFromMethod(pm);
             if (charge.isPresent()) {
                 return charge;
             }
-        }
-        if (escrowPaymentProperties.paygineTestApi()) {
-            return Optional.of(new SavedPaygineCharge(PAYGINE_TEST_LAST4, null, null, PAYGINE_TEST_PAN));
         }
         return Optional.empty();
     }
@@ -391,31 +401,67 @@ public class CardPaymentsService {
         java.util.LinkedHashSet<UserPaymentMethod> ordered = new java.util.LinkedHashSet<>();
         cards.stream().filter(UserPaymentMethod::isPrimary).findFirst().ifPresent(ordered::add);
         cards.stream().filter(pm -> pm.getCardToken() != null && !pm.getCardToken().isBlank()).forEach(ordered::add);
-        cards.stream().filter(CardPaymentsService::isOfficialTestCard).forEach(ordered::add);
         ordered.addAll(cards);
         return List.copyOf(ordered);
     }
 
     private Optional<SavedPaygineCharge> chargeFromMethod(UserPaymentMethod pm) {
-        if (pm == null || isBlockedPayoutLast4(pm.getCardLast4())) {
+        if (pm == null || isBlockedPayoutLast4(pm.getCardLast4()) || isSeededFakeTestCard(pm)) {
             return Optional.empty();
         }
         String parentOrder = paygineParentOrderId(pm.getPaymentMethodId()).orElse(null);
         String token = pm.getCardToken();
+        if (!isUsablePaygineCardToken(token)) {
+            token = null;
+        }
         if ((token == null || token.isBlank()) && parentOrder != null) {
             token = fetchAndStoreCardToken(pm, parentOrder);
+            if (!isUsablePaygineCardToken(token)) {
+                token = null;
+            }
         }
-        // На тесте MIR ····0007 — и seed, и реальная привязка того же номера: PAN нужен,
-        // если token/recurrent_id отвечают 302 без операции.
-        String testPan = null;
-        if (escrowPaymentProperties.paygineTestApi()
-                && PAYGINE_TEST_LAST4.equals(normalizeLast4(pm.getCardLast4()))) {
-            testPan = PAYGINE_TEST_PAN;
-        } else if (canUsePaygineTestPan(pm)) {
-            testPan = testPanForLast4(pm.getCardLast4());
-        }
-        SavedPaygineCharge charge = new SavedPaygineCharge(pm.getCardLast4(), parentOrder, token, testPan);
+        // Только token / parent из привязки. PAN в коде не подставляем.
+        SavedPaygineCharge charge = new SavedPaygineCharge(pm.getCardLast4(), parentOrder, token, null);
         return charge.canCharge() ? Optional.of(charge) : Optional.empty();
+    }
+
+    /**
+     * Обновить token без перепривязки карты в ЛК.
+     * Старый token после ряда операций на тесте перестаёт давать тихий AUTHORIZED
+     * (SDPayInDebit → HTML «Страница оплаты») — mint 1 ₽ по parent/recurrent даёт новый token.
+     */
+    @Transactional
+    public Optional<SavedPaygineCharge> remintPaygineChargeCard(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        List<UserPaymentMethod> cards = paymentMethodRepository
+                .findByUserIdOrderByPrimaryDescCreatedAtDesc(userId).stream()
+                .filter(this::isPaygineMethod)
+                .filter(pm -> !isBlockedPayoutLast4(pm.getCardLast4()))
+                .filter(pm -> !isSeededFakeTestCard(pm))
+                .toList();
+        for (UserPaymentMethod pm : orderedChargeCandidates(cards)) {
+            String parent = paygineParentOrderId(pm.getPaymentMethodId()).orElse(null);
+            if (parent == null) {
+                continue;
+            }
+            // Сначала mint (новый token), не get_token со старого parent — тот же протухший token.
+            String token = mintPayoutTokenViaRecurrent(pm, parent);
+            if (!isUsablePaygineCardToken(token)) {
+                token = fetchAndStoreCardToken(pm, parent);
+            }
+            if (!isUsablePaygineCardToken(token)) {
+                continue;
+            }
+            SavedPaygineCharge charge = new SavedPaygineCharge(pm.getCardLast4(), parent, token, null);
+            if (charge.canCharge()) {
+                log.info("Paygine charge token reminted user {} last4={} parent={}",
+                        userId, pm.getCardLast4(), parent);
+                return Optional.of(charge);
+            }
+        }
+        return Optional.empty();
     }
 
     public record PayginePayoutDest(String last4, String pan, String token) {
@@ -447,8 +493,7 @@ public class CardPaymentsService {
         boolean hasRealBind = cards.stream()
                 .anyMatch(pm -> paygineParentOrderId(pm.getPaymentMethodId()).isPresent());
         for (UserPaymentMethod chosen : ordered) {
-            if (hasRealBind && isOfficialTestCard(chosen)) {
-                // Есть реальная привязка из ЛК — не сваливаемся на автодобавленную тестовую 0007.
+            if (isSeededFakeTestCard(chosen)) {
                 continue;
             }
             Optional<PayginePayoutDest> dest = destFromMethod(chosen);
@@ -464,17 +509,65 @@ public class CardPaymentsService {
             return Optional.empty();
         }
         String token = chosen.getCardToken();
+        // UUID из Order.parameters — не card token Best2Pay; SDPayOut отвечает 171 Invalid token.
+        if (!isUsablePaygineCardToken(token)) {
+            token = null;
+        }
         String parent = paygineParentOrderId(chosen.getPaymentMethodId()).orElse(null);
         if ((token == null || token.isBlank()) && parent != null) {
             token = fetchAndStoreCardToken(chosen, parent);
+            if (!isUsablePaygineCardToken(token)) {
+                token = null;
+            }
         }
-        String pan = resolveTestPanForLast4(chosen.getCardLast4()).orElse(null);
-        PayginePayoutDest dest = new PayginePayoutDest(chosen.getCardLast4(), pan, token);
+        // Выплата только по token привязки — полный PAN из last4 не собираем.
+        PayginePayoutDest dest = new PayginePayoutDest(chosen.getCardLast4(), null, token);
         return dest.canPayout() ? Optional.of(dest) : Optional.empty();
     }
 
     /**
-     * После 171 Invalid token — заново взять token по заказу привязки, не подставляя чужую 0007.
+     * Токен из webapi/Operation get_token=1. На секторе 9778 Best2Pay отдаёт UUID-вид —
+     * это нормальный card token, не «мусор» из Order.parameters.
+     */
+    public static boolean isUsablePaygineCardToken(String token) {
+        return token != null && token.trim().length() >= 8;
+    }
+
+    /**
+     * Все карты ЛК для выплаты (primary → остальные), без автоподставленной 0007
+     * если есть реальная привязка.
+     */
+    public List<PayginePayoutDest> listPayginePayoutDests(UUID userId) {
+        if (userId == null) {
+            return List.of();
+        }
+        List<UserPaymentMethod> cards = paymentMethodRepository
+                .findByUserIdOrderByPrimaryDescCreatedAtDesc(userId).stream()
+                .filter(this::isPaygineMethod)
+                .filter(pm -> !isBlockedPayoutLast4(pm.getCardLast4()))
+                .toList();
+        boolean hasRealBind = cards.stream()
+                .anyMatch(pm -> paygineParentOrderId(pm.getPaymentMethodId()).isPresent());
+        java.util.LinkedHashSet<UserPaymentMethod> ordered = new java.util.LinkedHashSet<>();
+        UserPaymentMethod picked = pickPayoutCard(cards);
+        if (picked != null) {
+            ordered.add(picked);
+        }
+        ordered.addAll(cards);
+        List<PayginePayoutDest> out = new java.util.ArrayList<>();
+        for (UserPaymentMethod chosen : ordered) {
+            if (isSeededFakeTestCard(chosen)) {
+                continue;
+            }
+            destFromMethod(chosen).ifPresent(out::add);
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * После 171 Invalid token — заново взять token по заказу привязки.
+     * Если у заказа привязки уже нет операций (после старого Reverse) — mint через recurrent_id.
+     * Чужой seed MIR ····0007 не подставляем.
      */
     @Transactional
     public Optional<PayginePayoutDest> refreshPayginePayoutDest(UUID userId) {
@@ -486,20 +579,75 @@ public class CardPaymentsService {
                 .filter(this::isPaygineMethod)
                 .filter(pm -> !isBlockedPayoutLast4(pm.getCardLast4()))
                 .toList();
-        UserPaymentMethod chosen = pickPayoutCard(cards);
-        if (chosen == null) {
-            return Optional.empty();
+        for (UserPaymentMethod chosen : cards) {
+            if (isSeededFakeTestCard(chosen)) {
+                continue;
+            }
+            String parent = paygineParentOrderId(chosen.getPaymentMethodId()).orElse(null);
+            if (parent == null) {
+                continue;
+            }
+            chosen.setCardToken(null);
+            paymentMethodRepository.save(chosen);
+            String token = fetchAndStoreCardToken(chosen, parent);
+            if (token == null || token.isBlank()) {
+                token = mintPayoutTokenViaRecurrent(chosen, parent);
+            }
+            if (token == null || token.isBlank()) {
+                continue;
+            }
+            Optional<PayginePayoutDest> dest = destFromMethod(chosen);
+            if (dest.isPresent()) {
+                return dest;
+            }
         }
-        String parent = paygineParentOrderId(chosen.getPaymentMethodId()).orElse(null);
-        if (parent == null) {
-            return Optional.empty();
+        return Optional.empty();
+    }
+
+    /**
+     * Живой токен для SDPayOut: тихий SDPayIn 1 ₽ по recurrent_id привязки → get_token=1.
+     * Reverse заказа привязки раньше убивал токен (171) — mint восстанавливает карту ЛК.
+     */
+    @Transactional
+    public String mintPayoutTokenViaRecurrent(UserPaymentMethod pm, String parentOrderId) {
+        if (pm == null || parentOrderId == null || !parentOrderId.matches("\\d{5,}")) {
+            return null;
         }
-        chosen.setCardToken(null);
-        String token = fetchAndStoreCardToken(chosen, parent);
+        String sdRef = "tmint-" + pm.getUserId();
+        String reference = "tmint-" + pm.getUserId() + "-" + Long.toHexString(System.currentTimeMillis());
+        Optional<PaygineKubyshkaClient.RegisteredOrder> order = paygineKubyshkaClient.register(
+                BIND_AMOUNT_RUB, "NADOO card token mint", reference, null, null, sdRef, false, true);
+        if (order.isEmpty()) {
+            log.warn("Paygine token mint Register failed user {} last4={} err={}",
+                    pm.getUserId(), pm.getCardLast4(), paygineKubyshkaClient.lastError());
+            return null;
+        }
+        String orderId = order.get().orderId();
+        Optional<PaygineKubyshkaClient.PayInChargeResult> charged = paygineKubyshkaClient.payInWithSavedCard(
+                orderId, sdRef, null, null, null, parentOrderId,
+                order.get().apiBase(), order.get().signKind());
+        if (charged.isEmpty() || !charged.get().paid()) {
+            // На тесте после Reverse привязки recurrent иногда молчит — SBPTestCase не даёт card token.
+            log.warn("Paygine token mint PayIn miss user {} last4={} parent={} err={}",
+                    pm.getUserId(), pm.getCardLast4(), parentOrderId, paygineKubyshkaClient.lastError());
+            return null;
+        }
+        String token = paygineKubyshkaClient.fetchCardTokenByOrder(orderId).orElse(null);
         if (token == null || token.isBlank()) {
-            return Optional.empty();
+            log.warn("Paygine token mint no get_token user {} order {}", pm.getUserId(), orderId);
+            return null;
         }
-        return destFromMethod(chosen);
+        pm.setCardToken(token);
+        paymentMethodRepository.save(pm);
+        log.info("Paygine payout token minted user {} last4={} via order {} parent={}",
+                pm.getUserId(), pm.getCardLast4(), orderId, parentOrderId);
+        // Вернуть 1 ₽ на ту же карту новым токеном — без Reverse (Reverse снова убьёт token).
+        try {
+            paygineKubyshkaClient.payOutToCard(sdRef, BIND_AMOUNT_RUB, null, token, "tmr" + orderId);
+        } catch (Exception e) {
+            log.warn("Paygine token mint refund 1₽ skipped order {}: {}", orderId, e.getMessage());
+        }
+        return token;
     }
 
     public Optional<String> resolvePayginePayoutPan(UUID userId) {
@@ -525,20 +673,15 @@ public class CardPaymentsService {
         return token;
     }
 
-    /**
-     * Полный PAN есть только у официальной тестовой MIR ····0007. Прочие PAN не выдумываем:
-     * стенд Б2П отклоняет несуществующие 220001999900XX (REJECTED в справке по операции),
-     * выплата на карту из ЛК идёт по токену (webapi/Operation get_token=1).
-     */
+    /** Больше не отдаём зашитый PAN — только token/parent с привязки в ЛК. */
     public Optional<String> resolveTestPanForLast4(String last4) {
-        if (PAYGINE_TEST_LAST4.equals(normalizeLast4(last4))) {
-            return Optional.of(PAYGINE_TEST_PAN);
-        }
         return Optional.empty();
     }
 
+    /** @deprecated PAN в коде не храним. */
+    @Deprecated
     public static String testPanForLast4(String last4) {
-        return PAYGINE_TEST_LAST4.equals(normalizeLast4(last4)) ? PAYGINE_TEST_PAN : null;
+        return null;
     }
 
     private static String normalizeLast4(String last4) {
@@ -578,7 +721,7 @@ public class CardPaymentsService {
         Optional<UserPaymentMethod> realBind = usable.stream()
                 .filter(pm -> paygineParentOrderId(pm.getPaymentMethodId()).isPresent())
                 .findFirst();
-        if (primary != null && !isOfficialTestCard(primary) && !isBlockedPayoutLast4(primary.getCardLast4())) {
+        if (primary != null && !isSeededFakeTestCard(primary) && !isBlockedPayoutLast4(primary.getCardLast4())) {
             if (primary.getCardToken() != null && !primary.getCardToken().isBlank()) {
                 return primary;
             }
@@ -590,13 +733,23 @@ public class CardPaymentsService {
         return realBindWithToken.orElse(realBind.orElse(primary != null ? primary : usable.get(0)));
     }
 
-    private static boolean isOfficialTestCard(UserPaymentMethod pm) {
+    /** Старый автоseed без parent-order — не карта из реальной привязки B2P. */
+    private static boolean isSeededFakeTestCard(UserPaymentMethod pm) {
         if (pm == null) {
             return false;
         }
-        return PAYGINE_TEST_METHOD_ID.equalsIgnoreCase(pm.getPaymentMethodId())
-                || (PAYGINE_TEST_LAST4.equals(normalizeLast4(pm.getCardLast4()))
-                && paygineParentOrderId(pm.getPaymentMethodId()).isEmpty());
+        if (PAYGINE_SEED_METHOD_ID.equalsIgnoreCase(pm.getPaymentMethodId())) {
+            return true;
+        }
+        // ····0007 без parent order = бывший seed, не привязка из ЛК.
+        return PAYGINE_SEED_LAST4.equals(normalizeLast4(pm.getCardLast4()))
+                && paygineParentOrderId(pm.getPaymentMethodId()).isEmpty();
+    }
+
+    /** @deprecated используйте {@link #isSeededFakeTestCard}. */
+    @Deprecated
+    private static boolean isOfficialTestCard(UserPaymentMethod pm) {
+        return isSeededFakeTestCard(pm);
     }
 
     private boolean isPaygineMethod(UserPaymentMethod pm) {
@@ -611,7 +764,7 @@ public class CardPaymentsService {
     }
 
     private boolean canUsePaygineTestPan(UserPaymentMethod pm) {
-        return escrowPaymentProperties.paygineTestApi() && isOfficialTestCard(pm);
+        return false;
     }
 
     public static Optional<UUID> parseCardBindUserId(String raw) {
@@ -657,20 +810,14 @@ public class CardPaymentsService {
         upsertCard(userId, pm, makePrimary, "yookassa");
     }
 
+    /** Больше не сидим выдуманную MIR ····0007 в ЛК — только реальная привязка через B2P. */
     @Transactional
     public Map<String, Object> attachPaygineTestCard(UUID userId) {
-        boolean makePrimary = paymentMethodRepository.findFirstByUserIdAndPrimaryTrue(userId).isEmpty();
-        upsertPaygineCard(userId, PAYGINE_TEST_LAST4, PAYGINE_TEST_METHOD_ID, "mir", makePrimary);
-        return paymentMethodRepository.findByUserIdAndPaymentMethodId(userId, PAYGINE_TEST_METHOD_ID)
-                .map(this::toMap)
-                .orElseGet(() -> {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("attached", true);
-                    m.put("last4", PAYGINE_TEST_LAST4);
-                    m.put("card_type", "mir");
-                    m.put("title", "Карта ···· " + PAYGINE_TEST_LAST4);
-                    return m;
-                });
+        Map<String, Object> m = new HashMap<>();
+        m.put("attached", false);
+        m.put("error", "seed_disabled");
+        m.put("message", "Автоподстановка тестовой карты отключена. Привяжите карту Paygine в кошельке.");
+        return m;
     }
 
     @Transactional
@@ -1017,22 +1164,24 @@ public class CardPaymentsService {
         return m;
     }
 
+    /**
+     * Вернуть 1 ₽ проверки на ту же карту. Нельзя делать Reverse по заказу привязки:
+     * Best2Pay помечает token операции недействительным (171 Invalid token), и дальше
+     * SDPayOut/списания с карты ЛК ломаются. Seed MIR ····0007 сюда не подставляем.
+     */
     private void refundBindCharge(String orderId, String sdRef, String panMasked) {
         try {
-            paygineKubyshkaClient.reverse(orderId, sdRef, BIND_AMOUNT_RUB, "cb" + orderId);
-            Optional<Long> bal = paygineKubyshkaClient.getBalanceKopecks(sdRef);
-            if (bal.isPresent() && bal.get() <= 0) {
+            Optional<String> token = paygineKubyshkaClient.fetchCardTokenByOrder(orderId);
+            if (token.isEmpty() || token.get().isBlank()) {
+                log.info("Paygine card-bind keep 1₽ hold order {}: no token for SDPayOut refund", orderId);
                 return;
             }
-            String digits = panMasked == null ? "" : panMasked.replaceAll("\\D", "");
-            if (digits.length() < 16) {
-                String mapped = testPanForLast4(PaygineKubyshkaClient.last4FromPan(panMasked));
-                if (mapped != null) {
-                    digits = mapped;
-                }
-            }
-            if (digits.length() >= 16) {
-                paygineKubyshkaClient.payOutCard(sdRef, BIND_AMOUNT_RUB, digits, null, "cbr" + orderId);
+            Optional<String> op = paygineKubyshkaClient.payOutToCard(
+                    sdRef, BIND_AMOUNT_RUB, null, token.get(), "cbr" + orderId);
+            if (op.isEmpty()) {
+                log.warn("Paygine card-bind 1₽ refund via token failed order {} last4={} err={}",
+                        orderId, PaygineKubyshkaClient.last4FromPan(panMasked),
+                        paygineKubyshkaClient.lastError());
             }
         } catch (Exception e) {
             log.warn("Paygine card-bind refund skipped order {}: {}", orderId, e.getMessage());

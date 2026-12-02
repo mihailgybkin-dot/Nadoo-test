@@ -62,7 +62,7 @@ public class RentalListing {
     @Column(name = "moderated_by")
     private UUID moderatedBy;
 
-    /** open — в каталоге; archived — снято владельцем (аналог заданий). */
+    /** open — в каталоге; active — бронь/аренда (скрыто с главной); archived — завершено/снято. */
     @Column(name = "listing_status", nullable = false, length = 32)
     @Builder.Default
     private String listingStatus = "open";

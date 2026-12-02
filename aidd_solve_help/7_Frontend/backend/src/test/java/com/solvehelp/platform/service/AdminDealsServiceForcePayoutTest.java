@@ -124,17 +124,25 @@ class AdminDealsServiceForcePayoutTest {
     }
 
     @Test
-    void adminCompleteClosesDealEvenIfPayginePayoutFails() {
+    void adminCompleteForceClosesEvenWhenPayginePayoutFails() {
         when(dealRepository.findById(dealId)).thenReturn(Optional.of(deal));
-        when(rentalRenewalService.forceChargePeriod(dealId)).thenReturn(false);
         when(dealRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(rentalRenewalService.forceChargePeriod(dealId)).thenReturn(false);
+        when(escrowPaymentService.lastPaygineError()).thenReturn("Нет привязанной карты");
+        when(escrowPaymentService.livePiggyBalanceRub(dealId))
+                .thenReturn(Optional.of(new BigDecimal("5285.00")));
+        when(escrowPaymentService.escrowRemainingRub(dealId)).thenReturn(new BigDecimal("5285.00"));
+        when(escrowPaymentService.platformFeesDueRub(any())).thenReturn(BigDecimal.ZERO);
+        when(escrowPaymentService.capturePayginePlatformFees(any())).thenReturn(true);
+        when(escrowPaymentService.refundHeldEscrowPriority(any(), any(), any(), any())).thenReturn(true);
 
-        Deal saved = service.adminComplete(adminId, dealId, "закрыть").orElseThrow();
+        Map<String, Object> r = service.adminComplete(adminId, dealId, "закрыть");
 
-        // Поддержка закрывает сделку даже при сбое выплаты, долг остаётся в Кубышке.
-        assertEquals("completed", saved.getStatus());
-        verify(escrowPaymentService, never()).refundHeldEscrowPriority(any(), any(), any(), any());
-        verify(adminAuditService).log(eq(adminId), eq("deal_complete_rental_payout_pending"),
+        assertEquals(true, r.get("ok"));
+        assertEquals(true, r.get("forced"));
+        assertEquals("completed", deal.getStatus());
+        assertTrue(String.valueOf(r.get("message")).contains("Выплата арендодателю не прошла"));
+        verify(adminAuditService).log(eq(adminId), eq("deal_complete_rental"),
                 eq(dealId), eq(deal.getTenantId()), any(), eq("закрыть"), eq(null));
     }
 
@@ -145,11 +153,14 @@ class AdminDealsServiceForcePayoutTest {
         when(escrowPaymentService.livePiggyBalanceRub(dealId))
                 .thenReturn(Optional.of(new BigDecimal("1000.00")));
         when(escrowPaymentService.platformFeesDueRub(any())).thenReturn(BigDecimal.ZERO);
+        when(escrowPaymentService.capturePayginePlatformFees(any())).thenReturn(true);
+        when(escrowPaymentService.refundHeldEscrowPriority(any(), any(), any(), any())).thenReturn(true);
         when(dealRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Deal saved = service.adminComplete(adminId, dealId, "закрыть").orElseThrow();
+        Map<String, Object> r = service.adminComplete(adminId, dealId, "закрыть");
 
-        assertEquals("completed", saved.getStatus());
+        assertEquals(true, r.get("ok"));
+        assertEquals("completed", deal.getStatus());
         verify(escrowPaymentService).refundHeldEscrowPriority(
                 eq(dealId), eq(new BigDecimal("1000.00")), any(), any());
         verify(adminAuditService).log(eq(adminId), eq("deal_complete_rental"),
@@ -164,13 +175,36 @@ class AdminDealsServiceForcePayoutTest {
         when(escrowPaymentService.livePiggyBalanceRub(dealId))
                 .thenReturn(Optional.of(new BigDecimal("160.00")));
         when(escrowPaymentService.platformFeesDueRub(any())).thenReturn(new BigDecimal("160.00"));
+        when(escrowPaymentService.capturePayginePlatformFees(any())).thenReturn(true);
         when(dealRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Deal saved = service.adminComplete(adminId, dealId, "закрыть").orElseThrow();
+        Map<String, Object> r = service.adminComplete(adminId, dealId, "закрыть");
 
-        assertEquals("completed", saved.getStatus());
+        assertEquals(true, r.get("ok"));
+        assertEquals("completed", deal.getStatus());
         verify(escrowPaymentService).capturePayginePlatformFees(deal);
         verify(escrowPaymentService, never()).refundHeldEscrowPriority(any(), any(), any(), any());
+    }
+
+    @Test
+    void adminCompleteForceClosesEvenWhenTenantRefundFails() {
+        deal.setFirstPeriodPaidToLandlord(true);
+        when(dealRepository.findById(dealId)).thenReturn(Optional.of(deal));
+        when(dealRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(escrowPaymentService.livePiggyBalanceRub(dealId))
+                .thenReturn(Optional.of(new BigDecimal("1000.00")));
+        when(escrowPaymentService.platformFeesDueRub(any())).thenReturn(BigDecimal.ZERO);
+        when(escrowPaymentService.capturePayginePlatformFees(any())).thenReturn(true);
+        when(escrowPaymentService.refundHeldEscrowPriority(any(), any(), any(), any())).thenReturn(false);
+        when(escrowPaymentService.lastPaygineError()).thenReturn("tunnel down");
+        when(escrowPaymentService.escrowRemainingRub(dealId)).thenReturn(new BigDecimal("1000.00"));
+
+        Map<String, Object> r = service.adminComplete(adminId, dealId, "закрыть");
+
+        assertEquals(true, r.get("ok"));
+        assertEquals(true, r.get("forced"));
+        assertEquals("completed", deal.getStatus());
+        assertTrue(String.valueOf(r.get("message")).contains("Возврат арендатору не прошёл"));
     }
 
     @Test

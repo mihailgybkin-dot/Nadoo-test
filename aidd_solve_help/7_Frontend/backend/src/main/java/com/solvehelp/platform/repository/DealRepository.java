@@ -74,13 +74,12 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
     List<Deal> findTaskDealsEligibleToOpenTravel(@Param("eligibleBefore") Instant eligibleBefore);
 
     /**
-     * Бронь аренды: бесплатное окно (+льготное время) истекло, передача вещи не начиналась —
-     * кандидаты на автоотмену с полным возвратом заморозки арендатору.
+     * Бронь аренды: бесплатное окно (+льготное время) истекло, акт передачи арендодателем
+     * не подтверждён — кандидат на автоотмену (в т.ч. «Я на месте» без залога / зависание).
      */
     @Query("SELECT d FROM Deal d WHERE d.dealType = 'rental' AND d.status = 'active' "
             + "AND d.firstPeriodPaidToLandlord = false "
             + "AND d.bookingFreeUntilAt IS NOT NULL AND d.bookingFreeUntilAt <= :cutoff "
-            + "AND d.tenantReportedHandoverArrivalAt IS NULL "
             + "AND d.tenantReceiptConfirmedAt IS NULL "
             + "AND d.landlordHandoverConfirmedAt IS NULL "
             + "AND d.bookingExtensionRequestedAt IS NULL")

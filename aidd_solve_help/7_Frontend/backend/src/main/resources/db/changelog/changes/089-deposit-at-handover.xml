@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="089-deposit-at-handover" author="platform">
+        <addColumn tableName="deals">
+            <column name="deposit_cash_tenant_acked_at" type="timestamp with time zone"/>
+            <column name="deposit_cash_landlord_acked_at" type="timestamp with time zone"/>
+            <column name="deposit_confirmed_at" type="timestamp with time zone"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

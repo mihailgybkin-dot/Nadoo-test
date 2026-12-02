@@ -136,6 +136,27 @@ export function rentalPayQuote(service: number, deposit = 0, holdFee = 0, card =
   return roundMoney(payerBase + cover)
 }
 
+/** Доплата сверх аренды+сервисного сбора: комиссия банка-партнёра (lossCover). Не меняет формулу списания. */
+export function rentalBankPartnerFee(service: number, deposit = 0, holdFee = 0, card = false): number {
+  const guest = roundMoney(Math.max(0, service) * GUEST)
+  const payerBase = roundMoney(service + guest + deposit + holdFee)
+  return roundMoney(Math.max(0, rentalPayQuote(service, deposit, holdFee, card) - payerBase))
+}
+
+/** Сумма списания залога + сбор на шаге акта (отдельно от брони периода). */
+export function depositHandoverQuote(deposit: number, card = false): { holdFee: number; charge: number } {
+  const dep = roundMoney(Math.max(0, deposit))
+  const holdFee = dep > 0 ? Math.max(49, roundMoney(dep * 0.045)) : 0
+  const payerBase = roundMoney(dep + holdFee)
+  const cover = lossCover({
+    productRevenue: holdFee,
+    payerBase,
+    payouts: dep > 0 ? [dep] : [],
+    card,
+  })
+  return { holdFee: roundMoney(holdFee + cover), charge: roundMoney(payerBase + cover) }
+}
+
 export function taskPayQuote(reward: number, card = false): number {
   const guest = roundMoney(Math.max(0, reward) * GUEST)
   const host = roundMoney(Math.max(0, reward) * HOST)

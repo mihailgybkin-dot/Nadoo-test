@@ -61,6 +61,7 @@ Write-Host ("=== OpenSSH upload to {0} ===" -f $vpsHost) -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { throw "scp archive failed: $LASTEXITCODE" }
 Write-Host 'Uploaded' -ForegroundColor Green
 
+$cacheBust = Get-Date -Format 'yyyyMMddHHmmss'
 $remoteLines = @(
   'set -e',
   "TAR_NAME=$remoteName",
@@ -78,9 +79,20 @@ $remoteLines = @(
   '  cp -a /tmp/nadoo-lean/frontend/. /opt/nadoo/frontend/',
   'fi',
   'cd /opt/nadoo/infra',
+  'ENVF=/opt/nadoo/infra/.env',
+  'set_env() { k="$1"; v="$2"; if [ -f "$ENVF" ] && grep -q "^${k}=" "$ENVF"; then sed -i "s|^${k}=.*|${k}=${v}|" "$ENVF"; else echo "${k}=${v}" >> "$ENVF"; fi; }',
+  'set_env PAYGINE_REFUND_MODE sd_reverse',
+  'set_env PAYGINE_REFUND_PIGGY_FALLBACK true',
+  'set_env PAYGINE_TEST_CARD_HOLD_SIMULATE true',
+  'set_env PAYGINE_PURCHASE_FISCAL_MODE fiscaldata',
+  'set_env PAYGINE_SBP_BANK_ID 1crt88888881',
+  'set_env PAYGINE_TEST_SBP_PHONE 70115110123',
+  'set_env PAYGINE_SBP_TEST_CASE_ID 150',
+  'set_env PAYGINE_SBP_SIMULATE_ENABLED true',
   'export COMPOSE_PARALLEL_LIMIT=1',
-  'docker compose -f docker-compose.yml -f docker-compose.prod.yml build backend',
-  'docker compose -f docker-compose.yml -f docker-compose.prod.yml build frontend',
+  "CACHEBUST=$cacheBust",
+  'docker compose -f docker-compose.yml -f docker-compose.prod.yml build --build-arg CACHEBUST=$CACHEBUST backend',
+  'docker compose -f docker-compose.yml -f docker-compose.prod.yml build --build-arg CACHEBUST=$CACHEBUST frontend',
   'docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d backend frontend',
   'i=1',
   'while [ "$i" -le 48 ]; do',

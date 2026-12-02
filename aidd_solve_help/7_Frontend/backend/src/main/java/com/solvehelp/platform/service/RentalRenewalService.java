@@ -91,11 +91,15 @@ public class RentalRenewalService {
                 return false;
             }
             BigDecimal firstAmount = firstPayoutAmount(d, spec);
-            if (firstAmount.compareTo(BigDecimal.ZERO) > 0
-                    && nz(escrowPaymentService.settledGrossRub(d.getId())).compareTo(firstAmount) >= 0) {
+            BigDecimal settled = nz(escrowPaymentService.settledGrossRub(d.getId()));
+            // p0 мог уйти частично (hold-fee ошибочно резервировали в piggy) — не крутить PayOut forever.
+            boolean p0Done = firstAmount.compareTo(BigDecimal.ZERO) > 0
+                    && (settled.compareTo(firstAmount) >= 0
+                    || escrowPaymentService.isPaygineP0Settled(d.getId()));
+            if (p0Done) {
                 Duration covered = spec.period().multipliedBy(Math.max(1, prepaidUnits(d)));
-                log.info("First period already settled in escrow, mark paid deal {} amount {}",
-                        d.getId(), firstAmount);
+                log.info("First period already settled in escrow, mark paid deal {} settled={} need={}",
+                        d.getId(), settled, firstAmount);
                 markPeriodPaid(d, covered, true);
                 return true;
             }
@@ -104,6 +108,10 @@ public class RentalRenewalService {
                 return false;
             }
             if (paygine) {
+                if (!escrowPaymentService.completeAuthorizedPeriodHold(d.getId())) {
+                    log.warn("Paygine SDComplete before first period failed deal {}", d.getId());
+                    return false;
+                }
                 escrowPaymentService.preparePaygineSplit(d.getId(), true);
             }
             return chargePeriod(d, listing, spec, 0, true, supportPriority);
@@ -116,6 +124,8 @@ public class RentalRenewalService {
                 return false;
             }
         }
+        // forceChargePeriod после первого часа обходит таймер (админка). Urgent-retry после актов
+        // не должен сюда заходить, если firstPeriodPaid уже true — см. scheduleUrgentFirstPeriodRetries.
         if (supportPriority && paygine) {
             escrowPaymentService.preparePaygineSplit(d.getId(), true);
         }
@@ -166,7 +176,8 @@ public class RentalRenewalService {
             if (first && dealClosed(d)) {
                 backoff = Duration.ofDays(7);
             } else if (first) {
-                backoff = Duration.ofMinutes(2);
+                // После актов цель ≤10 с: короткий backoff, не 2 минуты.
+                backoff = Duration.ofSeconds(5);
             } else if (liveRenewal) {
                 backoff = Duration.ofMinutes(60);
             } else {
@@ -208,7 +219,8 @@ public class RentalRenewalService {
         BigDecimal available = piggy.subtract(reserved).subtract(fees).max(BigDecimal.ZERO);
         if (available.compareTo(needInPiggy) < 0) {
             if (periodIndex == 0) {
-                if (nz(escrowPaymentService.settledGrossRub(d.getId())).compareTo(amount) >= 0) {
+                BigDecimal settled = nz(escrowPaymentService.settledGrossRub(d.getId()));
+                if (settled.compareTo(amount) >= 0 || escrowPaymentService.isPaygineP0Settled(d.getId())) {
                     return true;
                 }
                 if (available.compareTo(BigDecimal.ZERO) <= 0) {
@@ -311,12 +323,17 @@ public class RentalRenewalService {
     static BigDecimal reservedInPiggy(Deal d) {
         BigDecimal deposit = nz(d.getEscrowDepositRub());
         String method = d.getDepositMethod() != null ? d.getDepositMethod().trim().toLowerCase() : "platform";
+        String depStatus = d.getDepositHoldStatus() != null ? d.getDepositHoldStatus().trim().toLowerCase() : "";
+        // Залог резервируем в копилке только после фактического списания на акте.
+        boolean depositInPiggy = "platform".equals(method)
+                && ("held".equals(depStatus) || "captured".equals(depStatus));
         // После закрытия/отмены залог уже ушёл из копилки (возврат/удержание) — не резервируем снова,
         // иначе догон аренды/комиссии видит «недостаточно средств».
-        boolean depositStillReserved = !"completed".equals(d.getStatus())
+        boolean depositStillReserved = depositInPiggy
+                && !"completed".equals(d.getStatus())
                 && d.getCompletedAt() == null
                 && !"cancelled".equals(d.getStatus());
-        if (!"platform".equals(method) || !depositStillReserved) {
+        if (!depositStillReserved) {
             deposit = BigDecimal.ZERO;
         }
         BigDecimal delivery = d.isDeliveryFeePaidToLandlord() ? BigDecimal.ZERO : nz(d.getDeliveryFeeRub());

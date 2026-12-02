@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -64,6 +65,7 @@ class PaygineKubyshkaEscrowProviderTest {
         field.set(provider, "https://app.nadoo.ru");
         lenient().when(properties.paygineSbpBankId()).thenReturn("");
         lenient().when(properties.paygineTestApi()).thenReturn(true);
+        lenient().when(properties.paygineTestCardHoldSimulateAllowed()).thenReturn(false);
         lenient().when(properties.paygineTestSbpPhone()).thenReturn("70115110123");
         lenient().when(client.payOutSbp(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
         lenient().when(userBeneficiaryRepository.findById(any())).thenReturn(Optional.empty());
@@ -326,17 +328,18 @@ class PaygineKubyshkaEscrowProviderTest {
     }
 
     @Test
-    void createHoldOpensCardFormInOneRegister() {
+    void createHoldOpensDebitFormWhenNoSavedCard() {
         UUID dealId = UUID.randomUUID();
         UUID payerId = UUID.randomUUID();
         String sdRef = dealId.toString();
         when(properties.enabled()).thenReturn(true);
         when(properties.paygineConfigured()).thenReturn(true);
+        when(cardPaymentsService.resolvePaygineChargeCard(payerId)).thenReturn(Optional.empty());
         when(client.register(any(), any(), eq(dealId.toString()), any(), any(), eq(sdRef), eq(true), eq(false)))
                 .thenReturn(Optional.of(new PaygineKubyshkaClient.RegisteredOrder(
-                        "99002", "REGISTERED", sdRef, "https://test.best2pay.net", "sha256")));
-        when(client.payInRedirectUrl(eq("99002"), eq(sdRef), any(), any(), any(), any(), any()))
-                .thenReturn("https://test.best2pay.net/webapi/b2puser/sd-services/SDPayIn?id=99002");
+                        "99002", "REGISTERED", sdRef, "https://pay.best2pay.net", "sha256")));
+        when(client.debitRedirectUrl(eq("99002"), eq(sdRef), any(), any(), any(), any(), any()))
+                .thenReturn("https://pay.best2pay.net/webapi/b2puser/sd-services/SDPayInDebit?id=99002");
 
         EscrowPaymentProvider.HoldResult hold = provider.createHold(
                 dealId, payerId, new BigDecimal("1360.00"),
@@ -344,66 +347,91 @@ class PaygineKubyshkaEscrowProviderTest {
 
         assertEquals("pending", hold.status());
         assertEquals("99002", hold.externalPaymentId());
-        assertTrue(hold.confirmationUrl().contains("SDPayIn"));
-        verify(client, never()).payInWithSavedCard(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        assertTrue(hold.confirmationUrl().contains("SDPayInDebit"));
+        verify(client, never()).debitWithSavedCard(any(), any(), any(), any(), any(), any(), any(), any());
         verify(client, org.mockito.Mockito.times(1)).register(
                 any(), any(), any(), any(), any(), eq(sdRef), eq(true), any(Boolean.class));
     }
 
     @Test
-    void createHoldSkipsSilentOnTestApiAndOpensForm() {
+    void createHoldSilentDebitOnTestApiUsesPan() {
         UUID dealId = UUID.randomUUID();
         UUID payerId = UUID.randomUUID();
         String sdRef = dealId.toString();
         when(properties.enabled()).thenReturn(true);
         when(properties.paygineConfigured()).thenReturn(true);
         when(properties.paygineTestApi()).thenReturn(true);
+        when(properties.paygineTestCardHoldSimulateAllowed()).thenReturn(false);
         when(cardPaymentsService.resolvePaygineChargeCard(payerId)).thenReturn(Optional.of(
-                new CardPaymentsService.SavedPaygineCharge("4412", "15700001", "tok_new", null)));
-        when(client.register(any(), any(), eq(dealId.toString()), any(), any(), eq(sdRef), eq(true), eq(false)))
+                new CardPaymentsService.SavedPaygineCharge(
+                        "0007", "15700001", "tok_new", CardPaymentsService.PAYGINE_TEST_PAN)));
+        when(client.register(any(), any(), eq(dealId + "-s"), any(), any(), eq(sdRef), eq(true), eq(true)))
                 .thenReturn(Optional.of(new PaygineKubyshkaClient.RegisteredOrder(
-                        "99005", "REGISTERED", sdRef, "https://test.best2pay.net", "sha256")));
-        when(client.payInRedirectUrl(eq("99005"), eq(sdRef), any(), any(), any(), any(), any()))
-                .thenReturn("https://test.best2pay.net/webapi/b2puser/sd-services/SDPayIn?id=99005");
+                        "99006", "REGISTERED", sdRef, "https://test.best2pay.net", "sha256")));
+        when(client.debitWithSavedCard(eq("99006"), eq(sdRef), any(), eq("tok_new"),
+                eq(CardPaymentsService.PAYGINE_TEST_PAN), eq("15700001"), any(), any()))
+                .thenReturn(Optional.of(new PaygineKubyshkaClient.PayInChargeResult(true, null)));
 
         EscrowPaymentProvider.HoldResult hold = provider.createHold(
                 dealId, payerId, new BigDecimal("1360.00"),
                 "https://app.nadoo.ru/app/deals/" + dealId, "Аренда", null).orElseThrow();
-        assertEquals("pending", hold.status());
-        assertTrue(hold.confirmationUrl().contains("SDPayIn"));
-        verify(client, never()).payInWithSavedCard(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(client, org.mockito.Mockito.times(1)).register(
-                any(), any(), any(), any(), any(), eq(sdRef), eq(true), any(Boolean.class));
+        assertEquals("authorized", hold.status());
+        assertEquals("99006", hold.externalPaymentId());
+        assertNull(hold.confirmationUrl());
+        verify(client).debitWithSavedCard(eq("99006"), eq(sdRef), any(), eq("tok_new"),
+                eq(CardPaymentsService.PAYGINE_TEST_PAN), eq("15700001"), any(), any());
+        verify(client, never()).debitRedirectUrl(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
-    void createHoldOpensCardFormWhenAttachedCardSilentFailsOnProdApi() {
+    void createHoldSimulatesAuthorizedOnTestApiWhenDebitUnavailable() {
         UUID dealId = UUID.randomUUID();
         UUID payerId = UUID.randomUUID();
         String sdRef = dealId.toString();
         when(properties.enabled()).thenReturn(true);
         when(properties.paygineConfigured()).thenReturn(true);
-        when(properties.paygineTestApi()).thenReturn(false);
+        when(properties.paygineTestApi()).thenReturn(true);
+        when(properties.paygineTestCardHoldSimulateAllowed()).thenReturn(true);
         when(cardPaymentsService.resolvePaygineChargeCard(payerId)).thenReturn(Optional.of(
-                new CardPaymentsService.SavedPaygineCharge("4412", "15700001", "tok_new", null)));
+                new CardPaymentsService.SavedPaygineCharge(
+                        "0007", null, null, CardPaymentsService.PAYGINE_TEST_PAN)));
         when(client.register(any(), any(), eq(dealId + "-s"), any(), any(), eq(sdRef), eq(true), eq(true)))
                 .thenReturn(Optional.of(new PaygineKubyshkaClient.RegisteredOrder(
-                        "99004", "REGISTERED", sdRef, "https://pay.best2pay.net", "sha256")));
-        when(client.payInWithSavedCard(eq("99004"), eq(sdRef), any(), eq("tok_new"), isNull(), eq("15700001"),
-                any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(client.lastError()).thenReturn("неверная цифровая подпись");
-        when(client.register(any(), any(), eq(dealId.toString()), any(), any(), eq(sdRef), eq(true), eq(false)))
-                .thenReturn(Optional.of(new PaygineKubyshkaClient.RegisteredOrder(
-                        "99005", "REGISTERED", sdRef, "https://pay.best2pay.net", "sha256")));
-        when(client.payInRedirectUrl(eq("99005"), eq(sdRef), any(), any(), any(), any(), any()))
-                .thenReturn("https://pay.best2pay.net/webapi/b2puser/sd-services/SDPayIn?id=99005");
+                        "99007", "REGISTERED", sdRef, "https://test.best2pay.net", "sha256")));
 
         EscrowPaymentProvider.HoldResult hold = provider.createHold(
                 dealId, payerId, new BigDecimal("1360.00"),
                 "https://app.nadoo.ru/app/deals/" + dealId, "Аренда", null).orElseThrow();
-        assertEquals("pending", hold.status());
-        assertTrue(hold.confirmationUrl().contains("SDPayIn"));
-        verify(client).payInRedirectUrl(eq("99005"), eq(sdRef), any(), any(), any(), any(), any());
+        assertEquals("authorized", hold.status());
+        assertEquals("99007", hold.externalPaymentId());
+        assertNull(hold.confirmationUrl());
+        verify(client, never()).debitWithSavedCard(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(client, never()).debitRedirectUrl(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createHoldSimulatesAuthorizedWhenRegisterUnavailableOnTest() {
+        UUID dealId = UUID.randomUUID();
+        UUID payerId = UUID.randomUUID();
+        String sdRef = dealId.toString();
+        when(properties.enabled()).thenReturn(true);
+        when(properties.paygineConfigured()).thenReturn(true);
+        when(properties.paygineTestApi()).thenReturn(true);
+        when(properties.paygineTestCardHoldSimulateAllowed()).thenReturn(true);
+        when(cardPaymentsService.resolvePaygineChargeCard(payerId)).thenReturn(Optional.of(
+                new CardPaymentsService.SavedPaygineCharge(
+                        "0007", null, null, CardPaymentsService.PAYGINE_TEST_PAN)));
+        when(client.register(any(), any(), eq(dealId + "-s"), any(), any(), eq(sdRef), eq(true), eq(true)))
+                .thenReturn(Optional.empty());
+        when(client.lastError()).thenReturn("Платёжный сервис сейчас недоступен. Попробуйте ещё раз через минуту.");
+
+        EscrowPaymentProvider.HoldResult hold = provider.createHold(
+                dealId, payerId, new BigDecimal("1360.00"),
+                "https://app.nadoo.ru/app/deals/" + dealId, "Аренда", null).orElseThrow();
+        assertEquals("authorized", hold.status());
+        assertTrue(hold.externalPaymentId() != null && hold.externalPaymentId().startsWith("sim"));
+        assertNull(hold.confirmationUrl());
+        verify(client, never()).debitWithSavedCard(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -413,11 +441,13 @@ class PaygineKubyshkaEscrowProviderTest {
         String sdRef = dealId.toString();
         when(properties.enabled()).thenReturn(true);
         when(properties.paygineConfigured()).thenReturn(true);
-        when(client.register(any(), any(), eq(dealId.toString()), isNull(), isNull(), eq(sdRef), eq(true), eq(false)))
+        when(client.register(any(), any(), eq(dealId.toString()), isNull(), isNull(), eq(sdRef), eq(true), eq(false), any()))
                 .thenReturn(Optional.of(new PaygineKubyshkaClient.RegisteredOrder(
                         "99003", "REGISTERED", sdRef, "https://test.best2pay.net", "sha256")));
-        when(client.payInSbpRedirectUrl(eq("99003"), eq(sdRef), isNull(), isNull(), isNull(), any(), any()))
-                .thenReturn("https://test.best2pay.net/webapi/b2puser/sd-services/SDPayInSBP?id=99003");
+        when(client.resolveSbpPayInLink(eq("99003"), eq(sdRef), any(), any()))
+                .thenReturn(new PaygineKubyshkaClient.SbpPayInLink(
+                        "https://test.best2pay.net/webapi/b2puser/sd-services/SDPayInSBP?id=99003",
+                        null, null));
 
         EscrowPaymentProvider.HoldResult hold = provider.createHold(
                 dealId, payerId, new BigDecimal("1360.00"),
@@ -426,8 +456,8 @@ class PaygineKubyshkaEscrowProviderTest {
 
         assertEquals("pending", hold.status());
         assertTrue(hold.confirmationUrl().contains("SDPayInSBP"));
-        verify(client).register(any(), any(), eq(dealId.toString()), isNull(), isNull(), eq(sdRef), eq(true), eq(false));
-        verify(client).payInSbpRedirectUrl(eq("99003"), eq(sdRef), isNull(), isNull(), isNull(), any(), any());
+        verify(client).register(any(), any(), eq(dealId.toString()), isNull(), isNull(), eq(sdRef), eq(true), eq(false), any());
+        verify(client).resolveSbpPayInLink(eq("99003"), eq(sdRef), any(), any());
         verify(client, never()).payInRedirectUrl(any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -448,5 +478,35 @@ class PaygineKubyshkaEscrowProviderTest {
 
         assertTrue(provider.capturePlatformFee(dealId, new BigDecimal("260.00"), "cx"));
         verify(client, never()).purchaseFromPiggy(any(), any(), any());
+    }
+
+    @Test
+    void captureAndSettleFailsWhenPiggyMissingEvenOnTest() {
+        // Выплаты больше не имитируем: без реальной Кубышки SDPayOut должен падать.
+        UUID dealId = UUID.randomUUID();
+        UUID landlordId = UUID.randomUUID();
+        DealEscrow escrow = DealEscrow.builder()
+                .dealId(dealId)
+                .amountRub(new BigDecimal("5645.00"))
+                .status("held")
+                .externalDealId(dealId.toString())
+                .build();
+        when(properties.enabled()).thenReturn(true);
+        when(properties.paygineConfigured()).thenReturn(true);
+        when(dealEscrowRepository.findByDealId(dealId)).thenReturn(Optional.of(escrow));
+        when(dealRepository.findById(dealId)).thenReturn(Optional.empty());
+        when(cardPaymentsService.resolvePrimarySbp(landlordId)).thenReturn(Optional.empty());
+        when(cardPaymentsService.resolvePayginePayoutDest(landlordId))
+                .thenReturn(Optional.of(new CardPaymentsService.PayginePayoutDest(
+                        "0007", "2200019999000007", null)));
+        when(client.payOutToCard(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(client.lastError()).thenReturn("sd_ref not found");
+        when(userBeneficiaryRepository.findById(landlordId)).thenReturn(Optional.empty());
+        when(instantPayoutService.resolveSbpDestination(landlordId)).thenReturn(Optional.empty());
+
+        assertTrue(provider.captureAndSettle(
+                dealId, landlordId, new BigDecimal("360.00"), new BigDecimal("0.00"),
+                "NADOO settle", "p0", true).isEmpty());
+        verify(client, atLeastOnce()).payOutToCard(any(), any(), any(), any(), any());
     }
 }

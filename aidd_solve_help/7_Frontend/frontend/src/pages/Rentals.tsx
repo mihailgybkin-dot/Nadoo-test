@@ -30,6 +30,18 @@ import {
 } from '../lib/rentalDealPick'
 import { eqUuid } from '../lib/taskDealPick'
 
+function parseHourlyRateFromDesc(description?: string): number {
+  if (!description) return 0
+  const m = description.match(/\nЦенаЧас:\s*(\d+)/)
+  if (m?.[1]) return parseInt(m[1], 10) || 0
+  const m2 = description.match(/\nПочасовая:\s*([^\n]+)/)
+  if (m2?.[1]) {
+    const n = parseInt(m2[1].replace(/\D/g, ''), 10)
+    return Number.isFinite(n) && n > 0 ? n : 0
+  }
+  return 0
+}
+
 type RentalListing = RentalListingLike & {
   title: string
   description?: string
@@ -138,12 +150,12 @@ function listingFromRentalDeal(d: Deal, dealListings: Record<string, RentalListi
     }
     return cached
   }
-  const frozen = Number(d.total_amount ?? 0)
   const price = Number(d.listing_price_per_period ?? 0)
   return {
     id: lid,
     title: fromDeal || cached?.title || dealTitle,
-    price_per_period: cached?.price_per_period || (price > 0 ? price : frozen > 0 ? frozen : 0),
+    // Не подставляем total_amount (эскроу с комиссией) вместо тарифа объявления.
+    price_per_period: cached?.price_per_period || (price > 0 ? price : 0),
     owner_id: d.landlord_id,
     listing_status:
       cached?.listing_status ||
@@ -649,18 +661,24 @@ export default function Rentals() {
                 <div className="flex justify-between items-center pt-xs">
                   <div className="flex flex-col">
                     <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
-                      {d && !d.first_period_paid_to_landlord && d.status === 'active' ? tr('rental.frozen') : tr('rental.price')}
+                      {tr('rental.price')}
                     </span>
                     <span className="headline text-xl font-extrabold text-secondary">
-                      {d && Number(d.total_amount ?? 0) > 0 && !d.first_period_paid_to_landlord
-                        ? Number(d.total_amount).toLocaleString('ru-RU')
-                        : Number(r.price_per_period ?? 0).toLocaleString('ru-RU')}{' '}
-                      ₽
-                      <span className="text-on-surface-variant text-[10px] font-normal uppercase ml-1">
-                        {d && Number(d.total_amount ?? 0) > 0 && !d.first_period_paid_to_landlord
-                          ? tr('rental.escrow')
-                          : '/день'}
-                      </span>
+                      {(() => {
+                        const hourly = (d?.rental_period_mode ?? '').trim().toLowerCase() === 'hourly'
+                        const rate = hourly
+                          ? (parseHourlyRateFromDesc(r.description) || Number(r.price_per_period ?? 0))
+                          : Number(r.price_per_period ?? 0)
+                        const unit = hourly ? tr('rental.hourUnit') : tr('rental.dayUnit')
+                        return (
+                          <>
+                            {Number(rate).toLocaleString('ru-RU')} ₽
+                            <span className="text-on-surface-variant text-[10px] font-normal uppercase ml-1">
+                              /{unit}
+                            </span>
+                          </>
+                        )
+                      })()}
                     </span>
                   </div>
                   <button

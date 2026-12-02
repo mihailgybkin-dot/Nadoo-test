@@ -148,6 +148,11 @@ public class ChildTasksService {
             if (deal == null || !escrowPaymentService.isEscrowHeld(deal.getId())) {
                 return false;
             }
+            // Холд → Кубышка, затем комиссия на ИП (чек родителю) и выплата ребёнку.
+            if (RentalCardPaymentService.isPaygineRail(deal.getPaymentRail())
+                    && !escrowPaymentService.materializeAuthorizedHoldToPiggy(deal.getId())) {
+                return false;
+            }
             BigDecimal reward = t.getRewardAmount().setScale(2, java.math.RoundingMode.HALF_UP);
             BigDecimal fee = deal.getGuestFeeRub() != null ? deal.getGuestFeeRub() : financeProperties.familyFeeOf(reward);
             if (fee.compareTo(BigDecimal.ZERO) > 0

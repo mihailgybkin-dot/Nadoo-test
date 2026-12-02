@@ -517,25 +517,81 @@ public class DepositPenaltyService {
             PaygineFeeMath.DepositSplitCost cost = PaygineFeeMath.depositSplitCost(deposit, penalty, cardRail);
             BigDecimal landlordRub = cost.landlordRub();
             BigDecimal tenantRub = cost.tenantRub();
+            // SDPurchase до возврата залога — только если в копилке явно больше депозита
+            // (fee ещё не списан). Если чеки уже были на p0 (133 / g0), capture вернёт true.
+            if (d.isFirstPeriodPaidToLandlord()) {
+                Optional<BigDecimal> liveBal = escrowPaymentService.livePiggyBalanceRub(d.getId());
+                BigDecimal feeSlack = deposit.add(new BigDecimal("1.00"));
+                if (liveBal.isPresent() && liveBal.get().compareTo(feeSlack) > 0) {
+                    if (!escrowPaymentService.capturePayginePlatformFees(d)) {
+                        // Не блокируем возврат залога из‑за повторного чека: деньги арендатора важнее.
+                        // Ошибка уходит в отчёт; split продолжается.
+                        String paygine = escrowPaymentService.lastPaygineError();
+                        log.warn("Deal {} deposit split: platform fee capture failed ({}), continue refund",
+                                d.getId(), paygine);
+                        clientErrorReportService.reportPaymentFailure(
+                                "deposit.split.fee",
+                                "SDPurchase сервисного сбора не прошёл, возврат залога продолжен",
+                                d.getTenantId(), d.getId(), paygine);
+                    }
+                }
+            }
+            // Комиссия за 2-й перевод — ДО выплат: после SDPayOut GetBalance часто busy.
+            // Транзиент (туннель/cooldown) не блокируем keep/back: fee останется в копилки, суммы keep/tenant уже без fee.
+            if (cost.feeRub().compareTo(BigDecimal.ZERO) > 0
+                    && !escrowPaymentService.captureDepositTransferFee(d, cost.feeRub(), tenantRub)) {
+                String paygine = escrowPaymentService.lastPaygineError();
+                String low = paygine == null ? "" : paygine.toLowerCase();
+                boolean transientPay = low.contains("недоступен") || low.contains("занят")
+                        || low.contains("tunnel") || low.contains("cooldown") || low.contains("минут")
+                        || low.contains("вовремя") || low.contains("timeout") || low.contains("timed out");
+                boolean noMoney = low.contains("не хватает");
+                if (noMoney && !transientPay) {
+                    String msg = "Не удалось удержать комиссию банка за второй перевод залога.";
+                    clientErrorReportService.reportPaymentFailure(
+                            "deposit.split", msg, d.getTenantId(), d.getId(), paygine);
+                    return Optional.of(msg);
+                }
+                log.warn("Deal {} deposit split: dsfee failed ({}), continue keep/back", d.getId(), paygine);
+                clientErrorReportService.reportPaymentFailure(
+                        "deposit.split.fee",
+                        "Комиссия за второй перевод не списана, возврат залога продолжен",
+                        d.getTenantId(), d.getId(), paygine);
+            }
             if (landlordRub.compareTo(BigDecimal.ZERO) > 0
                     && !escrowPaymentService.payoutHeldNoCommission(d.getId(), d.getLandlordId(), landlordRub, keepKey)) {
-                String msg = "Не удалось перечислить удержание из залога арендодателю.";
-                clientErrorReportService.reportPaymentFailure(
-                        "deposit.split", msg, d.getLandlordId(), d.getId(),
-                        escrowPaymentService.lastPaygineError());
-                return Optional.of(msg);
+                String paygine = escrowPaymentService.lastPaygineError();
+                String low = paygine == null ? "" : paygine.toLowerCase();
+                // Read timed out на SDPayOut: часто keep уже APPROVED — короткий повтор по тому же unique_key.
+                boolean transientKeep = low.contains("недоступен") || low.contains("занят")
+                        || low.contains("tunnel") || low.contains("cooldown") || low.contains("минут")
+                        || low.contains("вовремя") || low.contains("timeout") || low.contains("timed out");
+                if (transientKeep) {
+                    try {
+                        Thread.sleep(2500L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                    if (escrowPaymentService.payoutHeldNoCommission(
+                            d.getId(), d.getLandlordId(), landlordRub, keepKey)) {
+                        log.info("Deal {} deposit keep ok after transient retry", d.getId());
+                    } else {
+                        String msg = "Не удалось перечислить удержание из залога арендодателю.";
+                        clientErrorReportService.reportPaymentFailure(
+                                "deposit.split", msg, d.getLandlordId(), d.getId(),
+                                escrowPaymentService.lastPaygineError());
+                        return Optional.of(msg);
+                    }
+                } else {
+                    String msg = "Не удалось перечислить удержание из залога арендодателю.";
+                    clientErrorReportService.reportPaymentFailure(
+                            "deposit.split", msg, d.getLandlordId(), d.getId(), paygine);
+                    return Optional.of(msg);
+                }
             }
             if (landlordRub.compareTo(BigDecimal.ZERO) > 0) {
                 walletService.recordPaygineDepositWithhold(
                         d.getLandlordId(), d.getTenantId(), landlordRub, d.getId(), d.getRentalListingId());
-            }
-            if (cost.feeRub().compareTo(BigDecimal.ZERO) > 0
-                    && !escrowPaymentService.captureDepositTransferFee(d, cost.feeRub(), tenantRub)) {
-                String msg = "Не удалось удержать комиссию банка за второй перевод залога.";
-                clientErrorReportService.reportPaymentFailure(
-                        "deposit.split", msg, d.getTenantId(), d.getId(),
-                        escrowPaymentService.lastPaygineError());
-                return Optional.of(msg);
             }
             String rail = tenantRub.compareTo(BigDecimal.ZERO) <= 0
                     ? null

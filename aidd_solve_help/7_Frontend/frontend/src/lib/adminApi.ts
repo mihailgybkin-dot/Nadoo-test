@@ -187,14 +187,14 @@ export const adminApi = {
   ) => api.post(`/v1/admin/deals/deposit-claims/${claimId}/resolve`, body),
 
   cancelDeal: (id: string, refund: 'full' | 'deposit_only' | 'none', reason: string) =>
-    api.post<Record<string, string>>(`/v1/admin/deals/${id}/cancel`, { refund, reason }),
+    api.post<Record<string, unknown>>(`/v1/admin/deals/${id}/cancel`, { refund, reason }),
 
   completeDeal: (id: string, reason: string) =>
-    api.post<Record<string, string>>(`/v1/admin/deals/${id}/complete`, { reason }),
+    api.post<Record<string, unknown>>(`/v1/admin/deals/${id}/complete`, { reason }),
 
   forcePayout: (
     id: string,
-    target: 'landlord_period' | 'landlord_delivery' | 'landlord_due' | 'tenant_leftover',
+    target: 'landlord_period' | 'landlord_delivery' | 'landlord_due' | 'tenant_leftover' | 'tenant_full',
     reason: string,
   ) => api.post<Record<string, unknown>>(`/v1/admin/deals/${id}/force-payout`, { target, reason }),
 

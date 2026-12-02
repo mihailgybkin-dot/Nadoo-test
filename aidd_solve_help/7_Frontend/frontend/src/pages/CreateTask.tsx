@@ -14,6 +14,11 @@ import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2
 import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 import { submitPaygineAutoPost } from '../lib/paygineAutoPost'
 import { taskPayQuote } from '../lib/paygineEconomics'
+import { isNspkQrPayloadUrl, nspkQrImageUrl } from '../lib/sbpPayUrl'
+import {
+  payMethodFromPrimaryWallet,
+  type WalletPrimaryCardDto,
+} from '../lib/walletPrimaryPayMethod'
 
 const CATEGORIES = [
   { value: 'repair', emoji: '🔨', labelKey: 'categories.repair' },
@@ -84,7 +89,10 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
   const [category, setCategory] = useState<string>('other')
   const [assignmentMode, setAssignmentMode] = useState<'first' | 'choose'>('first')
   const [rewardStr, setRewardStr] = useState<string>('500')
-  const [payMethod, setPayMethod] = useState<'sbp' | 'card'>('sbp')
+  /** Как в аренде: по умолчанию карта; СБП — явным выбором. */
+  const [payMethod, setPayMethod] = useState<'sbp' | 'card'>('card')
+  const [primaryCardLast4, setPrimaryCardLast4] = useState<string | null>(null)
+  const [sbpQrUrl, setSbpQrUrl] = useState<string | null>(null)
   const [latitude, setLatitude] = useState<number>(55.7558)
   const [longitude, setLongitude] = useState<number>(37.6173)
   const [city, setCity] = useState<string>('')
@@ -105,6 +113,33 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
     required: !editId,
     onError: (msg) => setError(msg),
   })
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [c, cardsRes] = await Promise.all([
+          api.get<WalletPrimaryCardDto>('/v1/wallet/card'),
+          api.get<{ cards?: Array<{ kind?: string; last4?: string; is_primary?: boolean }> }>('/v1/wallet/cards')
+            .catch(() => ({ cards: [] as Array<{ kind?: string; last4?: string; is_primary?: boolean }> })),
+        ])
+        if (cancelled) return
+        const cardRows = (cardsRes?.cards ?? []).filter((x) => (x.kind ?? 'card') !== 'sbp')
+        const primaryCard = cardRows.find((x) => x.is_primary) ?? cardRows[0]
+        const next = payMethodFromPrimaryWallet(c, primaryCard?.last4)
+        setPrimaryCardLast4(next.cardLast4)
+        setPayMethod(next.payMethod)
+      } catch {
+        if (!cancelled) {
+          setPrimaryCardLast4(null)
+          setPayMethod('sbp')
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const draftKey = useMemo(() => {
     if (editId) return `nadoo_draft_edit_task_${editId}`
@@ -324,9 +359,14 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
       return
     }
     setError(null)
+    setSbpQrUrl(null)
     setBusy(true)
     try {
       if (!(await payout.ensurePrimary())) {
+        return
+      }
+      if (payMethod === 'card' && !primaryCardLast4) {
+        setError('Привяжите карту в кошельке — оплату списываем только с привязанной карты.')
         return
       }
       const prevMediaCount = existingMediaUrls.length
@@ -410,6 +450,10 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
           return
         }
         if (created?.confirmation_url) {
+          if (isNspkQrPayloadUrl(created.confirmation_url)) {
+            setSbpQrUrl(created.confirmation_url)
+            return
+          }
           window.location.href = created.confirmation_url
           return
         }
@@ -536,6 +580,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             payMethod={payMethod}
             onChange={setPayMethod}
             quote={taskPayQuote}
+            cardLast4={primaryCardLast4}
           />
         )}
 
@@ -725,6 +770,39 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
 
         {payout.ui}
 
+        {sbpQrUrl && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-surface-container-highest p-5 space-y-4 shadow-xl">
+              <h2 className="text-lg font-extrabold text-on-surface">Оплата СБП</h2>
+              <p className="text-sm text-on-surface-variant leading-relaxed">
+                Отсканируйте QR в приложении банка. Это не страница карты — вы выбрали СБП.
+              </p>
+              <img
+                src={nspkQrImageUrl(sbpQrUrl)}
+                alt="QR СБП"
+                className="mx-auto w-[280px] h-[280px] rounded-lg bg-white p-2"
+              />
+              <button
+                type="button"
+                className="w-full py-3 rounded-card text-sm font-bold bg-primary text-on-primary"
+                onClick={() => {
+                  setSbpQrUrl(null)
+                  navigate('/app/tasks?tab=mine')
+                }}
+              >
+                Готово — к моим заданиям
+              </button>
+              <button
+                type="button"
+                className="w-full py-2 text-xs font-bold text-on-surface-variant"
+                onClick={() => setSbpQrUrl(null)}
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="rounded-card border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
             {error}
@@ -744,11 +822,13 @@ function PayChoice({
   payMethod,
   onChange,
   quote,
+  cardLast4,
 }: {
   reward: number
   payMethod: 'sbp' | 'card'
   onChange: (m: 'sbp' | 'card') => void
   quote: (amount: number, card: boolean) => number
+  cardLast4: string | null
 }) {
   const sbp = quote(reward, false)
   const card = quote(reward, true)
@@ -756,15 +836,20 @@ function PayChoice({
     <div className="space-y-2">
       <p className="text-xs text-on-surface-variant leading-relaxed">
         Исполнитель получит {Math.round(reward * 0.9).toLocaleString('ru-RU')} ₽. В сумме уже комиссия банка и налог.
-        По карте на маленькой выплате банк берёт минимум 30 ₽, по СБП — нет.
+        {cardLast4
+          ? ` Спишем с карты ····${cardLast4}.`
+          : ' По карте нужна привязка в кошельке; СБП — отдельный выбор ниже.'}
       </p>
+      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
+        <input type="radio" checked={payMethod === 'card'} onChange={() => onChange('card')} />
+        <span className="text-sm font-bold">
+          Карта — {card.toLocaleString('ru-RU')} ₽
+          {cardLast4 ? ` ····${cardLast4}` : ''}
+        </span>
+      </label>
       <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
         <input type="radio" checked={payMethod === 'sbp'} onChange={() => onChange('sbp')} />
         <span className="text-sm font-bold">СБП — {sbp.toLocaleString('ru-RU')} ₽</span>
-      </label>
-      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
-        <input type="radio" checked={payMethod === 'card'} onChange={() => onChange('card')} />
-        <span className="text-sm font-bold">Карта — {card.toLocaleString('ru-RU')} ₽</span>
       </label>
     </div>
   )

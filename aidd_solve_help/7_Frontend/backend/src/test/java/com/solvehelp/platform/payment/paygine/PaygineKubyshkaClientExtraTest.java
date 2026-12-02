@@ -39,6 +39,12 @@ class PaygineKubyshkaClientExtraTest {
         assertEquals("/webapi/b2puser/sd-services/SDPayOutSBP", PaygineApiPaths.SD_PAY_OUT_SBP);
         assertEquals("/webapi/b2puser/sd-services/SDPurchase", PaygineApiPaths.SD_PURCHASE);
         assertEquals("/webapi/b2puser/sd-services/SDPayInSBP", PaygineApiPaths.SD_PAY_IN_SBP);
+        assertEquals("/webapi/b2puser/sd-services/SDPayInSBPQRLink", PaygineApiPaths.SD_PAY_IN_SBP_QR);
+        // Двухстадийный холд (схема Anna / drawio): Debit → Complete
+        assertEquals("/webapi/b2puser/sd-services/SDPayInDebit", PaygineApiPaths.SD_PAY_IN_DEBIT);
+        assertEquals("/webapi/b2puser/sd-services/SDPayInDebit2", PaygineApiPaths.SD_PAY_IN_DEBIT2);
+        assertEquals("/webapi/b2puser/sd-services/SDComplete", PaygineApiPaths.SD_COMPLETE);
+        assertEquals("/webapi/sd/SDComplete", PaygineApiPaths.SD_COMPLETE_CLASSIC);
         // Тестовая имитация СБП живёт в корне хоста; /webapi/test/SBPTestCase Apache отдаёт 403 всем
         assertEquals("/test/SBPTestCase", PaygineApiPaths.SBP_TEST_CASE);
         assertEquals("/webapi/Purchase", PaygineApiPaths.PURCHASE);
@@ -56,12 +62,40 @@ class PaygineKubyshkaClientExtraTest {
     @Test
     void fiscalPositionsMatchesRegisterFormat() {
         assertEquals("1;96900;6;NADOO", PaygineKubyshkaClient.fiscalPositions(96900));
-        assertEquals("1;3208;6;NADOO", PaygineKubyshkaClient.platformFeeFiscalPositions(3208));
         String fiscal = PaygineKubyshkaClient.platformFeeFiscalData(3208, "payer@example.com");
+        assertTrue(fiscal.contains("\"type\":1"));
+        assertTrue(fiscal.contains("\"itemId\":1"));
         assertTrue(fiscal.contains("\"paymentMethodType\":4"));
         assertTrue(fiscal.contains("\"customerContact\":\"payer@example.com\""));
         assertTrue(fiscal.contains("\"text\":\"NADOO\""));
-        assertTrue(fiscal.contains("\"quantity\":1.000"));
+        assertTrue(fiscal.contains("\"quantity\":1"));
+        assertTrue(fiscal.contains("\"taxationSystem\":1"));
+        assertTrue(fiscal.contains("\"payments\":[{\"type\":2,\"amount\":3208}]"));
+        String guest = PaygineKubyshkaClient.platformFeeFiscalData(1000, "tenant@example.com",
+                PaygineKubyshkaClient.FISCAL_SERVICE_FEE_TEXT);
+        assertTrue(guest.contains("\"text\":\"Сервисный сбор Nadoo\""));
+        assertTrue(guest.contains("\"customerContact\":\"tenant@example.com\""));
+        String host = PaygineKubyshkaClient.platformFeeFiscalData(500, "landlord@example.com",
+                PaygineKubyshkaClient.FISCAL_SERVICE_FEE_TEXT);
+        assertTrue(host.contains("\"text\":\"Сервисный сбор Nadoo\""));
+        assertTrue(host.contains("\"customerContact\":\"landlord@example.com\""));
+    }
+
+    @Test
+    void sdPurchaseFiscalModesMatchAnnaAndLegacy() {
+        Map<String, String> form = new java.util.LinkedHashMap<>();
+        PaygineKubyshkaClient.applySdPurchaseFiscal(form, 3500, "nadoohelp@mail.ru", "NADOO", "fiscaldata");
+        assertTrue(form.containsKey("fiscaldata"));
+        assertFalse(form.containsKey("fiscal_positions"));
+        assertTrue(form.get("fiscaldata").contains("customerContact"));
+
+        PaygineKubyshkaClient.applySdPurchaseFiscal(form, 3500, "nadoohelp@mail.ru", "NADOO", "both");
+        assertTrue(form.containsKey("fiscaldata"));
+        assertEquals("1;3500;6;NADOO", form.get("fiscal_positions"));
+
+        PaygineKubyshkaClient.applySdPurchaseFiscal(form, 3500, null, "NADOO", "positions");
+        assertFalse(form.containsKey("fiscaldata"));
+        assertEquals("1;3500;6;NADOO", form.get("fiscal_positions"));
     }
 
     @Test
@@ -83,6 +117,25 @@ class PaygineKubyshkaClientExtraTest {
     }
 
     @Test
+    void debitParentSignatureOmitsRecurrentIdLikePan() {
+        var parent = PaygineKubyshkaClient.debitSignatureVariants("", "", "16136104", "deal-sd");
+        assertEquals(2, parent.size());
+        assertEquals(java.util.List.of("id"), java.util.Arrays.asList(parent.get(0)));
+        assertEquals(java.util.List.of("id", "sd_ref"), java.util.Arrays.asList(parent.get(1)));
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.paygineSector()).thenReturn("9778");
+        when(props.payginePassword()).thenReturn("test");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildDebitCardForm(
+                "16137829", "deal-sd", "", "", "16136104", "sha256", new String[]{"id"});
+        assertEquals("16136104", form.get("recurrent_id"));
+        assertEquals(PaygineSignature.signWith("sha256", "test", "9778", "16137829"), form.get("signature"));
+        assertNotEquals(
+                PaygineSignature.signWith("sha256", "test", "9778", "16137829", "16136104"),
+                form.get("signature"));
+    }
+
+    @Test
     void silentPayInFormSignsTokenAndOmitsDummyPan() {
         EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
         when(props.paygineSector()).thenReturn("9778");
@@ -96,9 +149,10 @@ class PaygineKubyshkaClientExtraTest {
         assertFalse(form.containsKey("pan"));
         assertFalse(form.containsKey("cvc"));
         assertFalse(form.containsKey("recurrent_id"));
-        assertFalse(form.containsKey("mode"));
+        assertEquals("1", form.get("mode"));
         Map<String, String> server = PaygineKubyshkaClient.serverSilentPayInForm(form);
         assertEquals("1", server.get("mode"));
+        assertEquals("pay", server.get("action"));
         assertFalse(server.containsKey("url"));
         assertFalse(server.containsKey("failurl"));
         assertEquals(form.get("signature"), server.get("signature"));
@@ -128,6 +182,32 @@ class PaygineKubyshkaClientExtraTest {
         assertFalse(form.containsKey("mode"));
         assertEquals("1;10000;6;NADOO", form.get("fiscal_positions"));
         assertFalse(form.containsKey("fiscaldata"));
+        assertFalse(form.containsKey("acc_number"));
+        assertFalse(form.containsKey("email"));
+    }
+
+    @Test
+    void feeRegisterFormHasFiscaldataAndAccNumberPerAnna() {
+        EscrowPaymentProperties props = mock(EscrowPaymentProperties.class);
+        when(props.payginePassword()).thenReturn("test");
+        when(props.payginePlatformAccount()).thenReturn("40802810100000000001");
+        var client = new PaygineKubyshkaClient(props);
+        Map<String, String> form = client.buildRegisterForm(
+                3500, "NADOO", "fee-1", null, null, "sd-fee", false, false,
+                "9778", "643", true, "tenant@example.com");
+        assertEquals("1;3500;6;NADOO", form.get("fiscal_positions"));
+        assertTrue(form.containsKey("fiscaldata"));
+        assertTrue(form.get("fiscaldata").contains("\"paymentMethodType\":4"));
+        assertTrue(form.get("fiscaldata").contains("\"customerContact\":\"tenant@example.com\""));
+        assertEquals("40802810100000000001", form.get("acc_number"));
+        assertEquals("tenant@example.com", form.get("email"));
+
+        Map<String, String> shortFee = client.buildRegisterForm(
+                3500, "NADOO", "fee-2", null, null, "sd-fee", false, false,
+                "9778", "643", true, "tenant@example.com", false);
+        assertFalse(shortFee.containsKey("fiscaldata"));
+        assertEquals("1;3500;6;NADOO", shortFee.get("fiscal_positions"));
+        assertEquals("40802810100000000001", shortFee.get("acc_number"));
     }
 
     @Test

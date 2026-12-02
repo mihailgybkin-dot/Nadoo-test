@@ -7,15 +7,20 @@ import com.solvehelp.platform.payment.PaygineFeeMath;
 import com.solvehelp.platform.payment.PaymentProvider;
 import com.solvehelp.platform.repository.*;
 import com.solvehelp.platform.util.RentalDescriptionMeta;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -57,6 +62,12 @@ public class DealsService {
     private final DealEscrowRepository dealEscrowRepository;
     private final DepositPenaltyService depositPenaltyService;
     private final RentalRenewalService rentalRenewalService;
+    private final RentalListingAvailabilityService rentalListingAvailabilityService;
+    private final RentalBookingCommitter rentalBookingCommitter;
+    private final PlatformTransactionManager transactionManager;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public static final String CONSENT_TASK_IDENTITY_CUSTOMER = "task_identity_confirm_customer";
     public static final String CONSENT_TASK_IDENTITY_EXECUTOR = "task_identity_confirm_executor";
@@ -107,12 +118,14 @@ public class DealsService {
         }
     }
 
-    @Transactional
     public Optional<Deal> createDeal(UUID userId, String dealType, UUID listingId) {
         return createDealDetailed(userId, dealType, listingId, null).deal();
     }
 
-    @Transactional
+    /**
+     * Аренда: без внешней TX на весь Register/Debit (см. {@link RentalBookingCommitter}).
+     * Задания — короткая TX через {@link TransactionTemplate}.
+     */
     public DealCreateResult createDealDetailed(UUID userId, String dealType, UUID listingId, Map<String, Object> body) {
         if (userId == null || userRepository.findById(userId).isEmpty()) {
             return DealCreateResult.fail("unauthorized", "Требуется вход в аккаунт");
@@ -120,6 +133,13 @@ public class DealsService {
         if ("rental".equals(dealType)) {
             return createRentalDeal(userId, listingId, body);
         }
+        DealCreateResult taskResult = new TransactionTemplate(transactionManager)
+                .execute(status -> createNonRentalDeal(userId, dealType, listingId));
+        return taskResult != null ? taskResult
+                : DealCreateResult.fail("invalid_request", "Некорректный тип сделки");
+    }
+
+    private DealCreateResult createNonRentalDeal(UUID userId, String dealType, UUID listingId) {
         if (!canCreateDeal(userId)) {
             return DealCreateResult.fail("verification_required",
                     "Для отклика на задание пройдите верификацию уровня 2 (документ, email, оферта и согласие на ПЭП)");
@@ -170,8 +190,9 @@ public class DealsService {
         }
         // Снять свою незавершённую оплату и просроченные чужие pending — иначе ложное «уже забронировано».
         rentalCardPaymentService.releaseBlockingPendingBookings(listingId, userId);
+        // Неоплаченный pending_escrow объявление не блокирует: бронь в каталоге только после оплаты.
         if (dealRepository.existsByRentalListingIdAndStatusIn(listingId,
-                List.of("draft", "active", "return_requested", "pending_payment", "pending_escrow"))) {
+                List.of("active", "return_requested"))) {
             return DealCreateResult.fail("listing_unavailable", "Объявление уже забронировано");
         }
         String desc = r.getDescription() != null ? r.getDescription() : "";
@@ -233,12 +254,10 @@ public class DealsService {
         }
         boolean cashDepositAllowed = RentalDescriptionMeta.cashDepositAllowed(desc);
         boolean meetupExtraDocs = RentalDescriptionMeta.meetupExtraDocs(desc);
-        String depositMethod = "platform";
+        // Залог списывается после осмотра, до актов. При брони — только период+сбор.
+        String depositMethod = "pending";
         boolean meetupExtraDocsAccepted = false;
         if (body != null) {
-            if (body.get("deposit_method") != null) {
-                depositMethod = body.get("deposit_method").toString().trim().toLowerCase();
-            }
             Object acceptedObj = body.get("meetup_extra_docs_accepted");
             if (acceptedObj instanceof Boolean b) {
                 meetupExtraDocsAccepted = b;
@@ -251,12 +270,8 @@ public class DealsService {
             depositMethod = "none";
         } else if (!cashDepositAllowed) {
             depositMethod = "platform";
-        } else if (!"cash".equals(depositMethod) && !"platform".equals(depositMethod)) {
-            depositMethod = "platform";
-        }
-        if ("cash".equals(depositMethod) && !cashDepositAllowed) {
-            return DealCreateResult.fail("cash_deposit_not_allowed",
-                    "Наличный залог для этого объявления недоступен");
+        } else {
+            depositMethod = "pending";
         }
         if (meetupExtraDocs && !meetupExtraDocsAccepted) {
             return DealCreateResult.fail("meetup_extra_docs_required",
@@ -296,23 +311,20 @@ public class DealsService {
         BigDecimal serviceBase = rentTotal.add(deliveryFee).setScale(2, RoundingMode.HALF_UP);
         BigDecimal guestFee = financeProperties.guestFeeOf(serviceBase);
         BigDecimal hostFee = financeProperties.hostFeeOf(serviceBase);
-        boolean platformDeposit = "platform".equals(depositMethod) && deposit.compareTo(BigDecimal.ZERO) > 0;
-        BigDecimal holdFee = platformDeposit
-                ? financeProperties.holdFeeOf(deposit)
-                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal capturedDeposit = platformDeposit ? deposit : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        // Сбор за залог и сам залог — после осмотра; при брони holdFee = 0.
+        BigDecimal holdFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         boolean paygine = escrowPaymentProperties.isPaygineProvider()
                 && escrowPaymentProperties.paygineConfigured();
         if (!paygine) {
             return DealCreateResult.fail("paygine_required",
                     "Оплата сейчас только через Paygine. ЮKassa и безопасные сделки Сбера временно не используются.");
         }
-        String payMethod = "sbp";
+        String payMethod = "card";
         if (body != null && body.get("pay_method") != null) {
             payMethod = body.get("pay_method").toString().trim().toLowerCase();
         }
         if (!"sbp".equals(payMethod) && !"paygine_sbp".equals(payMethod) && !"card".equals(payMethod)) {
-            payMethod = "sbp";
+            payMethod = "card";
         }
         boolean paygineSbp = paygine && ("sbp".equals(payMethod) || "paygine_sbp".equals(payMethod));
         String paymentRail = paygine
@@ -320,25 +332,19 @@ public class DealsService {
                 : (longSafe
                 ? RentalCardPaymentService.RAIL_SBER_SAFE
                 : RentalCardPaymentService.RAIL_CARD_HOLD);
-        // Card: capture = услуга + guest + hold fee (залог — отдельный холд).
-        // Paygine: в одном платеже залог (если через Nadoo) + услуга + guest + hold fee.
-        // Наличный залог в Кубышку не входит.
+        // Бронь: только период + доставка + сервисный сбор (+ lossCover). Залог — на акте.
         BigDecimal total;
         if (RentalCardPaymentService.isPaygineRail(paymentRail)) {
-            BigDecimal payerBase = serviceBase.add(guestFee).add(capturedDeposit).add(holdFee);
+            BigDecimal payerBase = serviceBase.add(guestFee);
             BigDecimal landlordNet = serviceBase.subtract(hostFee).max(BigDecimal.ZERO);
-            BigDecimal[] payouts = capturedDeposit.compareTo(BigDecimal.ZERO) > 0
-                    ? new BigDecimal[]{landlordNet, capturedDeposit}
-                    : new BigDecimal[]{landlordNet};
             BigDecimal cover = com.solvehelp.platform.payment.PaygineFeeMath.lossCoverRub(
-                    guestFee.add(hostFee).add(holdFee), payerBase, payouts, !paygineSbp);
+                    guestFee.add(hostFee), payerBase, new BigDecimal[]{landlordNet}, !paygineSbp);
             guestFee = guestFee.add(cover);
             total = payerBase.add(cover).setScale(2, RoundingMode.HALF_UP);
         } else if (RentalCardPaymentService.RAIL_CARD_HOLD.equals(paymentRail)) {
-            total = financeProperties.customerChargeOf(serviceBase).add(holdFee)
-                    .setScale(2, RoundingMode.HALF_UP);
+            total = financeProperties.customerChargeOf(serviceBase).setScale(2, RoundingMode.HALF_UP);
         } else {
-            total = capturedDeposit.add(rentTotal).add(deliveryFee).setScale(2, RoundingMode.HALF_UP);
+            total = rentTotal.add(deliveryFee).setScale(2, RoundingMode.HALF_UP);
         }
 
         Deal d = Deal.builder()
@@ -357,34 +363,33 @@ public class DealsService {
                 .paymentRail(paymentRail)
                 .rentalDurationDays(durationDays)
                 .depositMethod(depositMethod)
+                .depositHoldStatus(deposit.compareTo(BigDecimal.ZERO) > 0 ? "pending" : "none")
                 .guestFeeRub(guestFee)
                 .hostFeeRub(hostFee)
                 .holdFeeRub(holdFee)
                 .meetupExtraDocsAccepted(meetupExtraDocsAccepted)
                 .cancelTermsAccepted(true)
                 .build();
-        d = dealRepository.save(d);
-
         String title = "Бронь: " + (r.getTitle().length() > 80 ? r.getTitle().substring(0, 77) + "..." : r.getTitle());
         User tenant = userRepository.findById(userId).orElse(null);
         if (tenant == null) {
-            dealRepository.delete(d);
             return DealCreateResult.fail("unauthorized", "Требуется вход в аккаунт");
         }
 
         if (total.compareTo(BigDecimal.ZERO) <= 0) {
             d.setStatus("active");
             d.setBookingFreeUntilAt(Instant.now().plus(60, ChronoUnit.MINUTES));
-            d = dealRepository.save(d);
+            d = rentalBookingCommitter.saveAndRun(d, saved ->
+                    rentalListingAvailabilityService.markBooked(listingId));
             notificationService.notifyRentalBooked(userId, r.getOwnerId(), d.getId(), listingId, r.getTitle());
             return DealCreateResult.ok(d);
         }
 
         if (RentalCardPaymentService.RAIL_CARD_HOLD.equals(paymentRail)) {
-            // Короткая аренда: списание аренды + холд залога (эквайринг только с аренды).
+            d = rentalBookingCommitter.saveAndRun(d, null);
             Optional<Map<String, Object>> pay = rentalCardPaymentService.startCardHoldBooking(d, tenant, title);
             if (pay.isEmpty()) {
-                dealRepository.delete(d);
+                rentalBookingCommitter.deleteDeal(d.getId());
                 return DealCreateResult.fail("payment_create_failed",
                         "Не удалось создать оплату. Укажите email или телефон в профиле и привяжите карту в кабинете.");
             }
@@ -396,14 +401,12 @@ public class DealsService {
             return DealCreateResult.ok(d, extras);
         }
 
-        // Длинная аренда (Сбер) или все сроки (Paygine Кубышка).
-        escrowPaymentService.registerPendingEscrow(
-                d.getId(), userId, userId, total, capturedDeposit, rentTotal, deliveryFee);
-        d.setStatus("pending_escrow");
-        d = dealRepository.save(d);
+        // Paygine/Сбер: сначала коммит сделки+escrow, затем HTTP createHold вне TX
+        // (иначе row-lock + туннель → «Платёжный сервис недоступен», чаще при duration>1).
+        d = rentalBookingCommitter.savePendingEscrowBooking(d, userId, total, rentTotal, deliveryFee);
         Optional<Map<String, Object>> sberPay = escrowPaymentService.initiateDealPayment(d.getId(), userId);
         if (sberPay.isEmpty()) {
-            dealRepository.delete(d);
+            rentalBookingCommitter.deleteDeal(d.getId());
             String paygineErr = escrowPaymentService.lastPaygineError();
             return DealCreateResult.fail("sber_payment_failed",
                     paygine
@@ -411,6 +414,10 @@ public class DealsService {
                             ? "Не удалось открыть оплату Best2Pay: " + paygineErr
                             : "Не удалось открыть оплату Best2Pay. Попробуйте ещё раз.")
                             : "Для аренды более 7 дней нужна безопасная сделка Сбера. Завершите верификацию выплат (бенефициар) и попробуйте снова.");
+        }
+        d = dealRepository.findById(d.getId()).orElse(d);
+        if (Boolean.TRUE.equals(sberPay.get().get("charged"))) {
+            rentalListingAvailabilityService.markBooked(listingId);
         }
         Map<String, Object> extras = new HashMap<>(sberPay.get());
         extras.put("payment_rail", paymentRail);
@@ -440,8 +447,8 @@ public class DealsService {
         if (busy) {
             return Optional.of("У исполнителя уже есть задание в работе");
         }
-        return Optional.empty();
-    }
+            return Optional.empty();
+        }
 
     /**
      * Customer selects a specific executor from task responses.
@@ -1100,24 +1107,24 @@ public class DealsService {
 
     @Transactional
     public void repairStuckHandoverPayouts() {
+        // Сначала живые сделки без выплаты — им нужен туннель. Массовый обход completed/held
+        // раньше держал SDGetBalance десятки раз подряд и срывал SDPayOut.
         for (Deal d : dealRepository.findRentalActiveBothActsWithoutPayout()) {
             repairHandoverPayoutIfStuck(d);
             repairPaygineKubyshkaSplit(d);
         }
         try {
+            int budget = 5;
+            for (Deal d : dealRepository.findByStatus("return_requested")) {
+                if (budget-- <= 0) {
+                    break;
+                }
+                if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+                    repairPaygineKubyshkaSplit(d);
+                }
+            }
             for (Deal d : dealRepository.findByStatus("completed")) {
                 maybeCatchUpReturnAct(d);
-                if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
-                    repairPaygineKubyshkaSplit(d);
-                }
-            }
-            for (DealEscrow e : dealEscrowRepository.findByStatus("held")) {
-                dealRepository.findById(e.getDealId()).ifPresent(this::repairPaygineKubyshkaSplit);
-            }
-            for (Deal d : dealRepository.findByStatus("cancelled")) {
-                if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
-                    repairPaygineKubyshkaSplit(d);
-                }
             }
         } catch (Exception ex) {
             log.warn("repairPaygineKubyshkaSplit scan failed: {}", ex.getMessage());
@@ -1126,9 +1133,9 @@ public class DealsService {
 
     /**
      * Автоотмена просроченных броней: бесплатное окно + {@link #BOOKING_EXPIRY_GRACE_MINUTES} мин
-     * прошло, ни одна из сторон не начала передачу (нет «Я на месте», подтверждений получения/передачи,
-     * нет ожидающего запроса продления) — возврат заморозки арендатору без сборов площадки,
-     * объявление снова доступно.
+     * прошло, акт передачи арендодателем не подтверждён. Если с арендатора/арендодателя ещё
+     * ничего не списано (залог не в копилке, период не выплачен) — штраф арендатору с карты
+     * или долг на балансе; иначе возврат остатка заморозки.
      */
     @Transactional
     public void processRentalBookingGraceExpirations(Instant now) {
@@ -1145,13 +1152,28 @@ public class DealsService {
                 if (d.getTenantId() == null || d.getRentalListingId() == null) {
                     continue;
                 }
-                BigDecimal refund = escrowPaymentService.tenantRefundOnCancelRub(d, BigDecimal.ZERO);
+                boolean nothingCharged = !rentalDepositHeld(d)
+                        && !d.isFirstPeriodPaidToLandlord()
+                        && !d.isDeliveryFeePaidToLandlord();
+                BigDecimal penalty = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                if (nothingCharged) {
+                    penalty = financeProperties.cancellationPenaltyOf(nz(d.getEscrowFirstPeriodRub()))
+                            .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+                    penalty = applyTenantHangPenalty(d, penalty);
+                    escrowPaymentService.abortPendingDepositCharge(d.getId());
+                }
+                BigDecimal refund = escrowPaymentService.tenantRefundOnCancelRub(d, penalty);
                 if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
                     d.setStatus("cancelled");
                     d.setCompletedAt(now);
                     d.setBookingFreeUntilAt(null);
                     d.setRentalNextChargeAt(null);
                     d.setHandoverInspectionEndsAt(null);
+                    if (d.getDepositHoldStatus() != null
+                            && !"held".equalsIgnoreCase(d.getDepositHoldStatus())
+                            && !"captured".equalsIgnoreCase(d.getDepositHoldStatus())) {
+                        d.setDepositHoldStatus("cancelled");
+                    }
                     dealRepository.save(d);
                     schedulePaygineCancelSettlement(d.getId());
                 } else if (refund.compareTo(BigDecimal.ZERO) > 0) {
@@ -1159,7 +1181,9 @@ public class DealsService {
                 }
                     if (!walletService.releaseRentalEscrowFullRefundToTenant(
                         d.getTenantId(), refund, d.getId(), d.getRentalListingId(),
-                            "Автоотмена брони: вещь не передана в срок")) {
+                        nothingCharged
+                                ? "Автоотмена брони со штрафом арендатора"
+                                : "Автоотмена брони: вещь не передана в срок")) {
                     if (!RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
                         log.warn("booking expiry: refund failed for deal {}", d.getId());
                         continue;
@@ -1173,14 +1197,70 @@ public class DealsService {
                 d.setHandoverInspectionEndsAt(null);
                 dealRepository.save(d);
                 }
+                rentalListingAvailabilityService.reopenIfIdle(d.getRentalListingId());
+                BigDecimal notifyPenalty = penalty;
                 rentalListingRepository.findById(d.getRentalListingId()).ifPresent(listing ->
                         notificationService.notifyRentalBookingExpired(
                                 d.getTenantId(), d.getLandlordId(), d.getId(),
-                                d.getRentalListingId(), listing.getTitle()));
+                                d.getRentalListingId(), listing.getTitle(), notifyPenalty));
             } catch (Exception e) {
                 log.warn("booking expiry failed for deal {}: {}", d.getId(), e.getMessage());
             }
         }
+    }
+
+    /** Залог реально в копилке / подтверждён — не «пустой» hang без списаний. */
+    private boolean rentalDepositHeld(Deal d) {
+        if (d == null) {
+            return false;
+        }
+        if (d.getDepositConfirmedAt() != null) {
+            return true;
+        }
+        String st = d.getDepositHoldStatus() == null ? "" : d.getDepositHoldStatus().trim().toLowerCase();
+        if ("held".equals(st) || "captured".equals(st) || "succeeded".equals(st) || "cash_acked".equals(st)) {
+            return true;
+        }
+        return dealEscrowRepository.findByDealId(d.getId())
+                .map(e -> nz(e.getDepositRub()).compareTo(BigDecimal.ZERO) > 0
+                        && e.getStatus() != null
+                        && ("held".equalsIgnoreCase(e.getStatus())
+                        || "authorized".equalsIgnoreCase(e.getStatus())))
+                .orElse(false);
+    }
+
+    /**
+     * Штраф за зависание брони по вине арендатора, когда ещё ничего не списано:
+     * карта → Кубышка + {@code taskCancelPenaltyRub} (settlement удержит);
+     * иначе долг на балансе (без двойного keep из копилки).
+     *
+     * @return фактическая сумма штрафа для уведомления
+     */
+    private BigDecimal applyTenantHangPenalty(Deal d, BigDecimal penalty) {
+        if (d == null || d.getTenantId() == null
+                || penalty == null || penalty.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        boolean topped = false;
+        if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+            topped = escrowPaymentService.topUpPayginePiggyFromSavedCard(
+                    d.getId(), d.getTenantId(), penalty, "nopen");
+            if (topped) {
+                d.setTaskCancelPenaltyRub(penalty);
+                dealRepository.save(d);
+                log.info("Deal {} no-show penalty topped from bound card {}", d.getId(), penalty);
+                return penalty;
+            }
+            log.warn("Deal {} no-show penalty card charge failed: {}",
+                    d.getId(), escrowPaymentService.lastPaygineError());
+        }
+        d.setTaskCancelPenaltyRub(null);
+        dealRepository.save(d);
+        walletService.recordTenantNoShowDebt(
+                d.getTenantId(), penalty, d.getId(), d.getRentalListingId(),
+                "Штраф за незавершённую бронь (автоотмена)");
+        log.info("Deal {} no-show penalty recorded as debt {}", d.getId(), penalty);
+        return penalty;
     }
 
     /**
@@ -1363,10 +1443,10 @@ public class DealsService {
         UUID executorId = active != null ? active.getExecutorId() : null;
 
         if (active != null && executorId != null && active.getTaskTravelStartedAt() != null) {
-            penalty = financeProperties.cancellationPenaltyOf(reward);
-        }
+                penalty = financeProperties.cancellationPenaltyOf(reward);
+                }
         if (active != null && taskGuaranteeStays(active)) {
-            active.setTaskCancelPenaltyRub(penalty);
+                active.setTaskCancelPenaltyRub(penalty);
             active.setStatus("cancelled");
             active.setCompletedAt(Instant.now());
             dealRepository.save(active);
@@ -1381,9 +1461,9 @@ public class DealsService {
             active.setStatus("cancelled");
             active.setCompletedAt(Instant.now());
             dealRepository.save(active);
-            BigDecimal refund = financeProperties.customerChargeOf(reward).subtract(penalty)
-                    .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
-            walletService.unfreezeTaskEscrow(customerId, refund, listingId, "Снятие задания с публикации");
+        BigDecimal refund = financeProperties.customerChargeOf(reward).subtract(penalty)
+                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        walletService.unfreezeTaskEscrow(customerId, refund, listingId, "Снятие задания с публикации");
         }
 
         t.setListingStatus("archived");
@@ -1406,6 +1486,12 @@ public class DealsService {
                     dealRepository.save(d);
                     continue;
                 }
+                // Без оплаченного платформенного залога не авто-подписываем получение —
+                // иначе кнопка списания пропадает, а аренда не стартует.
+                if (!platformDepositReadyForAutoReceipt(d)) {
+                    log.info("handover inspection timeout: wait deposit deal {}", d.getId());
+                    continue;
+                }
                 d.setTenantReceiptConfirmedAt(Instant.now());
                 d.setHandoverInspectionEndsAt(null);
                 if (d.getLandlordHandoverConfirmedAt() != null) {
@@ -1425,6 +1511,26 @@ public class DealsService {
                 log.warn("handover inspection timeout failed for deal {}: {}", d.getId(), e.getMessage());
             }
         }
+    }
+
+    /** Авто-акт получения только если залог не блокирует старт (нет / наличные ack / held). */
+    private static boolean platformDepositReadyForAutoReceipt(Deal d) {
+        BigDecimal dep = nz(d.getEscrowDepositRub());
+        if (dep.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        String method = d.getDepositMethod() == null ? "" : d.getDepositMethod().trim().toLowerCase();
+        String hold = d.getDepositHoldStatus() == null ? "" : d.getDepositHoldStatus().trim().toLowerCase();
+        if ("cash".equals(method)) {
+            return d.getDepositCashTenantAckedAt() != null || "cash_acked".equals(hold);
+        }
+        if ("none".equals(hold) || dep.compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        return d.getDepositConfirmedAt() != null
+                || "held".equals(hold)
+                || "captured".equals(hold)
+                || "cash_acked".equals(hold);
     }
 
     private static boolean isRentalHandoverPayoutComplete(Deal d) {
@@ -1458,14 +1564,30 @@ public class DealsService {
         if (d == null) {
             return PaymentConfirmResult.NOT_FOUND;
         }
-        if ("active".equals(d.getStatus()) || "completed".equals(d.getStatus())) {
+        if ("completed".equals(d.getStatus())) {
+            return PaymentConfirmResult.CONFIRMED;
+        }
+        if ("active".equals(d.getStatus())) {
+            // Дожать booking_free_until, если холд прошёл, а окно брони не выставили.
+            var escrowRepair = escrowPaymentService.findByDealId(dealId);
+            if (escrowRepair.isPresent()) {
+                DealEscrow e = escrowRepair.get();
+                if ("held".equals(e.getStatus()) || "settled".equals(e.getStatus())
+                        || "authorized".equalsIgnoreCase(e.getStatus())) {
+                    escrowPaymentService.onHoldSucceeded(dealId, e.getExternalPaymentId(),
+                            "authorized".equalsIgnoreCase(e.getStatus()) ? "authorized" : null);
+                }
+            }
             return PaymentConfirmResult.CONFIRMED;
         }
         var escrowOpt = escrowPaymentService.findByDealId(dealId);
         if (escrowOpt.isPresent()) {
             DealEscrow escrow = escrowOpt.get();
-            if ("held".equals(escrow.getStatus()) || "settled".equals(escrow.getStatus())) {
-                escrowPaymentService.onHoldSucceeded(dealId, escrow.getExternalPaymentId());
+            // AUTHORIZED (холд брони Anna) тоже активирует сделку — иначе UI без «Я на месте».
+            if ("held".equals(escrow.getStatus()) || "settled".equals(escrow.getStatus())
+                    || "authorized".equalsIgnoreCase(escrow.getStatus())) {
+                escrowPaymentService.onHoldSucceeded(dealId, escrow.getExternalPaymentId(),
+                        "authorized".equalsIgnoreCase(escrow.getStatus()) ? "authorized" : null);
                 return PaymentConfirmResult.CONFIRMED;
             }
             String paymentId = escrow.getExternalPaymentId();
@@ -1610,6 +1732,12 @@ public class DealsService {
         }
         if (d.getTaskExecutionStartedAt() != null) {
             return true;
+        }
+        // Старт работы: Debit-холд → Кубышка (SDComplete / на тесте SDPayIn).
+        if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())
+                && !escrowPaymentService.materializeAuthorizedHoldToPiggy(d.getId())) {
+            log.warn("Task materialize hold→piggy failed deal {}", dealId);
+            return false;
         }
         Instant now = Instant.now();
         consentService.accept(customerId, CONSENT_TASK_IDENTITY_CUSTOMER, CONSENT_DOCS_VERSION, ip, userAgent);
@@ -1924,7 +2052,14 @@ public class DealsService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return 1;
         }
-        if (escrowPaymentService.isEscrowHeld(d.getId())) {
+        boolean paygineHeld = escrowPaymentService.isEscrowHeld(d.getId())
+                && !escrowPaymentService.isWalletLedgerEscrow(d.getId());
+        if (paygineHeld) {
+            // Карточный AUTHORIZED → Кубышка, иначе SDPayOut пустой.
+            if (!escrowPaymentService.materializeAuthorizedHoldToPiggy(d.getId())) {
+                log.warn("Task complete: materialize hold failed deal {}", d.getId());
+                return -1;
+            }
             if (!escrowPaymentService.settleHeldEscrow(d.getId(), d.getExecutorId(), amount, "out")) {
                 return -1;
             }
@@ -1948,6 +2083,16 @@ public class DealsService {
                 "Вознаграждение: " + line)) {
             return -1;
         }
+        if (escrowPaymentService.isWalletLedgerEscrow(d.getId())) {
+            escrowPaymentService.markWalletEscrowSettled(d.getId(), amount);
+        }
+        if (d.getExecutorId() != null) {
+            userRepository.findById(d.getExecutorId()).ifPresent(executor -> {
+                executor.setTaskDropStrikes(0);
+                executor.setTaskAcceptBlockedUntil(null);
+                userRepository.save(executor);
+            });
+        }
         return 1;
     }
 
@@ -1967,30 +2112,178 @@ public class DealsService {
         if (d.getTenantId() == null || d.getLandlordId() == null || d.getRentalListingId() == null) {
             return;
         }
+        // Дожим Debit-холда периода перед первой выплатой.
+        if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+            escrowPaymentService.completeAuthorizedPeriodHold(d.getId());
+        }
         if (!d.isFirstPeriodPaidToLandlord()) {
-            rentalRenewalService.renewOne(d.getId());
-            Deal fresh = dealRepository.findById(d.getId()).orElse(d);
-            d.setFirstPeriodPaidToLandlord(fresh.isFirstPeriodPaidToLandlord());
-            d.setRentalNextChargeAt(fresh.getRentalNextChargeAt());
+            clearShortFirstPeriodBackoff(d.getId());
+            // Сразу после актов (без 2-мин backoff). Если копилка ещё не готова — дожим после commit ≤10 с.
+            rentalRenewalService.forceChargePeriod(d.getId());
+            // REQUIRES_NEW уже закоммитил флаг — сбросить L1, иначе save внешней TX затрёт true→false.
+            syncDealAfterNestedPaygineTx(d);
             if (!d.isFirstPeriodPaidToLandlord()) {
+                scheduleUrgentFirstPeriodRetries(d.getId());
                 return;
             }
         }
         boolean delDue = !d.isDeliveryFeePaidToLandlord() && del.compareTo(BigDecimal.ZERO) > 0;
         if (!delDue) {
-            return;
-        }
+                return;
+            }
         RentalListing listing = rentalListingRepository.findById(d.getRentalListingId()).orElse(null);
         String shortTitle = listing != null ? listing.getTitle() : "аренда";
         if (!payoutHandoverAmount(d, BigDecimal.ZERO, del, shortTitle, del)) {
-                    return;
-                }
-        d.setDeliveryFeePaidToLandlord(true);
-                if (listing != null) {
+                return;
+            }
+            d.setDeliveryFeePaidToLandlord(true);
+            if (listing != null) {
             notificationService.notifyRentalDeliveryPayout(
-                            d.getTenantId(), d.getLandlordId(), d.getId(), d.getRentalListingId(),
+                        d.getTenantId(), d.getLandlordId(), d.getId(), d.getRentalListingId(),
                     del, listing.getTitle());
         }
+    }
+
+    private void clearShortFirstPeriodBackoff(UUID dealId) {
+        Deal clear = dealRepository.findById(dealId).orElse(null);
+        if (clear == null || clear.getRentalNextChargeAt() == null) {
+            return;
+        }
+        if (clear.getRentalNextChargeAt().isAfter(Instant.now())
+                && Duration.between(Instant.now(), clear.getRentalNextChargeAt()).compareTo(Duration.ofMinutes(1)) <= 0) {
+            clear.setRentalNextChargeAt(null);
+            dealRepository.save(clear);
+        }
+    }
+
+    /**
+     * После {@code REQUIRES_NEW} выплаты: сбросить L1 и перенести флаги на сущность внешней TX,
+     * иначе {@code save} затрёт уже закоммиченный {@code firstPeriodPaidToLandlord=true}.
+     */
+    private void syncDealAfterNestedPaygineTx(Deal d) {
+        if (d == null || d.getId() == null) {
+                    return;
+                }
+        if (entityManager != null) {
+            try {
+                entityManager.flush();
+                entityManager.clear();
+            } catch (RuntimeException ignored) {
+                /* best-effort */
+            }
+        }
+        Deal fresh = dealRepository.findById(d.getId()).orElse(null);
+        if (fresh == null) {
+                    return;
+                }
+        d.setFirstPeriodPaidToLandlord(fresh.isFirstPeriodPaidToLandlord());
+        d.setDeliveryFeePaidToLandlord(fresh.isDeliveryFeePaidToLandlord());
+        d.setRentalNextChargeAt(fresh.getRentalNextChargeAt());
+        d.setStatus(fresh.getStatus());
+        d.setCompletedAt(fresh.getCompletedAt());
+        d.setDepositHoldStatus(fresh.getDepositHoldStatus());
+        d.setDepositHoldFeeStatus(fresh.getDepositHoldFeeStatus());
+        d.setHoldFeeRub(fresh.getHoldFeeRub());
+    }
+
+    /**
+     * Выплаты/дожим холда после обоих актов — в фоне после commit.
+     * Иначе HTTP «подписать акт» ждёт Paygine (Complete + период + доставка) и UI
+     * показывает таймер аренды уже с минутой+ на часах.
+     */
+    private void scheduleHandoverPayoutsAfterCommit(UUID dealId) {
+        if (dealId == null) {
+            return;
+        }
+        Runnable run = () -> {
+            try {
+                Deal cur = dealRepository.findById(dealId).orElse(null);
+                if (cur == null) {
+                    return;
+                }
+                applyHandoverPayoutsIfNeeded(cur);
+                dealRepository.save(cur);
+            } catch (Exception e) {
+                log.warn("Async handover payouts failed deal {}: {}", dealId, e.getMessage());
+                scheduleUrgentFirstPeriodRetries(dealId);
+            }
+        };
+        runAfterCommit(dealId, "handover-payout-now-", run);
+    }
+
+    /** PDF/SMTP акта не должны блокировать ответ «подписать акт». */
+    private void scheduleHandoverActEmailAfterCommit(UUID dealId) {
+        if (dealId == null) {
+            return;
+        }
+        Runnable run = () -> {
+            try {
+                Deal cur = dealRepository.findById(dealId).orElse(null);
+                if (cur == null) {
+                return;
+            }
+                if (cur.getLandlordHandoverConfirmedAt() == null || cur.getTenantReceiptConfirmedAt() == null) {
+                return;
+            }
+                handoverActEmailService.sendHandoverAct(cur);
+            } catch (Exception e) {
+                log.warn("Async handover act email failed deal {}: {}", dealId, e.getMessage());
+            }
+        };
+        runAfterCommit(dealId, "handover-act-mail-", run);
+    }
+
+    private void runAfterCommit(UUID dealId, String threadPrefix, Runnable run) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    Thread t = new Thread(run, threadPrefix + dealId);
+                    t.setDaemon(true);
+                    t.start();
+                }
+            });
+        } else {
+            Thread t = new Thread(run, threadPrefix + dealId);
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    /** До 3 быстрых повторов после commit (2+2+2 с) — выплата не ждёт poll 60 с. */
+    private void scheduleUrgentFirstPeriodRetries(UUID dealId) {
+        if (dealId == null) {
+            return;
+        }
+        Runnable run = () -> {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    Thread.sleep(2000L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                Deal cur = dealRepository.findById(dealId).orElse(null);
+                // Первый час уже выплачен (синхронно / scheduler) — не вызывать forceChargePeriod:
+                // он обходит rentalNextChargeAt и списывает СЛЕДУЮЩИЙ час сразу (баг ~1–2 мин).
+                if (cur != null && cur.isFirstPeriodPaidToLandlord()) {
+                    applyHandoverPayoutsIfNeeded(cur);
+                    dealRepository.save(cur);
+            return;
+        }
+                clearShortFirstPeriodBackoff(dealId);
+                if (rentalRenewalService.forceChargePeriod(dealId)) {
+                    Deal paid = dealRepository.findById(dealId).orElse(null);
+                    if (paid != null && paid.isFirstPeriodPaidToLandlord()) {
+                        applyHandoverPayoutsIfNeeded(paid);
+                        dealRepository.save(paid);
+                    }
+                return;
+            }
+            }
+            log.warn("Urgent first-period payout still pending after retries deal {}", dealId);
+        };
+        runAfterCommit(dealId, "handover-payout-", run);
     }
 
     /**
@@ -2002,7 +2295,10 @@ public class DealsService {
         boolean paygine = RentalCardPaymentService.isPaygineRail(d.getPaymentRail());
         if (escrowPaymentService.isEscrowHeld(d.getId())) {
             String kind = rent.compareTo(BigDecimal.ZERO) > 0 ? "p0" : "del";
-            if (!escrowPaymentService.settleHeldEscrow(d.getId(), d.getLandlordId(), settleAmount, kind)) {
+            boolean settled = paygine
+                    ? escrowPaymentService.settleHeldEscrowPriority(d.getId(), d.getLandlordId(), settleAmount, kind)
+                    : escrowPaymentService.settleHeldEscrow(d.getId(), d.getLandlordId(), settleAmount, kind);
+            if (!settled) {
                 log.warn("Escrow settle failed for deal {} (paygine={})", d.getId(), paygine);
                 return false;
             }
@@ -2017,6 +2313,166 @@ public class DealsService {
                     d.getId(), d.getRentalListingId(), shortTitle);
     }
 
+    /** Залог зафиксирован (списан / наличка / не требуется). */
+    public static boolean isDepositStepComplete(Deal d) {
+        if (d == null) {
+            return true;
+        }
+        if (nz(d.getEscrowDepositRub()).compareTo(BigDecimal.ZERO) <= 0) {
+            return true;
+        }
+        String method = d.getDepositMethod() != null ? d.getDepositMethod().trim().toLowerCase() : "";
+        if ("none".equals(method)) {
+            return true;
+        }
+        if (d.getDepositConfirmedAt() != null) {
+            return true;
+        }
+        String st = d.getDepositHoldStatus() != null ? d.getDepositHoldStatus().trim().toLowerCase() : "";
+        return "held".equals(st) || "captured".equals(st) || "cash_acked".equals(st);
+    }
+
+    /** Акт арендатора: для наличных достаточно его ack (арендодатель подтвердит своей кнопкой). */
+    public static boolean isDepositReadyForTenantAct(Deal d) {
+        if (isDepositStepComplete(d)) {
+            return true;
+        }
+        if (d == null) {
+            return false;
+        }
+        String method = d.getDepositMethod() != null ? d.getDepositMethod().trim().toLowerCase() : "";
+        return "cash".equals(method) && d.getDepositCashTenantAckedAt() != null;
+    }
+
+    /**
+     * После прибытия / осмотра, до актов: зафиксировать залог (platform Debit или cash ack).
+     * Холд брони (период) уже прошёл при активации сделки — это отдельный шаг.
+     */
+    @Transactional
+    public DepositConfirmResult confirmDepositStep(UUID dealId, UUID userId, Map<String, Object> body) {
+        Deal d = dealRepository.findById(dealId).orElse(null);
+        if (d == null || !"rental".equals(d.getDealType()) || !"active".equals(d.getStatus())) {
+            return DepositConfirmResult.fail("not_found", "Сделка не найдена");
+        }
+        if (!userId.equals(d.getTenantId()) && !userId.equals(d.getLandlordId())) {
+            return DepositConfirmResult.fail("forbidden", "Только участник сделки");
+        }
+        if (isDepositStepComplete(d)) {
+            return DepositConfirmResult.ok(d, Map.of("already_confirmed", true));
+        }
+        boolean inInspection = d.getTenantReportedHandoverArrivalAt() != null
+                || d.getLandlordHandoverConfirmedAt() != null
+                || (!isRentalPickupDeal(d) && d.getLandlordHandoverConfirmedAt() != null);
+        if (!inInspection && isRentalPickupDeal(d) && d.getTenantReportedHandoverArrivalAt() == null) {
+            return DepositConfirmResult.fail("inspection_required",
+                    "Сначала отметьте прибытие («Я на месте»), затем зафиксируйте залог");
+        }
+        String method = body != null && body.get("method") != null
+                ? body.get("method").toString().trim().toLowerCase()
+                : "";
+        String current = d.getDepositMethod() != null ? d.getDepositMethod().trim().toLowerCase() : "pending";
+        if ("platform".equals(current) && !"cash".equals(method)) {
+            method = "platform";
+        } else if ("cash".equals(method) || "platform".equals(method)) {
+            // ok
+        } else if ("pending".equals(current)) {
+            return DepositConfirmResult.fail("method_required", "Выберите способ залога: platform или cash");
+        } else {
+            method = current;
+        }
+        if ("cash".equals(method)) {
+            RentalListing listing = d.getRentalListingId() != null
+                    ? rentalListingRepository.findById(d.getRentalListingId()).orElse(null) : null;
+            boolean cashOk = listing != null
+                    && RentalDescriptionMeta.cashDepositAllowed(listing.getDescription());
+            if (!cashOk && !"cash".equals(current)) {
+                return DepositConfirmResult.fail("cash_deposit_not_allowed",
+                        "Наличный залог для этого объявления недоступен");
+            }
+            Instant now = Instant.now();
+            boolean isTenant = userId.equals(d.getTenantId());
+            boolean isLandlord = userId.equals(d.getLandlordId());
+            // Способ «наличные» выбирает только арендатор; арендодатель только подтверждает получение.
+            if (isLandlord) {
+                if (!"cash".equals(current) && d.getDepositCashTenantAckedAt() == null) {
+                    return DepositConfirmResult.fail("tenant_method_first",
+                            "Сначала арендатор подтверждает передачу залога наличными");
+                }
+                d.setDepositCashLandlordAckedAt(now);
+                d.setDepositMethod("cash");
+            } else if (isTenant) {
+                d.setDepositCashTenantAckedAt(now);
+                d.setDepositMethod("cash");
+                d.setHoldFeeRub(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            } else {
+                return DepositConfirmResult.fail("forbidden", "Только участник сделки");
+            }
+            if (!"cash".equals(d.getDepositMethod())) {
+                d.setDepositMethod("cash");
+            }
+            if (d.getHoldFeeRub() == null || isTenant) {
+                d.setHoldFeeRub(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            }
+            if (d.getDepositCashTenantAckedAt() != null && d.getDepositCashLandlordAckedAt() != null) {
+                d.setDepositHoldStatus("cash_acked");
+                d.setDepositConfirmedAt(now);
+            } else {
+                d.setDepositHoldStatus("pending");
+            }
+            Deal saved = dealRepository.save(d);
+            Map<String, Object> extra = new HashMap<>();
+            extra.put("deposit_method", "cash");
+            extra.put("tenant_acked", saved.getDepositCashTenantAckedAt() != null);
+            extra.put("landlord_acked", saved.getDepositCashLandlordAckedAt() != null);
+            extra.put("confirmed", isDepositStepComplete(saved));
+            return DepositConfirmResult.ok(saved, extra);
+        }
+        // platform: списывает только арендатор
+        if (!userId.equals(d.getTenantId())) {
+            return DepositConfirmResult.fail("tenant_only",
+                    "Залог через Nadoo списывает арендатор");
+        }
+        if (body != null && Boolean.TRUE.equals(body.get("abort_pending"))) {
+            escrowPaymentService.abortPendingDepositCharge(d.getId());
+            return DepositConfirmResult.ok(dealRepository.findById(dealId).orElse(d),
+                    Map.of("aborted", true, "confirmed", false));
+        }
+        Optional<Map<String, Object>> pay = escrowPaymentService.chargeDepositAtHandover(d);
+        // После REQUIRES_NEW charge — сбросить L1 cache, иначе flush внешней TX затрёт held.
+        if (entityManager != null) {
+            try {
+                entityManager.flush();
+                entityManager.clear();
+            } catch (RuntimeException ignored) {
+                /* best-effort */
+            }
+        }
+        d = dealRepository.findById(dealId).orElse(d);
+        if (pay.isEmpty()) {
+            // B2P мог списать, а ответ оборвался — подтянуть held из БД / order.
+            if (d != null && isDepositStepComplete(d)) {
+                return DepositConfirmResult.ok(d, Map.of("confirmed", true, "charged", true, "synced_after_empty", true));
+            }
+            String err = escrowPaymentService.lastPaygineError();
+            return DepositConfirmResult.fail("payment_failed",
+                    err != null && !err.isBlank() ? err : "Не удалось списать залог");
+        }
+        Map<String, Object> payMap = pay.get();
+        return DepositConfirmResult.ok(d, payMap);
+    }
+
+    public record DepositConfirmResult(Deal deal, String error, String message, Map<String, Object> payload) {
+        public static DepositConfirmResult ok(Deal deal, Map<String, Object> payload) {
+            return new DepositConfirmResult(deal, null, null, payload != null ? payload : Map.of());
+        }
+        public static DepositConfirmResult fail(String error, String message) {
+            return new DepositConfirmResult(null, error, message, Map.of());
+        }
+        public boolean ok() {
+            return error == null;
+        }
+    }
+
     /**
      * Арендатор подтверждает получение и подписывает акт.
      * Самовывоз: списание и старт аренды — после акта арендодателя.
@@ -2029,13 +2485,15 @@ public class DealsService {
                 .filter(d -> tenantId.equals(d.getTenantId()))
                 .filter(d -> "active".equals(d.getStatus()))
                 .filter(DealsService::canTenantConfirmReceipt)
+                .filter(DealsService::isDepositReadyForTenantAct)
                 .map(d -> {
                     d.setTenantReceiptConfirmedAt(Instant.now());
                     d.setHandoverInspectionEndsAt(null);
-                    if (d.getLandlordHandoverConfirmedAt() != null) {
-                        // Доставка: оба подтверждения получены — перечисляем первый период/доставку.
-                        applyHandoverPayoutsIfNeeded(d);
+                    boolean bothActs = d.getLandlordHandoverConfirmedAt() != null;
+                    if (bothActs) {
+                        // Доставка: оба акта есть — выплаты в фоне, ответ сразу для таймера аренды.
                         d.setBookingExtensionRequestedAt(null);
+                        scheduleHandoverPayoutsAfterCommit(d.getId());
                     }
                     Deal saved = dealRepository.save(d);
                     if (saved.getLandlordId() != null && saved.getRentalListingId() != null) {
@@ -2043,8 +2501,8 @@ public class DealsService {
                                 notificationService.notifyTenantConfirmedReceipt(
                                         saved.getLandlordId(), saved.getId(), saved.getRentalListingId(), listing.getTitle()));
                     }
-                    if (saved.getLandlordHandoverConfirmedAt() != null && saved.getTenantReceiptConfirmedAt() != null) {
-                        handoverActEmailService.sendHandoverAct(saved);
+                    if (bothActs) {
+                        scheduleHandoverActEmailAfterCommit(saved.getId());
                     }
                     return saved;
                 });
@@ -2093,6 +2551,7 @@ public class DealsService {
 
     /**
      * Арендатор на месте передачи — запускает окно осмотра (10 мин).
+     * Доступно после холда брони (сделка active). Залог списывается уже на осмотре.
      */
     @Transactional
     public Optional<Deal> tenantReportHandoverArrival(UUID dealId, UUID tenantId) {
@@ -2143,6 +2602,7 @@ public class DealsService {
                 .filter(d -> "active".equals(d.getStatus()))
                 .filter(d -> d.getLandlordHandoverConfirmedAt() == null)
                 .filter(d -> !isRentalPickupDeal(d) || d.getTenantReceiptConfirmedAt() != null)
+                .filter(d -> !isRentalPickupDeal(d) || isDepositStepComplete(d))
                 .map(d -> {
                     if (!urls.isEmpty()) {
                         d.setPickupPhotoUrls(mergePhotoUrls(d.getPickupPhotoUrls(), urls));
@@ -2153,10 +2613,12 @@ public class DealsService {
                             && d.getTenantReceiptConfirmedAt() == null) {
                         d.setHandoverInspectionEndsAt(t.plus(HANDOVER_INSPECTION_MINUTES, ChronoUnit.MINUTES));
                     }
-                    if (d.getTenantReceiptConfirmedAt() != null) {
-                        applyHandoverPayoutsIfNeeded(d);
+                    boolean bothActs = d.getTenantReceiptConfirmedAt() != null;
+                    if (bothActs) {
+                        // Самовывоз: акт арендодателя закрывает осмотр; Paygine — после commit.
                         d.setHandoverInspectionEndsAt(null);
                         d.setBookingExtensionRequestedAt(null);
+                        scheduleHandoverPayoutsAfterCommit(d.getId());
                     }
                     Deal saved = dealRepository.save(d);
                     if (saved.getTenantId() != null && saved.getRentalListingId() != null) {
@@ -2164,8 +2626,8 @@ public class DealsService {
                                 notificationService.notifyLandlordHandoverConfirmed(
                                         saved.getTenantId(), saved.getId(), saved.getRentalListingId(), listing.getTitle()));
                     }
-                    if (saved.getLandlordHandoverConfirmedAt() != null && saved.getTenantReceiptConfirmedAt() != null) {
-                        handoverActEmailService.sendHandoverAct(saved);
+                    if (bothActs) {
+                        scheduleHandoverActEmailAfterCommit(saved.getId());
                     }
                     return saved;
                 });
@@ -2289,16 +2751,39 @@ public class DealsService {
         // Сначала аренда + комиссия из копилки (пока в ней ещё лежит залог и его резерв корректен),
         // потом возврат залога — иначе reservedInPiggy «съедает» сумму аренды после refund.
         repairPaygineKubyshkaSplit(d);
-        d = dealRepository.findById(d.getId()).orElse(d);
+        syncDealAfterNestedPaygineTx(d);
+        // После сбоя туннеля/токена деньги могли уже уйти (settled_gross / p0), а флаг ещё false.
+        if (!d.isFirstPeriodPaidToLandlord()
+                && d.getLandlordHandoverConfirmedAt() != null
+                && d.getTenantReceiptConfirmedAt() != null
+                && RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+            BigDecimal need = nz(d.getEscrowFirstPeriodRub());
+            boolean settledEnough = need.compareTo(BigDecimal.ZERO) > 0
+                    && nz(escrowPaymentService.settledGrossRub(d.getId())).compareTo(need) >= 0;
+            if (settledEnough || escrowPaymentService.isPaygineP0Settled(d.getId())) {
+                rentalRenewalService.forceChargePeriod(d.getId());
+                syncDealAfterNestedPaygineTx(d);
+            }
+        }
         if (!d.isFirstPeriodPaidToLandlord()
                 && d.getLandlordHandoverConfirmedAt() != null
                 && d.getTenantReceiptConfirmedAt() != null
                 && RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
             String err = escrowPaymentService.lastPaygineError();
             String hint = err != null && !err.isBlank() ? (" " + err.trim()) : "";
+            String low = hint.toLowerCase();
+            String advice;
+            if (low.contains("недоступен") || low.contains("connect") || low.contains("отложен")
+                    || low.contains("минуту") || low.contains("tunnel") || low.contains("cooldown")
+                    || low.contains("busy") || low.contains("занят") || low.contains("интерактивн")) {
+                advice = " Платёжный шлюз временно недоступен — подождите минуту и повторите подтверждение возврата.";
+            } else if (low.contains("токен") || low.contains("token") || low.contains("171")) {
+                advice = " Токен карты арендодателя устарел — привяжите карту или СБП заново в кошельке и повторите.";
+            } else {
+                advice = " Проверьте карту или СБП арендодателя в кошельке и повторите подтверждение возврата.";
+            }
             return AcceptReturnResult.fail("landlord_payout",
-                    "Не удалось перечислить аренду арендодателю." + hint
-                            + " Проверьте карту или СБП в кошельке и повторите подтверждение возврата.");
+                    "Не удалось перечислить аренду арендодателю." + hint + advice);
         }
         Optional<String> settleErr = depositPenaltyService.settleDepositOnReturn(d, depositReturnMode);
         if (settleErr.isPresent()) {
@@ -2471,7 +2956,7 @@ public class DealsService {
                 penaltyCharged = penalty;
             } else {
                 d.setTaskCancelPenaltyRub(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
-            }
+        }
 
         d.setStatus("cancelled");
         d.setCompletedAt(Instant.now());
@@ -2479,6 +2964,7 @@ public class DealsService {
         d.setRentalNextChargeAt(null);
         d.setHandoverInspectionEndsAt(null);
         Deal saved = dealRepository.save(d);
+        rentalListingAvailabilityService.reopenIfIdle(saved.getRentalListingId());
         if (paygine) {
             schedulePaygineCancelSettlement(saved.getId());
         }

@@ -5,6 +5,7 @@ import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.ChatService;
 import com.solvehelp.platform.service.DealsService;
+import com.solvehelp.platform.service.EscrowPaymentService;
 import com.solvehelp.platform.service.ListingsService;
 import com.solvehelp.platform.service.VerificationLevelService;
 import com.solvehelp.platform.web.user.UserDisplayName;
@@ -36,6 +37,7 @@ public class ListingsController {
     private final ListingsService listingsService;
     private final ChatService chatService;
     private final DealsService dealsService;
+    private final EscrowPaymentService escrowPaymentService;
     private final UserRepository userRepository;
     private final VerificationLevelService verificationLevelService;
 
@@ -59,8 +61,25 @@ public class ListingsController {
         return listingsService.getRentalForViewer(id, userId)
                 .map(r -> {
                     Map<String, Object> m = RentalListingMapper.toMap(r, true);
-                    userRepository.findById(r.getOwnerId())
-                            .ifPresent(u -> m.put("owner_display_name", UserDisplayName.from(u)));
+                    userRepository.findById(r.getOwnerId()).ifPresent(u -> {
+                        m.put("owner_display_name", UserDisplayName.from(u));
+                        if (u.getAvatarUrl() != null && !u.getAvatarUrl().isBlank()) {
+                            m.put("owner_avatar_url", u.getAvatarUrl().trim());
+                        }
+                        if (u.getRatingAvg() != null) {
+                            m.put("owner_rating_avg", u.getRatingAvg().doubleValue());
+                        }
+                        m.put("owner_rating_count", u.getRatingCount() != null ? u.getRatingCount() : 0);
+                        if (u.getVerificationStatus() != null && !u.getVerificationStatus().isBlank()) {
+                            m.put("owner_verification_status", u.getVerificationStatus().trim());
+                        }
+                        if (u.getFirstName() != null) {
+                            m.put("owner_first_name", u.getFirstName().trim());
+                        }
+                        if (u.getLastName() != null) {
+                            m.put("owner_last_name", u.getLastName().trim());
+                        }
+                    });
                     return ResponseEntity.ok(m);
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -372,9 +391,16 @@ public class ListingsController {
                     }
                     return ResponseEntity.status(201).body(bodyOut);
                 })
-                .orElseGet(() -> ResponseEntity.badRequest().body(Map.of(
-                        "error", "payment_create_failed",
-                        "message", "Не удалось открыть оплату гаранта. Проверьте карту и попробуйте ещё раз.")));
+                .orElseGet(() -> {
+                    String paygineErr = escrowPaymentService.lastPaygineError();
+                    String message = (paygineErr != null && !paygineErr.isBlank())
+                            ? paygineErr
+                            : "Не удалось открыть оплату гаранта. Проверьте карту или СБП и попробуйте ещё раз.";
+                    return ResponseEntity.badRequest().body(Map.of(
+                            "error", "payment_create_failed",
+                            "message", message,
+                            "paygine_error", paygineErr != null ? paygineErr : ""));
+                });
     }
 
     private static BigDecimal toDecimal(Object o) {

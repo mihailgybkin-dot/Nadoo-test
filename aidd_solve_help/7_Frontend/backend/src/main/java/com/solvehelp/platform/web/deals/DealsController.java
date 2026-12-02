@@ -501,6 +501,29 @@ public class DealsController {
     }
 
     /**
+     * После осмотра, до актов: зафиксировать залог (platform / cash ack).
+     */
+    @PostMapping("/{id}/deposit/confirm")
+    public ResponseEntity<Map<String, Object>> confirmDeposit(@AuthenticationPrincipal UUID userId,
+                                                              @PathVariable UUID id,
+                                                              @RequestBody(required = false) Map<String, Object> body) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        DealsService.DepositConfirmResult r = dealsService.confirmDepositStep(id, userId, body != null ? body : Map.of());
+        if (!r.ok()) {
+            int code = "not_found".equals(r.error()) ? 404
+                    : "forbidden".equals(r.error()) || "tenant_only".equals(r.error()) ? 403 : 400;
+            return ResponseEntity.status(code).body(Map.of(
+                    "error", r.error() != null ? r.error() : "deposit_failed",
+                    "message", r.message() != null ? r.message() : "Не удалось зафиксировать залог"));
+        }
+        Map<String, Object> m = dealToMap(r.deal(), userId);
+        if (r.payload() != null) {
+            m.putAll(r.payload());
+        }
+        return ResponseEntity.ok(m);
+    }
+
+    /**
      * Арендодатель: подтвердить передачу.
      * Самовывоз — после получения арендатором; доставка — первым (отправка).
      */
@@ -514,7 +537,7 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Подтверждение передачи недоступно: при самовывозе сначала арендатор подтверждает получение; при доставке отправка уже подтверждена или сделка неактивна.")));
+                        "message", "Подтверждение передачи недоступно: при самовывозе сначала арендатор подтверждает получение; при доставке отправка уже подтверждена или сделка неактивна. Залог должен быть зафиксирован до актов.")));
     }
 
     /** Арендатор: подтвердил получение вещи — зачисление арендодателю первого периода. */
@@ -526,7 +549,7 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Подтверждение получения недоступно: при самовывозе сначала нажмите «Я на месте»; при доставке сначала арендодатель подтверждает отправку.")));
+                        "message", "Подтверждение получения недоступно: нужен осмотр и зафиксированный залог; при самовывозе — «Я на месте»; при доставке — сначала отправка арендодателем.")));
     }
 
     /** Арендатор: фото при передаче вещи (до подтверждения арендодателем). */
@@ -594,7 +617,7 @@ public class DealsController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /** Арендатор: на месте передачи — запускает окно осмотра (10 мин). */
+    /** Арендатор: на месте передачи — запускает окно осмотра (10 мин). После холда брони (active). */
     @PostMapping("/{id}/report-handover-arrival")
     public ResponseEntity<Map<String, Object>> reportHandoverArrival(@AuthenticationPrincipal UUID userId,
                                                                      @PathVariable UUID id) {
@@ -782,6 +805,12 @@ public class DealsController {
         m.put("rent_payment_status", d.getRentPaymentStatus() != null ? d.getRentPaymentStatus() : "");
         m.put("deposit_hold_status", d.getDepositHoldStatus() != null ? d.getDepositHoldStatus() : "");
         m.put("deposit_method", d.getDepositMethod() != null ? d.getDepositMethod() : "");
+        m.put("deposit_confirmed_at", d.getDepositConfirmedAt() != null ? d.getDepositConfirmedAt().toString() : "");
+        m.put("deposit_cash_tenant_acked_at",
+                d.getDepositCashTenantAckedAt() != null ? d.getDepositCashTenantAckedAt().toString() : "");
+        m.put("deposit_cash_landlord_acked_at",
+                d.getDepositCashLandlordAckedAt() != null ? d.getDepositCashLandlordAckedAt().toString() : "");
+        m.put("deposit_step_complete", DealsService.isDepositStepComplete(d));
         m.put("guest_fee_rub", d.getGuestFeeRub() != null ? d.getGuestFeeRub().toPlainString() : "");
         m.put("host_fee_rub", d.getHostFeeRub() != null ? d.getHostFeeRub().toPlainString() : "");
         m.put("hold_fee_rub", d.getHoldFeeRub() != null ? d.getHoldFeeRub().toPlainString() : "");

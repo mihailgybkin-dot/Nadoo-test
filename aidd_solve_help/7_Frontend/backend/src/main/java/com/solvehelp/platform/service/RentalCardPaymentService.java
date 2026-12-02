@@ -63,6 +63,7 @@ public class RentalCardPaymentService {
     private final NotificationService notificationService;
     private final PlatformFinanceProperties financeProperties;
     private final EscrowPaymentService escrowPaymentService;
+    private final RentalListingAvailabilityService rentalListingAvailabilityService;
 
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
@@ -609,6 +610,7 @@ public class RentalCardPaymentService {
         deal.setBookingFreeUntilAt(now.plus(60, ChronoUnit.MINUTES));
         deal.setRentalNextChargeAt(null);
         dealRepository.save(deal);
+        rentalListingAvailabilityService.markBooked(deal.getRentalListingId());
         if (deal.getTenantId() != null && deal.getLandlordId() != null) {
             notificationService.notifyRentalBooked(
                     deal.getTenantId(), deal.getLandlordId(), deal.getId(),
@@ -848,6 +850,7 @@ public class RentalCardPaymentService {
             deal.setDepositHoldFeeStatus("canceled");
         }
         dealRepository.save(deal);
+        rentalListingAvailabilityService.reopenIfIdle(deal.getRentalListingId());
         log.info("Cancelled abandoned pending booking {} ({})", deal.getId(), reason);
         return true;
     }

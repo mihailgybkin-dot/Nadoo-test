@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Text,
@@ -35,10 +35,6 @@ import {
   RENTAL_FREE_CANCEL_MS,
   rentalRemainingToNextChargeMs,
 } from '../lib/rentalElapsed'
-
-const PaygineSbpTestPanel = lazy(() =>
-  import('../components/PaygineSbpTestPanel').then((m) => ({ default: m.PaygineSbpTestPanel })),
-)
 
 function normUuid(s: string | undefined | null): string {
   return (s ?? '').trim().toLowerCase()
@@ -111,6 +107,10 @@ type Deal = {
   escrow_deposit_rub?: string
   escrow_first_period_rub?: string
   deposit_method?: string
+  deposit_hold_status?: string
+  deposit_confirmed_at?: string
+  deposit_step_complete?: boolean
+  deposit_cash_tenant_acked_at?: string
   /** ISO: следующее автосписание продления (час / сутки) */
   rental_next_charge_at?: string
   /** Конец окна бесплатной брони (60 мин после оплаты), до подтверждения получения */
@@ -532,6 +532,29 @@ export default function DealDetail() {
     pendingEscrowConfirmRef.current = dealId
     let cancelled = false
     void (async () => {
+      try {
+        const res = await api.post<{
+          confirmation_url?: string
+          charged?: boolean
+          paygine_sbp_test?: boolean
+          paygine_auto_post?: PaygineAutoPost
+        }>(`/v1/deals/${dealId}/escrow/pay`, {})
+        if (cancelled) return
+        if (res.charged) {
+          await reloadDeal()
+          return
+        }
+        // Тест СБП: не открываем список банков — бэкенд сам SBPTestCase.
+        if (res.paygine_sbp_test) {
+          await reloadDeal()
+          return
+        }
+        if (submitPaygineAutoPost(res.paygine_auto_post)) return
+        if (res.confirmation_url) {
+          const { openPaygineDebitOnce } = await import('../lib/paygineDebitOnce')
+          if (openPaygineDebitOnce(dealId, res.confirmation_url)) return
+        }
+      } catch { /* poll / deposit confirm ниже */ }
       for (let i = 0; i < 6; i++) {
         try {
           await api.post(`/v1/deals/${dealId}/deposit`, {})
@@ -697,17 +720,6 @@ export default function DealDetail() {
 
   // ─── Оплата ────────────────────────────────────────────
   /** Подтверждение оплаты: сервер активирует сделку только при succeeded-платеже у провайдера. */
-  const doDeposit = async () => {
-    if (!dealId) return
-    setPaymentError('')
-    try {
-      await api.post(`/v1/deals/${dealId}/deposit`, {})
-      await reloadDeal()
-    } catch (e) {
-      setPaymentError(e instanceof Error ? e.message : t('deal.paymentNotConfirmed'))
-    }
-  }
-
   const payEscrow = async () => {
     if (!dealId) return
     setPaymentError('')
@@ -731,8 +743,8 @@ export default function DealDetail() {
         return
       }
       if (res.confirmation_url) {
-        window.location.href = res.confirmation_url
-        return
+        const { openPaygineDebitOnce } = await import('../lib/paygineDebitOnce')
+        if (openPaygineDebitOnce(dealId, res.confirmation_url)) return
       }
       await reloadDeal()
     } catch (e) {
@@ -857,6 +869,11 @@ export default function DealDetail() {
     if (!dealId) return
     setRentalActError('')
     setRentalActLoading(true)
+    const optimisticAt = new Date().toISOString()
+    const prevLandlordAt = deal?.landlord_handover_confirmed_at
+    if (deal?.tenant_receipt_confirmed_at?.trim()) {
+      setDeal((d) => (d ? { ...d, landlord_handover_confirmed_at: optimisticAt } : d))
+    }
     try {
       await api.post(`/v1/deals/${dealId}/handover/landlord-confirm`, {
         photo_urls: pendingLandlordPickupUrls,
@@ -864,6 +881,7 @@ export default function DealDetail() {
       setPendingLandlordPickupUrls([])
       await reloadDeal()
     } catch (e) {
+      setDeal((d) => (d ? { ...d, landlord_handover_confirmed_at: prevLandlordAt } : d))
       setRentalActError(e instanceof Error ? e.message : t('deal.confirmHandoverFail'))
     } finally {
       setRentalActLoading(false)
@@ -1224,7 +1242,7 @@ export default function DealDetail() {
         )
       })()}
 
-      {isRental && deal.status === 'active' && isRentalHandoverPayoutComplete(deal) && deal.rental_next_charge_at && (() => {
+      {isRental && deal.status === 'active' && landlordHandoverConfirmed && !!deal.tenant_receipt_confirmed_at?.trim() && (() => {
         const nextRub = deal.rental_period_mode === 'hourly'
           ? parseHourlyRateFromDesc(rentalListing?.description)
           : (rentalListing?.price_per_period ?? 0)
@@ -1232,9 +1250,13 @@ export default function DealDetail() {
           rental_next_charge_at: deal.rental_next_charge_at,
           rental_period_mode: deal.rental_period_mode,
           first_period_paid_to_landlord: deal.first_period_paid_to_landlord,
+          landlord_handover_confirmed_at: deal.landlord_handover_confirmed_at,
+          tenant_receipt_confirmed_at: deal.tenant_receipt_confirmed_at,
           started_at: deal.started_at,
         })
-        const rem = rentalRemainingToNextChargeMs(deal.rental_next_charge_at)
+        const rem = deal.rental_next_charge_at
+          ? rentalRemainingToNextChargeMs(deal.rental_next_charge_at)
+          : 0
         const modeLabel = deal.rental_period_mode === 'hourly' ? t('deal.hoursUnit') : t('deal.daysUnit')
         const periodLabel = deal.rental_period_mode === 'hourly' ? t('deal.nextHour') : t('deal.nextDay')
         return (
@@ -1245,14 +1267,16 @@ export default function DealDetail() {
                 {t('deal.elapsedInPeriod', { unit: modeLabel })}{' '}
                 <Text span fw={800} component="span" c="green">{formatHms(elapsed)}</Text>
               </Text>
-              <Text size="xs" c="dimmed">
-                {t('deal.untilNextCharge', {
-                  rem: formatHms(rem),
-                  period: periodLabel,
-                  amount: Number(nextRub).toLocaleString('ru-RU'),
-                  notify: t('deal.renewNotify'),
-                })}
-              </Text>
+              {deal.rental_next_charge_at ? (
+                <Text size="xs" c="dimmed">
+                  {t('deal.untilNextCharge', {
+                    rem: formatHms(rem),
+                    period: periodLabel,
+                    amount: Number(nextRub).toLocaleString('ru-RU'),
+                    notify: t('deal.renewNotify'),
+                  })}
+                </Text>
+              ) : null}
             </Stack>
           </Paper>
         )
@@ -1688,7 +1712,7 @@ export default function DealDetail() {
         </Paper>
       )}
 
-      {/* ─── Оплата брони ─── */}
+      {/* ─── Оплата брони: без «я оплатил / проверить» — автодожим + отмена ─── */}
       {isRental && isTenant && deal.status === 'pending_escrow' && (
         <Paper p="md" radius="md" withBorder>
           <Stack gap="sm">
@@ -1697,25 +1721,13 @@ export default function DealDetail() {
               {t('deal.amountToPay', { amount: Number(deal.total_amount || 0).toLocaleString('ru-RU') })}
             </Text>
             <Text size="xs" c="dimmed">
-              {t('deal.escrowPayHint')}
-            </Text>
-            <Text size="xs" c="dimmed">
-              {t('deal.cancelUnpaidHint')}
+              Оплата обрабатывается автоматически. Не закрывайте страницу.
             </Text>
             <Group>
-              <Button onClick={payEscrow} loading={yookassaLoading} disabled={isPaid}>
-                {t('deal.payYooKassa')}
-              </Button>
-              <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
-                {t('deal.iPaidCheck')}
-              </Button>
               <Button type="button" variant="default" color="red" onClick={() => void abandonUnpaidBooking()} loading={abandonBusy}>
                 {t('deal.cancelUnpaidBooking')}
               </Button>
             </Group>
-            <Suspense fallback={null}>
-              <PaygineSbpTestPanel dealId={dealId!} deal={deal} onRefresh={reloadDeal} compact />
-            </Suspense>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
         </Paper>
@@ -1733,9 +1745,6 @@ export default function DealDetail() {
               <Button onClick={payWithYooKassa} loading={yookassaLoading} disabled={isPaid}>
                 {t('deal.goToPay')}
               </Button>
-              <Button type="button" variant="light" onClick={doDeposit} disabled={isPaid}>
-                {t('deal.iPaidCheck')}
-              </Button>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
             <Text size="xs" c="dimmed">
@@ -1751,14 +1760,11 @@ export default function DealDetail() {
           <Stack gap="sm">
             <Text fw={700} size="md">{t('deal.payTaskTitle')}</Text>
             <Text size="xs" c="dimmed">
-              {t('deal.payTaskEscrowHint')}
+              Оплата обрабатывается автоматически.
             </Text>
             <Group>
               <Button onClick={payEscrow} loading={yookassaLoading}>
                 {t('deal.payYooKassa')}
-              </Button>
-              <Button type="button" variant="light" onClick={doDeposit}>
-                {t('deal.iPaidCheck')}
               </Button>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
@@ -1777,9 +1783,6 @@ export default function DealDetail() {
             <Group>
               <Button onClick={payWithYooKassa} loading={yookassaLoading}>
                 {t('deal.goToPay')}
-              </Button>
-              <Button type="button" variant="light" onClick={doDeposit}>
-                {t('deal.iPaidCheck')}
               </Button>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
