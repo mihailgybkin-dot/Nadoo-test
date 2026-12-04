@@ -65,11 +65,15 @@ class PaygineKubyshkaClientExtraTest {
         String fiscal = PaygineKubyshkaClient.platformFeeFiscalData(3208, "payer@example.com");
         assertTrue(fiscal.contains("\"type\":1"));
         assertTrue(fiscal.contains("\"itemId\":1"));
-        assertTrue(fiscal.contains("\"paymentMethodType\":4"));
+        assertTrue(fiscal.contains("\"paymentMethodType\":1"));
+        assertTrue(fiscal.contains("\"paymentSubjectType\":1"));
+        assertTrue(fiscal.contains("\"supplierINN\":\"190402023103\""));
+        assertTrue(fiscal.contains("\"phones\":[\"+79230158888\"]"));
         assertTrue(fiscal.contains("\"customerContact\":\"payer@example.com\""));
-        assertTrue(fiscal.contains("\"text\":\"NADOO\""));
+        assertTrue(fiscal.contains("\"text\":\"Сервисный сбор Nadoo\""));
+        assertTrue(fiscal.contains("\"name\":\"ИП Губкин Михаил Александрович\""));
         assertTrue(fiscal.contains("\"quantity\":1"));
-        assertTrue(fiscal.contains("\"taxationSystem\":1"));
+        assertTrue(fiscal.contains("\"taxationSystem\":0"));
         assertTrue(fiscal.contains("\"payments\":[{\"type\":2,\"amount\":3208}]"));
         String guest = PaygineKubyshkaClient.platformFeeFiscalData(1000, "tenant@example.com",
                 PaygineKubyshkaClient.FISCAL_SERVICE_FEE_TEXT);
@@ -197,7 +201,9 @@ class PaygineKubyshkaClientExtraTest {
                 "9778", "643", true, "tenant@example.com");
         assertEquals("1;3500;6;NADOO", form.get("fiscal_positions"));
         assertTrue(form.containsKey("fiscaldata"));
-        assertTrue(form.get("fiscaldata").contains("\"paymentMethodType\":4"));
+        assertTrue(form.get("fiscaldata").contains("\"paymentMethodType\":1"));
+        assertTrue(form.get("fiscaldata").contains("\"taxationSystem\":0"));
+        assertTrue(form.get("fiscaldata").contains("\"supplierINN\":\"190402023103\""));
         assertTrue(form.get("fiscaldata").contains("\"customerContact\":\"tenant@example.com\""));
         assertEquals("40802810100000000001", form.get("acc_number"));
         assertEquals("tenant@example.com", form.get("email"));

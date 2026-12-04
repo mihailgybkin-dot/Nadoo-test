@@ -33,6 +33,11 @@ public class PaygineKubyshkaClient {
     private static final int READ_MS = 25_000;
     /** Текст позиции чека SDPurchase (ОФД). */
     public static final String FISCAL_SERVICE_FEE_TEXT = "Сервисный сбор Nadoo";
+    /** Поставщик в fiscaldata (Anna 04.12.2026) — ИП Nadoo. */
+    public static final String FISCAL_SUPPLIER_INN = "190402023103";
+    public static final String FISCAL_SUPPLIER_NAME = "ИП Губкин Михаил Александрович";
+    /** Временно; позже заменить на рабочий номер. */
+    public static final String FISCAL_SUPPLIER_PHONE = "+79230158888";
 
     /** Фоновый SDGetBalance — короткий, иначе душит SDPayIn/SDPayOut. */
     private static final int BALANCE_READ_MS = 2_500;
@@ -2699,8 +2704,9 @@ public class PaygineKubyshkaClient {
     }
 
     /**
-     * Эталон Anna / B2P (16.11.2026): type, items[].itemId, receiptClose.taxationSystem=1,
-     * payments type=2 (безнал). customerContact — опционально, для отправки чека стороне сделки.
+     * Эталон Anna 04.12.2026: предоплата 100% на кассе Paygine; закрывающий чек — на кассе Nadoo.
+     * paymentMethodType=1, paymentSubjectType=1, taxationSystem=0, supplierINN/supplierInfo обязательны.
+     * customerContact — опционально, для email ОФД стороне сделки.
      */
     static String platformFeeFiscalData(long kopecks, String customerContact, String itemText) {
         long price = Math.max(0, kopecks);
@@ -2709,6 +2715,7 @@ public class PaygineKubyshkaClient {
         String text = sanitizeFiscalName(itemText == null || itemText.isBlank()
                 ? FISCAL_SERVICE_FEE_TEXT : itemText)
                 .replace("\"", "");
+        String supplierName = FISCAL_SUPPLIER_NAME.replace("\"", "");
         return "{"
                 + "\"type\":1,"
                 + contactJson
@@ -2718,11 +2725,16 @@ public class PaygineKubyshkaClient {
                 + "\"price\":" + price + ","
                 + "\"tax\":6,"
                 + "\"text\":\"" + text + "\","
-                + "\"paymentMethodType\":4,"
-                + "\"paymentSubjectType\":4"
+                + "\"paymentMethodType\":1,"
+                + "\"paymentSubjectType\":1,"
+                + "\"supplierINN\":\"" + FISCAL_SUPPLIER_INN + "\","
+                + "\"supplierInfo\":{"
+                + "\"phones\":[\"" + FISCAL_SUPPLIER_PHONE + "\"],"
+                + "\"name\":\"" + supplierName + "\""
+                + "}"
                 + "}],"
                 + "\"receiptClose\":{"
-                + "\"taxationSystem\":1,"
+                + "\"taxationSystem\":0,"
                 + "\"payments\":[{\"type\":2,\"amount\":" + price + "}]"
                 + "}}";
     }

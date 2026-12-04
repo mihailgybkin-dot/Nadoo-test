@@ -36,8 +36,8 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * PDF акта приёма-передачи по образцу типового договора аренды Nadoo:
- * шапка оператора, стороны, предмет, стоимость, фото дефектов, подписи ПЭП.
+ * PDF акта приёма-передачи / возврата.
+ * Современный layout: брендовая полоска, карточки сторон и условий, сетка фото, штампы ПЭП.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,9 +46,21 @@ public class HandoverActPdfService {
 
     private static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
-    private static final float MARGIN = 48f;
-    private static final float LEADING = 14f;
+
+    private static final float MARGIN = 44f;
+    private static final float LEADING = 13.5f;
     private static final int MAX_PHOTOS = 10;
+
+    /** Deep Forest — бренд Nadoo */
+    private static final float[] FOREST = {62f / 255f, 132f / 255f, 101f / 255f};
+    /** Mint app icon fill */
+    private static final float[] MINT = {76f / 255f, 221f / 255f, 198f / 255f};
+    private static final float[] INK = {26f / 255f, 31f / 255f, 28f / 255f};
+    private static final float[] MUTED = {92f / 255f, 107f / 255f, 99f / 255f};
+    private static final float[] LINE = {213f / 255f, 224f / 255f, 218f / 255f};
+    private static final float[] CARD = {240f / 255f, 247f / 255f, 244f / 255f};
+    private static final float[] WHITE = {1f, 1f, 1f};
+    private static final float[] BLACK = {0f, 0f, 0f};
 
     private final UploadService uploadService;
     private final DepositPenaltyClaimRepository depositPenaltyClaimRepository;
@@ -57,103 +69,486 @@ public class HandoverActPdfService {
         return buildPdf(deal, itemTitle, landlord, tenant, false);
     }
 
-    public byte[] buildPdf(Deal deal, String itemTitle, User landlord, User tenant, boolean returnAct) throws IOException {
+    public byte[] buildPdf(Deal deal, String itemTitle, User landlord, User tenant, boolean returnAct)
+            throws IOException {
         try (PDDocument doc = new PDDocument()) {
             PDFont font = loadFont(doc);
-            PDPage page = new PDPage(PDRectangle.A4);
-            doc.addPage(page);
-            float y = page.getMediaBox().getHeight() - MARGIN;
-            float width = page.getMediaBox().getWidth() - 2 * MARGIN;
-            PDPageContentStream cs = new PDPageContentStream(doc, page);
+            Ctx ctx = new Ctx(doc, font);
+            ctx.newPage();
 
-            y = writeCentered(cs, font, 16, "Nadoo", page, y);
-            y -= 6;
-            y = writeCentered(cs, font, 14,
-                    returnAct ? "АКТ ВОЗВРАТА ИМУЩЕСТВА" : "АКТ ПРИЁМА-ПЕРЕДАЧИ ИМУЩЕСТВА", page, y);
-            y = writeCentered(cs, font, 10,
-                    returnAct
-                            ? "закрывающий акт по итогам аренды (п. 10.5 Типового договора)"
-                            : "к Типовому договору аренды между пользователями платформы Nadoo",
-                    page, y);
-            y -= 8;
-            y = writeLines(cs, font, 9, y, width, List.of(
-                    "Оператор платформы: ИП Губкин Михаил Александрович",
-                    "ИНН 190402023103 · ОГРНИП 321237500415088",
-                    "Адрес: РФ, г. Краснодар, ул. 2-я Российская, д. 162, кв. 395",
-                    "Email: nadoohelp@mail.ru · https://nadoo.ru"
-            ));
-            y -= 8;
-            y = hline(cs, y, page);
-            List<String> headerLines = new ArrayList<>();
-            headerLines.add("Сделка № " + shortId(deal) + " от " + fmt(returnAct ? deal.getCompletedAt() : deal.getLandlordHandoverConfirmedAt()));
-            headerLines.add("Предмет аренды: " + nz(itemTitle, "Имущество"));
-            headerLines.add("Арендодатель: " + fio(landlord));
-            headerLines.add("Арендатор: " + fio(tenant));
-            headerLines.add(moneyLine("Стоимость периода аренды", deal.getEscrowFirstPeriodRub()));
-            headerLines.add(moneyLine("Обеспечительный платёж (залог)", deal.getEscrowDepositRub()));
-            headerLines.add(deliveryLine(deal));
-            headerLines.add(rentalDurationLine(deal));
-            if (returnAct) {
-                headerLines.addAll(depositSettlementLines(deal));
-            }
-            y = writeLines(cs, font, 10, y, width, headerLines);
-            y -= 6;
-            if (returnAct) {
-                y = writeLines(cs, font, 10, y, width, List.of(
-                        "1. Арендатор вернул, а Арендодатель принял указанное имущество.",
-                        "2. Стороны провели визуальный осмотр при возврате. Загруженные фотографии являются неотъемлемой частью настоящего акта (п. 10.3–10.5 Типового договора аренды).",
-                        "3. Подтверждение возврата в приложении Nadoo является подписанием электронного акта простой электронной подписью (ПЭП)."
-                ));
-            } else {
-                y = writeLines(cs, font, 10, y, width, List.of(
-                        "1. Арендодатель передал, а Арендатор принял указанное имущество во временное владение и пользование.",
-                        "2. Стороны провели визуальный осмотр. Загруженные фотографии являются неотъемлемой частью настоящего акта (п. 5.3–5.5 Типового договора аренды).",
-                        "3. Подтверждение передачи в приложении Nadoo является подписанием электронного акта простой электронной подписью (ПЭП)."
-                ));
-            }
+            drawBrandHeader(ctx);
+            drawTitleBlock(ctx, returnAct);
+            drawDealChip(ctx, deal, returnAct);
+            drawPartiesAndTerms(ctx, deal, itemTitle, landlord, tenant, returnAct);
+            drawConfirmBlock(ctx, returnAct);
+            drawPhotos(ctx, deal, returnAct);
+            drawSignatures(ctx, deal, landlord, tenant, returnAct);
+            drawFooter(ctx);
 
-            List<PhotoRef> photos = collectPhotos(deal, returnAct);
-            if (photos.isEmpty()) {
-                y = writeLines(cs, font, 10, y, width, List.of(
-                        returnAct
-                                ? "Фото возврата: не приложены. Претензий к состоянию на момент возврата в акте не зафиксировано."
-                                : "Фото повреждений / осмотра: не приложены. Претензий к состоянию на момент передачи не заявлено."));
-            } else {
-                y = writeLines(cs, font, 10, y, width, List.of(
-                        returnAct
-                                ? ("Фото состояния при возврате (" + photos.size() + "):")
-                                : ("Фото состояния и повреждений на момент передачи (" + photos.size() + "):")));
-                y -= 4;
-                for (PhotoRef photo : photos) {
-                    PageCursor space = ensureSpace(doc, page, cs, y, 170);
-                    page = space.page;
-                    cs = space.cs;
-                    y = space.y;
-                    y = writeLines(cs, font, 9, y, width, List.of(photo.caption));
-                    y = drawImage(cs, doc, photo.image, y, width);
-                    y -= 8;
-                }
-            }
-
-            PageCursor cur = ensureSpace(doc, page, cs, y, 90);
-            page = cur.page;
-            cs = cur.cs;
-            y = cur.y;
-            writeLines(cs, font, 10, y, width, List.of(
-                    "Подписи сторон (ПЭП в приложении Nadoo, время московское):",
-                    returnAct
-                            ? ("Арендатор " + fio(tenant) + ": " + fmt(deal.getReturnRequestedAt()) + " (завершение аренды)")
-                            : ("Арендодатель " + fio(landlord) + ": " + fmt(deal.getLandlordHandoverConfirmedAt())),
-                    returnAct
-                            ? ("Арендодатель " + fio(landlord) + ": " + fmt(deal.getCompletedAt()) + " (приём возврата)")
-                            : ("Арендатор " + fio(tenant) + ": " + fmt(deal.getTenantReceiptConfirmedAt())),
-                    "",
-                    "Документ сформирован автоматически платформой Nadoo. Оператор не является стороной договора аренды."
-            ));
-            cs.close();
+            ctx.cs.close();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             doc.save(out);
             return out.toByteArray();
+        }
+    }
+
+    private void drawTopBar(Ctx ctx) throws IOException {
+        ctx.cs.setNonStrokingColor(FOREST[0], FOREST[1], FOREST[2]);
+        ctx.cs.addRect(0, ctx.pageH - 8f, ctx.pageW, 8f);
+        ctx.cs.fill();
+        ctx.ink();
+        ctx.y = ctx.pageH - MARGIN - 4f;
+    }
+
+    private void drawBrandHeader(Ctx ctx) throws IOException {
+        float iconSize = 40f;
+        float logoTop = ctx.y;
+        drawAppMark(ctx, MARGIN, logoTop, iconSize);
+        // Лаконичное имя под иконкой: чёрный, жирнее body.
+        String word = "Nadoo";
+        float wordSize = 14f;
+        float wordW = ctx.font.getStringWidth(word) / 1000 * wordSize;
+        float wordX = MARGIN + Math.max(0f, (iconSize - wordW) / 2f);
+        float wordY = logoTop - iconSize - 14f;
+        ctx.cs.setNonStrokingColor(BLACK[0], BLACK[1], BLACK[2]);
+        boldTextAt(ctx, word, wordSize, wordX, wordY);
+        ctx.ink();
+        float metaX = MARGIN + ctx.contentW * 0.48f;
+        float metaY = logoTop - 2f;
+        metaY = textBlock(ctx, fontSize(9), metaX, metaY, ctx.contentW * 0.52f, MUTED, List.of(
+                "Оператор платформы",
+                "ИП Губкин Михаил Александрович",
+                "ИНН 190402023103 | ОГРНИП 321237500415088",
+                "nadoohelp@mail.ru | nadoo.ru"
+        ));
+        ctx.y = Math.min(wordY - 12f, metaY - 10f);
+        thinRule(ctx);
+        ctx.y -= 14f;
+    }
+
+    /** Векторный app-mark: мятный squircle + N+, без bitmap-обводки. */
+    private void drawAppMark(Ctx ctx, float x, float top, float size) throws IOException {
+        float y = top - size;
+        float radius = size * 0.22f;
+        ctx.cs.setNonStrokingColor(MINT[0], MINT[1], MINT[2]);
+        fillRoundedRect(ctx.cs, x, y, size, size, radius);
+        String mark = "N+";
+        float markSize = size * 0.48f;
+        float markW = ctx.font.getStringWidth(mark) / 1000 * markSize;
+        float markX = x + (size - markW) / 2f;
+        float markY = y + (size - markSize) / 2f + markSize * 0.12f;
+        ctx.cs.setNonStrokingColor(BLACK[0], BLACK[1], BLACK[2]);
+        boldTextAt(ctx, mark, markSize, markX, markY);
+    }
+
+    private static void fillRoundedRect(PDPageContentStream cs, float x, float y, float w, float h, float r)
+            throws IOException {
+        float rr = Math.min(r, Math.min(w, h) / 2f);
+        float k = 0.5522847498f * rr;
+        cs.moveTo(x + rr, y);
+        cs.lineTo(x + w - rr, y);
+        cs.curveTo(x + w - rr + k, y, x + w, y + rr - k, x + w, y + rr);
+        cs.lineTo(x + w, y + h - rr);
+        cs.curveTo(x + w, y + h - rr + k, x + w - rr + k, y + h, x + w - rr, y + h);
+        cs.lineTo(x + rr, y + h);
+        cs.curveTo(x + rr - k, y + h, x, y + h - rr + k, x, y + h - rr);
+        cs.lineTo(x, y + rr);
+        cs.curveTo(x, y + rr - k, x + rr - k, y, x + rr, y);
+        cs.closePath();
+        cs.fill();
+    }
+
+    private void drawTitleBlock(Ctx ctx, boolean returnAct) throws IOException {
+        String title = returnAct ? "Акт возврата имущества" : "Акт приёма-передачи имущества";
+        String sub = returnAct
+                ? "Закрывающий акт по итогам аренды · п. 10.5 Типового договора"
+                : "К Типовому договору аренды между пользователями платформы Nadoo";
+        ctx.ink();
+        textAt(ctx, title, 16, MARGIN, ctx.y);
+        ctx.y -= 18f;
+        ctx.muted();
+        for (String line : wrap(ctx.font, 9, sub, ctx.contentW)) {
+            textAt(ctx, line, 9, MARGIN, ctx.y);
+            ctx.y -= 12f;
+        }
+        ctx.ink();
+        ctx.y -= 6f;
+    }
+
+    private void drawDealChip(Ctx ctx, Deal deal, boolean returnAct) throws IOException {
+        String chip = "Сделка № " + shortId(deal) + "  |  "
+                + fmt(returnAct ? deal.getCompletedAt() : deal.getLandlordHandoverConfirmedAt()) + " МСК";
+        float padX = 10f;
+        float padY = 7f;
+        float tw = ctx.font.getStringWidth(chip) / 1000 * 9.5f;
+        float boxW = Math.min(ctx.contentW, tw + padX * 2);
+        float boxH = 9.5f + padY * 2;
+        ctx.ensure(boxH + 12f);
+        fillRoundish(ctx, MARGIN, ctx.y - boxH + 4f, boxW, boxH, CARD);
+        ctx.cs.setNonStrokingColor(FOREST[0], FOREST[1], FOREST[2]);
+        textAt(ctx, chip, 9.5f, MARGIN + padX, ctx.y - padY - 2f);
+        ctx.ink();
+        ctx.y -= boxH + 14f;
+    }
+
+    private void drawPartiesAndTerms(Ctx ctx, Deal deal, String itemTitle, User landlord, User tenant,
+                                     boolean returnAct) throws IOException {
+        ctx.ensure(150f);
+        float gap = 12f;
+        float colW = (ctx.contentW - gap) / 2f;
+        float leftX = MARGIN;
+        float rightX = MARGIN + colW + gap;
+        float top = ctx.y;
+
+        List<String> parties = List.of(
+                "СТОРОНЫ",
+                "Арендодатель",
+                fio(landlord),
+                "",
+                "Арендатор",
+                fio(tenant)
+        );
+        List<String> terms = new ArrayList<>();
+        terms.add("УСЛОВИЯ");
+        terms.add("Предмет");
+        terms.add(nz(itemTitle, "Имущество"));
+        terms.add("");
+        terms.add(moneyLine("Период аренды", deal.getEscrowFirstPeriodRub()));
+        terms.add(moneyLine("Залог", deal.getEscrowDepositRub()));
+        terms.add(deliveryLine(deal));
+        terms.add(rentalDurationLine(deal));
+        if (returnAct) {
+            terms.add("");
+            terms.addAll(depositSettlementLines(deal));
+        }
+
+        float leftBottom = drawCard(ctx, leftX, top, colW, parties);
+        float rightBottom = drawCard(ctx, rightX, top, colW, terms);
+        ctx.y = Math.min(leftBottom, rightBottom) - 16f;
+    }
+
+    private float drawCard(Ctx ctx, float x, float top, float width, List<String> lines) throws IOException {
+        float pad = 12f;
+        float innerW = width - pad * 2;
+        List<String> wrapped = new ArrayList<>();
+        for (String raw : lines) {
+            if (raw == null) {
+                continue;
+            }
+            if (raw.isBlank()) {
+                wrapped.add("");
+                continue;
+            }
+            boolean label = raw.equals("СТОРОНЫ") || raw.equals("УСЛОВИЯ")
+                    || raw.equals("Арендодатель") || raw.equals("Арендатор") || raw.equals("Предмет");
+            float size = label && (raw.equals("СТОРОНЫ") || raw.equals("УСЛОВИЯ")) ? 8f
+                    : (label ? 8.5f : 10f);
+            for (String w : wrap(ctx.font, size, raw, innerW)) {
+                wrapped.add(size + "|" + w);
+            }
+        }
+        float bodyH = 0f;
+        for (String row : wrapped) {
+            if (row.isEmpty()) {
+                bodyH += 6f;
+            } else {
+                bodyH += LEADING;
+            }
+        }
+        float boxH = bodyH + pad * 2;
+        fillRoundish(ctx, x, top - boxH + 4f, width, boxH, CARD);
+        float cy = top - pad;
+        for (String row : wrapped) {
+            if (row.isEmpty()) {
+                cy -= 6f;
+                continue;
+            }
+            int bar = row.indexOf('|');
+            float size = Float.parseFloat(row.substring(0, bar));
+            String text = row.substring(bar + 1);
+            boolean section = text.equals("СТОРОНЫ") || text.equals("УСЛОВИЯ");
+            boolean field = text.equals("Арендодатель") || text.equals("Арендатор") || text.equals("Предмет");
+            if (section) {
+                ctx.cs.setNonStrokingColor(FOREST[0], FOREST[1], FOREST[2]);
+            } else if (field) {
+                ctx.muted();
+            } else {
+                ctx.ink();
+            }
+            textAt(ctx, text, size, x + pad, cy);
+            cy -= LEADING;
+        }
+        ctx.ink();
+        return top - boxH;
+    }
+
+    private void drawConfirmBlock(Ctx ctx, boolean returnAct) throws IOException {
+        ctx.ensure(90f);
+        sectionLabel(ctx, "Что подтвердили стороны");
+        List<String> points = returnAct
+                ? List.of(
+                "1. Арендатор вернул, а Арендодатель принял указанное имущество.",
+                "2. Стороны провели визуальный осмотр при возврате. Загруженные фотографии — неотъемлемая часть акта (п. 10.3–10.5 Типового договора аренды).",
+                "3. Подтверждение возврата в приложении Nadoo — подписание электронного акта простой электронной подписью (ПЭП).")
+                : List.of(
+                "1. Арендодатель передал, а Арендатор принял указанное имущество во временное владение и пользование.",
+                "2. Стороны провели визуальный осмотр. Загруженные фотографии — неотъемлемая часть акта (п. 5.3–5.5 Типового договора аренды).",
+                "3. Подтверждение передачи в приложении Nadoo — подписание электронного акта простой электронной подписью (ПЭП).");
+        for (String p : points) {
+            for (String line : wrap(ctx.font, 10, p, ctx.contentW)) {
+                ctx.ensure(LEADING + 2);
+                textAt(ctx, line, 10, MARGIN, ctx.y);
+                ctx.y -= LEADING;
+            }
+            ctx.y -= 3f;
+        }
+        ctx.y -= 8f;
+    }
+
+    private void drawPhotos(Ctx ctx, Deal deal, boolean returnAct) throws IOException {
+        List<PhotoRef> photos = collectPhotos(deal, returnAct);
+        sectionLabel(ctx, returnAct ? "Фото при возврате" : "Фото при передаче");
+        if (photos.isEmpty()) {
+            ctx.muted();
+            String empty = returnAct
+                    ? "Фото не приложены. Претензий к состоянию на момент возврата в акте не зафиксировано."
+                    : "Фото не приложены. Претензий к состоянию на момент передачи не заявлено.";
+            for (String line : wrap(ctx.font, 10, empty, ctx.contentW)) {
+                textAt(ctx, line, 10, MARGIN, ctx.y);
+                ctx.y -= LEADING;
+            }
+            ctx.ink();
+            ctx.y -= 10f;
+            return;
+        }
+        ctx.muted();
+        textAt(ctx, photos.size() + " кадр(ов) · неотъемлемая часть акта", 9, MARGIN, ctx.y);
+        ctx.ink();
+        ctx.y -= 14f;
+
+        float gap = 10f;
+        float cellW = (ctx.contentW - gap) / 2f;
+        for (int i = 0; i < photos.size(); i += 2) {
+            PhotoRef a = photos.get(i);
+            PhotoRef b = i + 1 < photos.size() ? photos.get(i + 1) : null;
+            float need = 168f;
+            ctx.ensure(need);
+            float top = ctx.y;
+            float bottomA = drawPhotoCell(ctx, a, MARGIN, top, cellW);
+            float bottomB = b != null ? drawPhotoCell(ctx, b, MARGIN + cellW + gap, top, cellW) : top;
+            ctx.y = Math.min(bottomA, bottomB) - 12f;
+        }
+    }
+
+    private float drawPhotoCell(Ctx ctx, PhotoRef photo, float x, float top, float width) throws IOException {
+        ctx.muted();
+        textAt(ctx, truncate(photo.caption, 42), 8, x, top);
+        ctx.ink();
+        float y = top - 12f;
+        if (photo.image == null) {
+            return y - 4f;
+        }
+        PDImageXObject embedded;
+        try {
+            embedded = JPEGFactory.createFromImage(ctx.doc, photo.image, 0.72f);
+        } catch (Exception e) {
+            embedded = LosslessFactory.createFromImage(ctx.doc, photo.image);
+        }
+        float iw = embedded.getWidth();
+        float ih = embedded.getHeight();
+        float w = width;
+        float h = ih * w / iw;
+        if (h > 140f) {
+            h = 140f;
+            w = iw * h / ih;
+        }
+        ctx.cs.drawImage(embedded, x, y - h, w, h);
+        return y - h - 2f;
+    }
+
+    private void drawSignatures(Ctx ctx, Deal deal, User landlord, User tenant, boolean returnAct)
+            throws IOException {
+        ctx.ensure(110f);
+        sectionLabel(ctx, "Подписи сторон · ПЭП");
+        float gap = 12f;
+        float colW = (ctx.contentW - gap) / 2f;
+        String leftTitle = returnAct ? "Арендатор" : "Арендодатель";
+        String rightTitle = returnAct ? "Арендодатель" : "Арендатор";
+        String leftName = returnAct ? fio(tenant) : fio(landlord);
+        String rightName = returnAct ? fio(landlord) : fio(tenant);
+        String leftWhen = returnAct
+                ? fmt(deal.getReturnRequestedAt()) + " · завершение аренды"
+                : fmt(deal.getLandlordHandoverConfirmedAt()) + " · передача";
+        String rightWhen = returnAct
+                ? fmt(deal.getCompletedAt()) + " · приём возврата"
+                : fmt(deal.getTenantReceiptConfirmedAt()) + " · получение";
+
+        float top = ctx.y;
+        float leftBottom = drawStamp(ctx, MARGIN, top, colW, leftTitle, leftName, leftWhen);
+        float rightBottom = drawStamp(ctx, MARGIN + colW + gap, top, colW, rightTitle, rightName, rightWhen);
+        ctx.y = Math.min(leftBottom, rightBottom) - 14f;
+    }
+
+    private float drawStamp(Ctx ctx, float x, float top, float width, String role, String name, String when)
+            throws IOException {
+        float pad = 12f;
+        float boxH = 68f;
+        fillRoundish(ctx, x, top - boxH + 4f, width, boxH, WHITE);
+        ctx.cs.setStrokingColor(LINE[0], LINE[1], LINE[2]);
+        ctx.cs.setLineWidth(1f);
+        ctx.cs.addRect(x, top - boxH + 4f, width, boxH);
+        ctx.cs.stroke();
+        ctx.cs.setNonStrokingColor(FOREST[0], FOREST[1], FOREST[2]);
+        textAt(ctx, role.toUpperCase(), 8, x + pad, top - 14f);
+        ctx.ink();
+        float ny = top - 30f;
+        for (String line : wrap(ctx.font, 10, name, width - pad * 2)) {
+            textAt(ctx, line, 10, x + pad, ny);
+            ny -= 12f;
+        }
+        ctx.muted();
+        textAt(ctx, when, 8.5f, x + pad, top - boxH + 14f);
+        ctx.ink();
+        return top - boxH;
+    }
+
+    private void drawFooter(Ctx ctx) throws IOException {
+        ctx.ensure(36f);
+        thinRule(ctx);
+        ctx.y -= 12f;
+        ctx.muted();
+        for (String line : wrap(ctx.font, 8.5f, "Документ сформирован автоматически платформой Nadoo. "
+                + "Оператор не является стороной договора аренды. Время — московское.", ctx.contentW)) {
+            textAt(ctx, line, 8.5f, MARGIN, ctx.y);
+            ctx.y -= 11f;
+        }
+        ctx.ink();
+    }
+
+    private void sectionLabel(Ctx ctx, String label) throws IOException {
+        ctx.ensure(24f);
+        ctx.cs.setNonStrokingColor(FOREST[0], FOREST[1], FOREST[2]);
+        textAt(ctx, label.toUpperCase(), 8.5f, MARGIN, ctx.y);
+        ctx.ink();
+        ctx.y -= 14f;
+    }
+
+    private void thinRule(Ctx ctx) throws IOException {
+        ctx.cs.setStrokingColor(LINE[0], LINE[1], LINE[2]);
+        ctx.cs.setLineWidth(0.8f);
+        ctx.cs.moveTo(MARGIN, ctx.y);
+        ctx.cs.lineTo(ctx.pageW - MARGIN, ctx.y);
+        ctx.cs.stroke();
+    }
+
+    private static void fillRoundish(Ctx ctx, float x, float y, float w, float h, float[] rgb)
+            throws IOException {
+        ctx.cs.setNonStrokingColor(rgb[0], rgb[1], rgb[2]);
+        ctx.cs.addRect(x, y, w, h);
+        ctx.cs.fill();
+    }
+
+    private static void textAt(Ctx ctx, String text, float size, float x, float y) throws IOException {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        ctx.cs.beginText();
+        ctx.cs.setFont(ctx.font, size);
+        ctx.cs.newLineAtOffset(x, y);
+        ctx.cs.showText(sanitizePdf(text));
+        ctx.cs.endText();
+    }
+
+    /** Имитация bold без отдельного TTF (несколько проходов со сдвигом). */
+    private static void boldTextAt(Ctx ctx, String text, float size, float x, float y) throws IOException {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        String safe = sanitizePdf(text);
+        for (float dx : new float[]{0f, 0.28f, 0.55f, 0.82f}) {
+            ctx.cs.beginText();
+            ctx.cs.setFont(ctx.font, size);
+            ctx.cs.newLineAtOffset(x + dx, y);
+            ctx.cs.showText(safe);
+            ctx.cs.endText();
+        }
+    }
+
+    private static float textBlock(Ctx ctx, float size, float x, float y, float width, float[] color,
+                                   List<String> lines) throws IOException {
+        float cy = y;
+        ctx.cs.setNonStrokingColor(color[0], color[1], color[2]);
+        for (String raw : lines) {
+            for (String line : wrap(ctx.font, size, raw, width)) {
+                textAt(ctx, line, size, x, cy);
+                cy -= size + 3f;
+            }
+        }
+        return cy;
+    }
+
+    private static float fontSize(float v) {
+        return v;
+    }
+
+    private static String sanitizePdf(String s) {
+        return s.replace('\u00A0', ' ')
+                .replace("·", "|")
+                .replace("—", "-")
+                .replace("–", "-")
+                .replace("₽", "руб.");
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        String t = s.trim();
+        return t.length() <= max ? t : t.substring(0, max - 1) + "...";
+    }
+
+    private final class Ctx {
+        final PDDocument doc;
+        final PDFont font;
+        PDPage page;
+        PDPageContentStream cs;
+        float y;
+        float pageW;
+        float pageH;
+        float contentW;
+
+        Ctx(PDDocument doc, PDFont font) {
+            this.doc = doc;
+            this.font = font;
+        }
+
+        void newPage() throws IOException {
+            if (cs != null) {
+                cs.close();
+            }
+            page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            cs = new PDPageContentStream(doc, page);
+            pageW = page.getMediaBox().getWidth();
+            pageH = page.getMediaBox().getHeight();
+            contentW = pageW - 2 * MARGIN;
+            y = pageH - MARGIN;
+            drawTopBar(this);
+            y = pageH - MARGIN - 10f;
+        }
+
+        void ensure(float need) throws IOException {
+            if (y - need < MARGIN + 20f) {
+                newPage();
+            }
+        }
+
+        void ink() throws IOException {
+            cs.setNonStrokingColor(INK[0], INK[1], INK[2]);
+        }
+
+        void muted() throws IOException {
+            cs.setNonStrokingColor(MUTED[0], MUTED[1], MUTED[2]);
         }
     }
 
@@ -203,19 +598,19 @@ public class HandoverActPdfService {
         BigDecimal tenant = deposit.subtract(keep).subtract(fee).max(BigDecimal.ZERO)
                 .setScale(2, java.math.RoundingMode.HALF_UP);
         List<String> lines = new ArrayList<>();
-        lines.add("Раздел обеспечительного платежа (залога):");
-        lines.add("— всего залог: " + moneyPlain(deposit) + " ₽");
-        lines.add("— удержание арендодателю: " + moneyPlain(keep) + " ₽");
-        lines.add("— возврат арендатору: " + moneyPlain(tenant) + " ₽");
+        lines.add("Раздел залога");
+        lines.add("Всего: " + moneyPlain(deposit) + " ₽");
+        lines.add("Удержание арендодателю: " + moneyPlain(keep) + " ₽");
+        lines.add("Возврат арендатору: " + moneyPlain(tenant) + " ₽");
         if (fee.compareTo(BigDecimal.ZERO) > 0) {
-            lines.add("— сбор за второй перевод (из остатка арендатора): " + moneyPlain(fee) + " ₽");
+            lines.add("Сбор за второй перевод: " + moneyPlain(fee) + " ₽");
         }
         if (keep.compareTo(BigDecimal.ZERO) <= 0) {
-            lines.add("Итог: залог возвращён арендатору полностью.");
+            lines.add("Итог: залог возвращён полностью.");
         } else if (tenant.compareTo(BigDecimal.ZERO) <= 0) {
-            lines.add("Итог: залог полностью удержан в пользу арендодателя.");
+            lines.add("Итог: залог удержан полностью.");
         } else {
-            lines.add("Итог: залог разделён между сторонами.");
+            lines.add("Итог: залог разделён.");
         }
         return lines;
     }
@@ -292,7 +687,9 @@ public class HandoverActPdfService {
             return uploadService.resolvePublicImage(stored)
                     .or(() -> {
                         try {
-                            return Files.exists(pathHint(stored)) ? java.util.Optional.of(pathHint(stored)) : java.util.Optional.empty();
+                            return Files.exists(pathHint(stored))
+                                    ? java.util.Optional.of(pathHint(stored))
+                                    : java.util.Optional.empty();
                         } catch (Exception e) {
                             return java.util.Optional.empty();
                         }
@@ -346,85 +743,13 @@ public class HandoverActPdfService {
         return dst;
     }
 
-    private float drawImage(PDPageContentStream cs, PDDocument doc, BufferedImage image, float y, float maxW)
-            throws IOException {
-        if (image == null) {
-            return y;
-        }
-        PDImageXObject embedded;
-        try {
-            embedded = JPEGFactory.createFromImage(doc, image, 0.72f);
-        } catch (Exception e) {
-            embedded = LosslessFactory.createFromImage(doc, image);
-        }
-        float iw = embedded.getWidth();
-        float ih = embedded.getHeight();
-        float w = Math.min(maxW, 420f);
-        float h = ih * w / iw;
-        if (h > 220f) {
-            h = 220f;
-            w = iw * h / ih;
-        }
-        cs.drawImage(embedded, MARGIN, y - h, w, h);
-        return y - h - 4;
-    }
-
-    private static float writeCentered(PDPageContentStream cs, PDFont font, int size, String text, PDPage page, float y)
-            throws IOException {
-        float tw = font.getStringWidth(text) / 1000 * size;
-        float x = (page.getMediaBox().getWidth() - tw) / 2;
-        cs.beginText();
-        cs.setFont(font, size);
-        cs.newLineAtOffset(x, y);
-        cs.showText(text);
-        cs.endText();
-        return y - size - 4;
-    }
-
-    private static float writeLines(PDPageContentStream cs, PDFont font, int size,
-                                    float y, float width, List<String> lines) throws IOException {
-        float cursor = y;
-        for (String raw : lines) {
-            if (raw == null || raw.isBlank()) {
-                cursor -= LEADING / 2;
-                continue;
-            }
-            for (String line : wrap(font, size, raw, width)) {
-                cs.beginText();
-                cs.setFont(font, size);
-                cs.newLineAtOffset(MARGIN, cursor);
-                cs.showText(line);
-                cs.endText();
-                cursor -= LEADING;
-            }
-        }
-        return cursor;
-    }
-
-    private record PageCursor(PDPage page, PDPageContentStream cs, float y) {}
-
-    private static PageCursor ensureSpace(PDDocument doc, PDPage page, PDPageContentStream cs, float y, float need)
-            throws IOException {
-        if (y - need >= MARGIN) {
-            return new PageCursor(page, cs, y);
-        }
-        cs.close();
-        PDPage next = new PDPage(PDRectangle.A4);
-        doc.addPage(next);
-        PDPageContentStream ncs = new PDPageContentStream(doc, next);
-        return new PageCursor(next, ncs, next.getMediaBox().getHeight() - MARGIN);
-    }
-
-    private static float hline(PDPageContentStream cs, float y, PDPage page) throws IOException {
-        cs.moveTo(MARGIN, y);
-        cs.lineTo(page.getMediaBox().getWidth() - MARGIN, y);
-        cs.stroke();
-        return y - 12;
-    }
-
-    private static List<String> wrap(PDFont font, int size, String text, float maxWidth) throws IOException {
+    private static List<String> wrap(PDFont font, float size, String text, float maxWidth) throws IOException {
         List<String> lines = new ArrayList<>();
-        String[] words = text.split("\\s+");
+        if (text == null) {
+            return lines;
+        }
+        String safe = sanitizePdf(text);
+        String[] words = safe.split("\\s+");
         StringBuilder cur = new StringBuilder();
         for (String w : words) {
             String trial = cur.isEmpty() ? w : cur + " " + w;
@@ -447,7 +772,7 @@ public class HandoverActPdfService {
     }
 
     private static PDFont loadFont(PDDocument doc) throws IOException {
-        String[] resources = { "/fonts/NadooActSans.ttf", "/fonts/DejaVuSans.ttf", "/fonts/LiberationSans-Regular.ttf" };
+        String[] resources = {"/fonts/NadooActSans.ttf", "/fonts/DejaVuSans.ttf", "/fonts/LiberationSans-Regular.ttf"};
         for (String res : resources) {
             try (InputStream in = HandoverActPdfService.class.getResourceAsStream(res)) {
                 if (in != null) {

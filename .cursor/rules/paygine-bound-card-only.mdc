@@ -20,9 +20,10 @@ alwaysApply: true
 - Split: **tenant** gets a receipt for guest (+ hold) fees; **landlord** gets a receipt for host fee. Two `SDPurchase`, two `customerContact`.
 - Do **not** put `email` / `fiscaldata` / `acc_number` on Register for deposit/PayIn orders (that caused a full-deposit OFD receipt).
 - **Fee Register** (Anna): put `fiscaldata` + `acc_number` on the fee-amount order; optional `email`/`customerContact`. Also send short `fiscal_positions` on fee Register (sector 9778 rejects without it — Invalid parameter, no IP purchase). Do **not** put `fiscal_positions` on SDPurchase.
-- On `SDPurchase` send **only** `fiscaldata` (not `fiscal_positions`). Anna etalon (16.11.2026):
-  `type:1`, `items[].itemId`, `quantity:1`, `tax:6`, `paymentMethodType:4`, `paymentSubjectType:4`,
-  `receiptClose.taxationSystem:1`, `payments:[{type:2,amount}]`. Optional `customerContact` for OFD email.
+- On `SDPurchase` send **only** `fiscaldata` (not `fiscal_positions`). Anna etalon (04.12.2026):
+  `type:1`, `items[].itemId`, `quantity:1`, `tax:6`, `paymentMethodType:1` (предоплата 100%),
+  `paymentSubjectType:1`, `supplierINN` + `supplierInfo` (ИП Nadoo),
+  `receiptClose.taxationSystem:0`, `payments:[{type:2,amount}]`. Optional `customerContact` for OFD email.
 - Also pass `acc_number` (test: any 20-digit; prod: from Paygine).
 
 ## Why
