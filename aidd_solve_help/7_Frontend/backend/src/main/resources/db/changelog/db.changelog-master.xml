@@ -92,4 +92,8 @@
     <include file="db/changelog/changes/087-kubyshka-guarantee.xml"/>
     <include file="db/changelog/changes/088-deposit-transfer-fee.xml"/>
     <include file="db/changelog/changes/089-deposit-at-handover.xml"/>
+    <include file="db/changelog/changes/090-user-discipline.xml"/>
+    <include file="db/changelog/changes/091-support-incident-discipline-money.xml"/>
+    <include file="db/changelog/changes/092-legacy-wallet-ops-retired.xml"/>
+    <include file="db/changelog/changes/093-offer-hide-street.xml"/>
 </databaseChangeLog>

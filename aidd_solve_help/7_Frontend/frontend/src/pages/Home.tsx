@@ -8,6 +8,7 @@ import { listingPreviewUrl, mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
 import { bboxFromCenterZoom, pointInBBox, type MapBBox } from '../lib/homeMapViewport'
 import { isGeolocationGranted, requestGeolocation } from '../lib/nativeGeo'
 import { pickDealForTaskListing } from '../lib/taskDealPick'
+import { parseTaskCategory, taskListingTitle } from '../lib/taskMeta'
 import { Icon } from '../ui/Icon'
 import { NadooCategoryGlyph } from '../ui/NadooCategoryGlyph'
 import { Spinner } from '../ui/Spinner'
@@ -74,9 +75,6 @@ const RENTAL_CATEGORY_OPTIONS: { value: string; labelKey: string }[] = [
   { value: 'other', labelKey: 'categories.other' },
 ]
 
-function parseTaskCategory(description: string): string {
-  return description.match(/(?:^|\n)Категория:\s*(\w+)/)?.[1] ?? 'other'
-}
 function hourlyRateFromDescription(description?: string): number | null {
   const line = (description ?? '').match(/(?:^|\n)ЦенаЧас:\s*([^\n]+)/)?.[1]
     ?? (description ?? '').match(/(?:^|\n)Почасовая:\s*([^\n]+)/)?.[1]
@@ -103,6 +101,21 @@ function pickClosestOutsideViewport<T extends { latitude: number; longitude: num
     .sort((a, b) => dist(a, center) - dist(b, center))
     .slice(0, take)
 }
+
+/** Одинаковые republish-фантомы (одно название + точка) — одна карточка в карусели. */
+function dedupeIdenticalRentals<T extends { id: string; title: string; latitude: number; longitude: number }>(
+  list: T[],
+): T[] {
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const r of list) {
+    const key = `${(r.title ?? '').trim().toLowerCase()}|${Number(r.latitude).toFixed(4)}|${Number(r.longitude).toFixed(4)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(r)
+  }
+  return out
+}
 function calcAgeFromDob(dob?: string | null): number | null {
   if (!dob) return null
   const birth = new Date(dob)
@@ -126,7 +139,7 @@ function childMatchesTaskMinAge(age: number | null, t: TaskSummary): boolean {
 function TaskCard({ t: task }: { t: TaskSummary }) {
   const { t } = useTranslation()
   const cat = parseTaskCategory(task.description)
-  const title = task.description.split('\n')[0].replace('Название: ', '') || t('home.taskFallback')
+  const title = taskListingTitle(task.description, t('home.taskFallback'))
   const preview = mediaSrcForDisplay(listingPreviewUrl(task))
   return (
     <div className="flex gap-3">
@@ -424,15 +437,17 @@ export default function Home() {
 
   const rentalsBaseFiltered = useMemo(
     () =>
-      rentals.filter((r) => {
-        if (bookedRentalIds.has(r.id)) return false
-        if (searchLower && !r.title.toLowerCase().includes(searchLower)) return false
-        if (!showRentals) return false
-        if (categoryFilter && !(showTasks && showRentals)) {
-          if (parseRentalCategory(r.description) !== categoryFilter) return false
-        }
-        return true
-      }),
+      dedupeIdenticalRentals(
+        rentals.filter((r) => {
+          if (bookedRentalIds.has(r.id)) return false
+          if (searchLower && !r.title.toLowerCase().includes(searchLower)) return false
+          if (!showRentals) return false
+          if (categoryFilter && !(showTasks && showRentals)) {
+            if (parseRentalCategory(r.description) !== categoryFilter) return false
+          }
+          return true
+        }),
+      ),
     [rentals, searchLower, bookedRentalIds, categoryFilter, showRentals, showTasks],
   )
 
@@ -512,19 +527,26 @@ export default function Home() {
 
   const tasksForMap = useMemo(() => {
     if (!showsTasks) return []
+    // Поиск: все совпадения на карте, не только видимый viewport.
+    if (searchLower) {
+      return [...tasksBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter))
+    }
     if (tasksInViewport.length > 0) return tasksInViewport
     const outside = pickClosestOutsideViewport(tasksBaseFiltered, mapCenter, viewportBBox, MAP_FALLBACK_EACH)
     if (outside.length > 0) return outside
     return [...tasksBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, MAP_FALLBACK_EACH)
-  }, [showsTasks, tasksInViewport, tasksBaseFiltered, mapCenter, viewportBBox])
+  }, [showsTasks, searchLower, tasksInViewport, tasksBaseFiltered, mapCenter, viewportBBox])
 
   const rentalsForMap = useMemo(() => {
     if (!showsRentals) return []
+    if (searchLower) {
+      return [...rentalsBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter))
+    }
     if (rentalsInViewport.length > 0) return rentalsInViewport
     const outside = pickClosestOutsideViewport(rentalsBaseFiltered, mapCenter, viewportBBox, MAP_FALLBACK_EACH)
     if (outside.length > 0) return outside
     return [...rentalsBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, MAP_FALLBACK_EACH)
-  }, [showsRentals, rentalsInViewport, rentalsBaseFiltered, mapCenter, viewportBBox])
+  }, [showsRentals, searchLower, rentalsInViewport, rentalsBaseFiltered, mapCenter, viewportBBox])
 
   // Авто-подсказка карты: если в видимой зоне пусто — мягко переходим к ближайшей активной зоне,
   // но не мешаем пользователю после его ручного перемещения карты.
@@ -563,22 +585,41 @@ export default function Home() {
     () =>
       (() => {
         if (!showsTasks) return []
+        if (searchLower) {
+          return [...tasksBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 30)
+        }
         if (tasksInViewport.length > 0) return [...tasksInViewport].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 12)
         const outside = pickClosestOutsideViewport(tasksBaseFiltered, mapCenter, viewportBBox, 12)
         return outside.length > 0 ? outside : [...tasksBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 12)
       })(),
-    [showsTasks, tasksBaseFiltered, tasksInViewport, mapCenter, viewportBBox],
+    [showsTasks, searchLower, tasksBaseFiltered, tasksInViewport, mapCenter, viewportBBox],
   )
   const filteredRentals = useMemo(
     () =>
       (() => {
         if (!showsRentals) return []
+        if (searchLower) {
+          return [...rentalsBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 30)
+        }
         if (rentalsInViewport.length > 0) return [...rentalsInViewport].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 12)
         const outside = pickClosestOutsideViewport(rentalsBaseFiltered, mapCenter, viewportBBox, 12)
         return outside.length > 0 ? outside : [...rentalsBaseFiltered].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter)).slice(0, 12)
       })(),
-    [showsRentals, rentalsBaseFiltered, rentalsInViewport, mapCenter, viewportBBox],
+    [showsRentals, searchLower, rentalsBaseFiltered, rentalsInViewport, mapCenter, viewportBBox],
   )
+
+  // При поиске центрируем карту на ближайшем совпадении.
+  useEffect(() => {
+    if (!searchLower) return
+    const pool: { latitude: number; longitude: number }[] = []
+    if (showsTasks) pool.push(...tasksBaseFiltered)
+    if (showsRentals) pool.push(...rentalsBaseFiltered)
+    if (pool.length === 0) return
+    const best = [...pool].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter))[0]
+    if (!best) return
+    setMapCenter([best.latitude, best.longitude])
+    setMapZoom((z) => (z < 12 ? 13 : z))
+  }, [searchLower]) // eslint-disable-line react-hooks/exhaustive-deps -- только при смене строки поиска
 
   // ── Синхронизация карусели с картой: карточка по центру → центр карты ──
   const tasksScrollerRef = useRef<HTMLDivElement | null>(null)
@@ -672,12 +713,16 @@ export default function Home() {
   )
 
   const handleSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && search.trim()) {
-      const dest =
-        showRentals && !showTasks ? 'rentals'
-          : 'tasks'
-      navigate(`/app/${dest}?q=${encodeURIComponent(search.trim())}`)
-    }
+    if (e.key !== 'Enter' || !search.trim()) return
+    e.preventDefault()
+    const pool: { latitude: number; longitude: number }[] = []
+    if (showsTasks) pool.push(...tasksBaseFiltered)
+    if (showsRentals) pool.push(...rentalsBaseFiltered)
+    if (pool.length === 0) return
+    const best = [...pool].sort((a, b) => dist(a, mapCenter) - dist(b, mapCenter))[0]
+    if (!best) return
+    setMapCenter([best.latitude, best.longitude])
+    setMapZoom(14)
   }
 
   return (

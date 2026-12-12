@@ -270,6 +270,8 @@ export const adminApi = {
       body?: string
       reject?: boolean
       reason?: string
+      event_id?: string
+      money_status?: string
     },
   ) => api.post<Record<string, unknown>>(`/v1/admin/inbox/${id}/actions`, payload),
 

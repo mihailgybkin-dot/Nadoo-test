@@ -38,6 +38,7 @@ class DepositPenaltyServiceTest {
     @Mock ChatService chatService;
     @Mock RentalListingRepository rentalListingRepository;
     @Mock ClientErrorReportService clientErrorReportService;
+    @Mock DisciplineService disciplineService;
 
     @InjectMocks DepositPenaltyService service;
 

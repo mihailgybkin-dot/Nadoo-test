@@ -6,11 +6,14 @@ import com.solvehelp.platform.domain.DealChat;
 import com.solvehelp.platform.domain.DepositPenaltyClaim;
 import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.domain.UserDisciplineEvent;
+import com.solvehelp.platform.domain.UserDisciplineState;
 import com.solvehelp.platform.repository.ChatMessageRepository;
 import com.solvehelp.platform.repository.DealChatRepository;
 import com.solvehelp.platform.repository.DealRepository;
 import com.solvehelp.platform.repository.DepositPenaltyClaimRepository;
 import com.solvehelp.platform.repository.SupportIncidentRepository;
+import com.solvehelp.platform.repository.UserDisciplineEventRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.domain.RentalListing;
 import com.solvehelp.platform.domain.TaskListing;
@@ -20,7 +23,10 @@ import com.solvehelp.platform.service.AdminAuditService;
 import com.solvehelp.platform.service.AdminDealsService;
 import com.solvehelp.platform.service.AdminUsersService;
 import com.solvehelp.platform.service.ChatService;
+import com.solvehelp.platform.service.DealsService;
 import com.solvehelp.platform.service.DepositPenaltyService;
+import com.solvehelp.platform.service.DisciplineService;
+import com.solvehelp.platform.service.EscrowPaymentService;
 import com.solvehelp.platform.service.RentalCardPaymentService;
 import com.solvehelp.platform.web.user.UserDisplayName;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +52,8 @@ import java.util.UUID;
 public class SupportInboxService {
 
     private static final List<String> ACTIVE_STATUSES =
-            List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS);
+            List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS,
+                    SupportIncident.STATUS_NEEDS_INFO);
 
     private static final Map<String, String> MESSAGE_TEMPLATES = Map.ofEntries(
             Map.entry("greeting", "Здравствуйте! Поддержка Nadoo на связи. Чем можем помочь?"),
@@ -74,6 +81,10 @@ public class SupportInboxService {
     private final DepositPenaltyService depositPenaltyService;
     private final AdminUsersService adminUsersService;
     private final AdminAuditService adminAuditService;
+    private final DisciplineService disciplineService;
+    private final DealsService dealsService;
+    private final UserDisciplineEventRepository disciplineEventRepository;
+    private final EscrowPaymentService escrowPaymentService;
 
     @Value("${platform.inbox.payment-stuck-minutes:45}")
     private int paymentStuckMinutes;
@@ -118,12 +129,16 @@ public class SupportInboxService {
             return Optional.empty();
         }
         attachChatIfMissing(inc);
+        Deal dealForMoney = inc.getDealId() != null
+                ? dealRepository.findById(inc.getDealId()).orElse(null) : null;
+        reconcilePendingMoneyStatus(inc, dealForMoney);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("incident", incidentSummary(inc));
 
         if (inc.getDealId() != null) {
             adminDealsService.detail(inc.getDealId()).ifPresent(d -> out.put("deal", d));
-            Deal deal = dealRepository.findById(inc.getDealId()).orElse(null);
+            Deal deal = dealForMoney != null ? dealForMoney
+                    : dealRepository.findById(inc.getDealId()).orElse(null);
             if (deal != null) {
                 out.put("parties", partiesOf(deal));
             }
@@ -166,6 +181,25 @@ public class SupportInboxService {
                             "display_name", UserDisplayName.from(u),
                             "phone", u.getPhone() != null ? u.getPhone() : "")));
         }
+        if (inc.getSubjectUserId() != null) {
+            userRepository.findById(inc.getSubjectUserId()).ifPresent(u ->
+                    out.put("subject", Map.of(
+                            "id", u.getId().toString(),
+                            "display_name", UserDisplayName.from(u),
+                            "role", inc.getSubjectRole() != null ? inc.getSubjectRole() : "",
+                            "discipline", disciplineService.snapshotForUser(u.getId()))));
+        }
+        if (inc.getDealId() != null) {
+            List<Map<String, Object>> events = disciplineEventRepository
+                    .findByDealIdOrderByCreatedAtDesc(inc.getDealId()).stream()
+                    .map(this::disciplineEventBrief)
+                    .toList();
+            out.put("discipline_events", events);
+        } else {
+            out.put("discipline_events", List.of());
+        }
+        out.put("money", moneyBrief(inc));
+        out.put("evidence_json", inc.getEvidenceJson());
         return Optional.of(out);
     }
 
@@ -291,14 +325,20 @@ public class SupportInboxService {
         switch (act) {
             case "dispute_refund_tenant" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.resolveDispute(adminId, inc.getDealId(), "refund_initiator", comment).isPresent();
-                summary = "Спор: возврат арендатору/заказчику";
+                Map<String, Object> r = adminDealsService.resolveDisputeResult(
+                        adminId, inc.getDealId(), "refund_initiator", comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Спор: возврат арендатору/заказчику" : str(r.get("message"));
+                result.putAll(r);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "dispute_payout_landlord" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.resolveDispute(adminId, inc.getDealId(), "payout_respondent", comment).isPresent();
-                summary = "Спор: выплата арендодателю/исполнителю";
+                Map<String, Object> r = adminDealsService.resolveDisputeResult(
+                        adminId, inc.getDealId(), "payout_respondent", comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Спор: выплата арендодателю/исполнителю" : str(r.get("message"));
+                result.putAll(r);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "force_payout_landlord" -> {
@@ -319,8 +359,11 @@ public class SupportInboxService {
             }
             case "dispute_reject" -> {
                 if (inc.getDealId() == null) break;
-                ok = adminDealsService.resolveDispute(adminId, inc.getDealId(), "rejected", comment).isPresent();
-                summary = "Спор отклонён";
+                Map<String, Object> r = adminDealsService.resolveDisputeResult(
+                        adminId, inc.getDealId(), "rejected", comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Спор отклонён" : str(r.get("message"));
+                result.putAll(r);
                 if (ok) markResolved(inc, adminId, comment);
             }
             case "deposit_resolve" -> {
@@ -349,7 +392,7 @@ public class SupportInboxService {
                 if (inc.getDealId() == null) break;
                 Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "full", comment);
                 ok = Boolean.TRUE.equals(cancel.get("ok"));
-                summary = "Сделка отменена с полным возвратом";
+                summary = ok ? "Сделка отменена с полным возвратом" : str(cancel.get("message"));
                 result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
@@ -357,7 +400,7 @@ public class SupportInboxService {
                 if (inc.getDealId() == null) break;
                 Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "deposit_only", comment);
                 ok = Boolean.TRUE.equals(cancel.get("ok"));
-                summary = "Сделка отменена, возврат только залога";
+                summary = ok ? "Сделка отменена, возврат только залога" : str(cancel.get("message"));
                 result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
@@ -365,7 +408,7 @@ public class SupportInboxService {
                 if (inc.getDealId() == null) break;
                 Map<String, Object> cancel = adminDealsService.adminCancel(adminId, inc.getDealId(), "none", comment);
                 ok = Boolean.TRUE.equals(cancel.get("ok"));
-                summary = "Сделка отменена без возврата";
+                summary = ok ? "Сделка отменена без возврата" : str(cancel.get("message"));
                 result.putAll(cancel);
                 if (ok) markResolved(inc, adminId, comment);
             }
@@ -432,6 +475,115 @@ public class SupportInboxService {
                 }
                 ok = true;
                 summary = "Обращение закрыто";
+            }
+            case "confirm_exec_noshow" -> {
+                Map<String, Object> r = confirmTaskArrivalFault(
+                        adminId, inc, comment,
+                        UserDisciplineEvent.REASON_EXEC_NOSHOW_CONFIRMED,
+                        UserDisciplineEvent.ROLE_EXECUTOR, true);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждена неявка исполнителя (дисциплина)" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "confirm_exec_cancel_after_travel" -> {
+                Map<String, Object> r = confirmTaskArrivalFault(
+                        adminId, inc, comment,
+                        UserDisciplineEvent.REASON_EXEC_CANCEL_AFTER_TRAVEL,
+                        UserDisciplineEvent.ROLE_EXECUTOR, true);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждена вина исполнителя: отмена после дороги" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "confirm_cust_noshow" -> {
+                Map<String, Object> r = confirmCustNoshowWithMoney(adminId, inc, comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждена неявка заказчика (дисциплина + 50% из холда)" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "confirm_cust_cancel_after_travel" -> {
+                Map<String, Object> r = confirmTaskArrivalFault(
+                        adminId, inc, comment,
+                        UserDisciplineEvent.REASON_CUST_CANCEL_AFTER_TRAVEL,
+                        UserDisciplineEvent.ROLE_CUSTOMER, false);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждена вина заказчика: отмена после дороги" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "overturn_discipline" -> {
+                if (comment.isBlank()) {
+                    return Optional.of(Map.of("ok", false, "error", "comment_required",
+                            "message", "Для overturn укажите comment/reason."));
+                }
+                UUID eventId = parseUuid(p.get("event_id"));
+                if (eventId == null && inc.getDisciplineEventId() != null) {
+                    eventId = inc.getDisciplineEventId();
+                }
+                if (eventId == null) {
+                    return Optional.of(Map.of("ok", false, "error", "event_id_required",
+                            "message", "Укажите event_id страйка для отмены."));
+                }
+                Optional<UserDisciplineEvent> overturned =
+                        disciplineService.overturnStrike(eventId, adminId, comment);
+                ok = overturned.isPresent();
+                summary = ok ? "Дисциплинарное нарушение отменено (overturn)" : "Не удалось отменить страйк";
+                overturned.ifPresent(ev -> {
+                    result.put("event_id", ev.getId().toString());
+                    result.put("event_type", ev.getEventType());
+                    result.put("user_id", ev.getUserId().toString());
+                });
+            }
+            case "confirm_rental_damage_cash" -> {
+                Map<String, Object> r = confirmRentalDamageCash(adminId, inc, comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждено повреждение (наличный залог): дисциплина RENTAL"
+                        : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "needs_info" -> {
+                if (comment.isBlank()) {
+                    return Optional.of(Map.of("ok", false, "error", "comment_required",
+                            "message", "Укажите, какие сведения нужны."));
+                }
+                inc.setStatus(SupportIncident.STATUS_NEEDS_INFO);
+                inc.setAssigneeAdminId(adminId);
+                inc.setResolutionNote(comment);
+                incidentRepository.save(inc);
+                if (inc.getChatId() != null) {
+                    chatService.sendSupportMessage(adminId, inc.getChatId(),
+                            MESSAGE_TEMPLATES.get("need_info") + " " + comment);
+                }
+                ok = true;
+                summary = "Запрошены дополнительные сведения (needs_info)";
+            }
+            case "confirm_mismatch" -> {
+                Map<String, Object> r = confirmTaskMismatch(adminId, inc, comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Подтверждено несоответствие задания описанию" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "reject_mismatch" -> {
+                Map<String, Object> r = rejectTaskMismatch(adminId, inc, comment);
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Обращение о несоответствии отклонено" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "set_money_status" -> {
+                Map<String, Object> r = setMoneyStatusManual(adminId, inc, comment, str(p.get("money_status")));
+                ok = Boolean.TRUE.equals(r.get("ok"));
+                summary = ok ? "Статус денежных последствий обновлён вручную" : str(r.get("message"));
+                result.putAll(r);
+            }
+            case "reconcile_money_status" -> {
+                Deal deal = inc.getDealId() != null
+                        ? dealRepository.findById(inc.getDealId()).orElse(null) : null;
+                boolean changed = reconcilePendingMoneyStatus(inc, deal);
+                ok = true;
+                summary = changed
+                        ? "Статус денег обновлён по сверке escrow"
+                        : "Сверка выполнена: изменений нет (pending сохранён до достоверного подтверждения)";
+                result.put("money_status", inc.getMoneyStatus());
+                result.put("money_detail", inc.getMoneyDetail());
+                result.put("changed", changed);
             }
             default -> {
                 return Optional.of(Map.of("ok", false, "error", "unknown_action",
@@ -560,6 +712,14 @@ public class SupportInboxService {
         m.put("opened_by_user_id", i.getOpenedByUserId() != null ? i.getOpenedByUserId().toString() : null);
         m.put("assignee_admin_id", i.getAssigneeAdminId() != null ? i.getAssigneeAdminId().toString() : null);
         m.put("amount_rub", i.getAmountRub() != null ? i.getAmountRub().toPlainString() : null);
+        m.put("subject_user_id", i.getSubjectUserId() != null ? i.getSubjectUserId().toString() : null);
+        m.put("subject_role", i.getSubjectRole());
+        m.put("reason_code", i.getReasonCode());
+        m.put("money_status", i.getMoneyStatus());
+        m.put("money_detail", i.getMoneyDetail());
+        m.put("money_op_key", i.getMoneyOpKey());
+        m.put("discipline_event_id", i.getDisciplineEventId() != null ? i.getDisciplineEventId().toString() : null);
+        m.put("evidence_json", i.getEvidenceJson());
         m.put("created_at", i.getCreatedAt() != null ? i.getCreatedAt().toString() : null);
         m.put("updated_at", i.getUpdatedAt() != null ? i.getUpdatedAt().toString() : null);
         m.put("resolved_at", i.getResolvedAt() != null ? i.getResolvedAt().toString() : null);
@@ -672,6 +832,31 @@ public class SupportInboxService {
                 sb.append(" Сумма сделки ").append(deal.getTotalAmountRub().toPlainString()).append(" ₽.");
             }
             story = sb.toString();
+        } else if (SupportIncident.TYPE_TASK_TIMEOUT_REVIEW.equals(type)
+                || SupportIncident.TYPE_TASK_EXEC_CANCEL_REVIEW.equals(type)
+                || SupportIncident.TYPE_TASK_CUST_CANCEL_REVIEW.equals(type)
+                || SupportIncident.TYPE_TASK_CUST_NOSHOW_REVIEW.equals(type)
+                || SupportIncident.TYPE_TASK_MISMATCH_REVIEW.equals(type)) {
+            headline = i.getTitle() != null && !i.getTitle().isBlank() ? i.getTitle() : "Нарушение по заданию";
+            StringBuilder sb = new StringBuilder();
+            if (!customer.isBlank()) sb.append("Заказчик: ").append(customer).append(". ");
+            if (!executor.isBlank()) sb.append("Исполнитель: ").append(executor).append(". ");
+            if (i.getSubjectRole() != null) sb.append("Субъект: ").append(i.getSubjectRole()).append(". ");
+            if (!dealStatus.isBlank()) sb.append("Сделка: ").append(dealStatus).append(". ");
+            if (i.getMoneyStatus() != null) {
+                sb.append("Деньги: ").append(i.getMoneyStatus());
+                if (i.getMoneyDetail() != null && !i.getMoneyDetail().isBlank()) {
+                    sb.append(" (").append(i.getMoneyDetail()).append(")");
+                }
+                sb.append(". ");
+            }
+            if (SupportIncident.MONEY_BLOCKED_HOLD.equals(i.getMoneyStatus())) {
+                sb.append("Компенсация 50% из холда сейчас невозможна без смены платёжки. "
+                        + "Сделка в споре; авто-возврат не запускался. "
+                        + "Решение — вручную через существующие действия (спор/отмена). ");
+            }
+            sb.append("Отметка только после подтверждения поддержки.");
+            story = sb.toString().trim();
         } else {
             headline = i.getTitle() != null && !i.getTitle().isBlank() ? i.getTitle() : "Обращение в поддержку";
             story = listing.isBlank()
@@ -711,6 +896,7 @@ public class SupportInboxService {
             case "completed" -> "завершена";
             case "cancelled" -> "отменена";
             case "dispute" -> "спор, средства заморожены";
+            case "guaranteed" -> "гарантия / ожидание исполнителя";
             default -> status;
         };
     }
@@ -815,5 +1001,490 @@ public class SupportInboxService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Неявка заказчика: сначала попытка 50% из piggy (существующий settle), затем strike.
+     * Деньги и дисциплина независимы: strike начисляется даже при blocked_hold.
+     */
+    private Map<String, Object> confirmCustNoshowWithMoney(UUID adminId, SupportIncident inc, String comment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Для подтверждения неявки заказчика укажите comment.");
+            return out;
+        }
+        if (!SupportIncident.TYPE_TASK_CUST_NOSHOW_REVIEW.equals(inc.getIncidentType())) {
+            out.put("ok", false);
+            out.put("error", "wrong_incident_type");
+            out.put("message", "confirm_cust_noshow только для task_cust_noshow_review.");
+            return out;
+        }
+        if (inc.getDealId() == null) {
+            out.put("ok", false);
+            out.put("error", "deal_required");
+            return out;
+        }
+        String moneyOpKey = "cust-noshow-money:" + inc.getId();
+        if (moneyOpKey.equals(inc.getMoneyOpKey())
+                && (SupportIncident.MONEY_SUCCEEDED.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_BLOCKED_HOLD.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_PENDING.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_FAILED.equals(inc.getMoneyStatus()))) {
+            out.put("money_status", inc.getMoneyStatus());
+            out.put("money_detail", inc.getMoneyDetail());
+        } else {
+            Map<String, Object> money = dealsService.applyConfirmedCustomerNoshowMoney(inc.getDealId());
+            String ms = str(money.get("money_status"));
+            String md = str(money.get("money_detail"));
+            inc.setMoneyStatus(ms.isBlank() ? SupportIncident.MONEY_FAILED : ms);
+            inc.setMoneyDetail(md);
+            inc.setMoneyOpKey(moneyOpKey);
+            out.putAll(money);
+        }
+
+        Map<String, Object> fault = confirmTaskArrivalFault(
+                adminId, inc, comment,
+                UserDisciplineEvent.REASON_CUST_NOSHOW_CONFIRMED,
+                UserDisciplineEvent.ROLE_CUSTOMER, false);
+        out.putAll(fault);
+        if (!Boolean.TRUE.equals(fault.get("ok"))) {
+            incidentRepository.save(inc);
+            return out;
+        }
+        String moneySt = inc.getMoneyStatus() != null ? inc.getMoneyStatus() : SupportIncident.MONEY_NONE;
+        boolean moneyOpen = SupportIncident.MONEY_BLOCKED_HOLD.equals(moneySt)
+                || SupportIncident.MONEY_PENDING.equals(moneySt)
+                || SupportIncident.MONEY_FAILED.equals(moneySt);
+        if (moneyOpen) {
+            inc.setAssigneeAdminId(adminId);
+            String note = "Дисциплина подтверждена (cust noshow). Деньги: " + moneySt
+                    + (inc.getMoneyDetail() != null ? " — " + inc.getMoneyDetail() : "")
+                    + ". " + comment;
+            inc.setResolutionNote(note);
+            if (SupportIncident.STATUS_RESOLVED.equals(inc.getStatus())) {
+                inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+                inc.setResolvedAt(null);
+            } else if (SupportIncident.STATUS_OPEN.equals(inc.getStatus())
+                    || SupportIncident.STATUS_NEEDS_INFO.equals(inc.getStatus())) {
+                inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+            }
+            incidentRepository.save(inc);
+            out.put("incident_left_open", true);
+            out.put("ok", true);
+        }
+        return out;
+    }
+
+    /**
+     * Подтверждение собственной вины по семье arrival-fault. Не меняет finance
+     * (кроме confirm_cust_noshow — см. {@link #confirmCustNoshowWithMoney}).
+     * Доступно только через admin playbook (@PreAuthorize ADMIN).
+     */
+    private Map<String, Object> confirmTaskArrivalFault(
+            UUID adminId,
+            SupportIncident inc,
+            String comment,
+            String reasonCode,
+            String role,
+            boolean executorSide) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Для подтверждения нарушения укажите comment/reason.");
+            return out;
+        }
+        String expectedType = expectedIncidentTypeForArrivalReason(reasonCode);
+        if (expectedType != null && !expectedType.equals(inc.getIncidentType())) {
+            out.put("ok", false);
+            out.put("error", "wrong_incident_type");
+            out.put("message", "Действие не подходит для типа инцидента " + inc.getIncidentType());
+            return out;
+        }
+        if (inc.getDealId() == null) {
+            out.put("ok", false);
+            out.put("error", "deal_required");
+            out.put("message", "У инцидента нет deal_id.");
+            return out;
+        }
+        Deal d = dealRepository.findById(inc.getDealId()).orElse(null);
+        if (d == null || !"task".equals(d.getDealType())) {
+            out.put("ok", false);
+            out.put("error", "task_deal_required");
+            out.put("message", "Подтверждение доступно только для сделки задания.");
+            return out;
+        }
+        UUID targetUserId = executorSide ? d.getExecutorId() : d.getCustomerId();
+        if (targetUserId == null) {
+            out.put("ok", false);
+            out.put("error", "party_missing");
+            out.put("message", "В сделке нет целевой стороны для начисления.");
+            return out;
+        }
+        String familyKey = executorSide
+                ? DisciplineService.familyKeyExecArrivalFault(d.getId())
+                : DisciplineService.familyKeyCustArrivalFault(d.getId());
+        String idem = "incident:" + inc.getId() + ":" + reasonCode + ":" + targetUserId;
+        Optional<UserDisciplineEvent> strike = disciplineService.recordConfirmedStrike(
+                targetUserId,
+                UserDisciplineState.SCALE_TASK,
+                role,
+                reasonCode,
+                familyKey,
+                d.getId(),
+                d.getTaskListingId(),
+                adminId,
+                comment,
+                idem);
+        if (strike.isEmpty()) {
+            out.put("ok", false);
+            out.put("error", "strike_failed");
+            out.put("message", "Не удалось записать дисциплинарное нарушение.");
+            return out;
+        }
+        UserDisciplineEvent ev = strike.get();
+        out.put("ok", true);
+        out.put("event_id", ev.getId().toString());
+        out.put("user_id", targetUserId.toString());
+        out.put("reason_code", reasonCode);
+        out.put("family_key", familyKey);
+        out.put("scale", UserDisciplineState.SCALE_TASK);
+        out.put("money_status", inc.getMoneyStatus() != null
+                ? inc.getMoneyStatus() : SupportIncident.MONEY_NOT_APPLICABLE);
+        out.put("money_detail", inc.getMoneyDetail() != null
+                ? inc.getMoneyDetail()
+                : "Денежное последствие отдельно от дисциплинарного подтверждения");
+        disciplineService.blockedUntil(targetUserId, UserDisciplineState.SCALE_TASK)
+                .ifPresent(until -> out.put("blocked_until", until.toString()));
+        Map<String, Object> snap = disciplineService.snapshotForUser(targetUserId);
+        out.put("discipline", snap.get("task"));
+        inc.setDisciplineEventId(ev.getId());
+        inc.setSubjectUserId(targetUserId);
+        inc.setSubjectRole(role);
+        inc.setReasonCode(reasonCode);
+        markResolved(inc, adminId, comment);
+        return out;
+    }
+
+    private static String expectedIncidentTypeForArrivalReason(String reasonCode) {
+        if (reasonCode == null) {
+            return null;
+        }
+        return switch (reasonCode) {
+            case UserDisciplineEvent.REASON_EXEC_NOSHOW_CONFIRMED -> SupportIncident.TYPE_TASK_TIMEOUT_REVIEW;
+            case UserDisciplineEvent.REASON_EXEC_CANCEL_AFTER_TRAVEL -> SupportIncident.TYPE_TASK_EXEC_CANCEL_REVIEW;
+            case UserDisciplineEvent.REASON_CUST_NOSHOW_CONFIRMED -> SupportIncident.TYPE_TASK_CUST_NOSHOW_REVIEW;
+            case UserDisciplineEvent.REASON_CUST_CANCEL_AFTER_TRAVEL -> SupportIncident.TYPE_TASK_CUST_CANCEL_REVIEW;
+            default -> null;
+        };
+    }
+
+    /**
+     * Наличный залог: платформа деньги не двигает. После подтверждения вины — дисциплина RENTAL + рейтинг.
+     */
+    private Map<String, Object> confirmRentalDamageCash(UUID adminId, SupportIncident inc, String comment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Укажите comment: подтверждение повреждения при наличном залоге.");
+            return out;
+        }
+        if (!SupportIncident.TYPE_DEPOSIT_CLAIM.equals(inc.getIncidentType())
+                && !SupportIncident.TYPE_DEAL_DISPUTE.equals(inc.getIncidentType())) {
+            out.put("ok", false);
+            out.put("error", "wrong_incident_type");
+            out.put("message", "confirm_rental_damage_cash для deposit_claim_support / deal_dispute.");
+            return out;
+        }
+        if (inc.getDealId() == null) {
+            out.put("ok", false);
+            out.put("error", "deal_required");
+            return out;
+        }
+        Deal d = dealRepository.findById(inc.getDealId()).orElse(null);
+        if (d == null || !"rental".equals(d.getDealType()) || d.getTenantId() == null) {
+            out.put("ok", false);
+            out.put("error", "rental_deal_required");
+            out.put("message", "Нужна сделка аренды с арендатором.");
+            return out;
+        }
+        String method = d.getDepositMethod() != null ? d.getDepositMethod().trim().toLowerCase() : "";
+        if (!"cash".equals(method) && !"none".equals(method)) {
+            out.put("ok", false);
+            out.put("error", "not_cash_deposit");
+            out.put("message", "Для платформенного залога используйте deposit_resolve (Кубышка). "
+                    + "Эта команда — только наличный/внешний залог без денежных операций Nadoo.");
+            return out;
+        }
+        String family = DisciplineService.familyKeyDepositDamage(d.getId());
+        String idem = "incident:" + inc.getId() + ":" + UserDisciplineEvent.REASON_DEPOSIT_DAMAGE_CONFIRMED;
+        Optional<UserDisciplineEvent> strike = disciplineService.recordConfirmedStrike(
+                d.getTenantId(),
+                UserDisciplineState.SCALE_RENTAL,
+                UserDisciplineEvent.ROLE_TENANT,
+                UserDisciplineEvent.REASON_DEPOSIT_DAMAGE_CONFIRMED,
+                family,
+                d.getId(),
+                d.getRentalListingId(),
+                adminId,
+                comment,
+                idem);
+        if (strike.isEmpty()) {
+            out.put("ok", false);
+            out.put("error", "strike_failed");
+            return out;
+        }
+        UserDisciplineEvent ev = strike.get();
+        inc.setDisciplineEventId(ev.getId());
+        inc.setSubjectUserId(d.getTenantId());
+        inc.setSubjectRole(UserDisciplineEvent.ROLE_TENANT);
+        inc.setReasonCode(UserDisciplineEvent.REASON_DEPOSIT_DAMAGE_CONFIRMED);
+        inc.setMoneyStatus(SupportIncident.MONEY_NOT_APPLICABLE);
+        inc.setMoneyDetail("Наличный/внешний залог: платформа деньги не двигала");
+        markResolved(inc, adminId, comment);
+        out.put("ok", true);
+        out.put("event_id", ev.getId().toString());
+        out.put("money_status", SupportIncident.MONEY_NOT_APPLICABLE);
+        out.put("discipline", disciplineService.snapshotForUser(d.getTenantId()).get("rental"));
+        return out;
+    }
+
+    private Map<String, Object> confirmTaskMismatch(UUID adminId, SupportIncident inc, String comment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Для подтверждения mismatch укажите comment/reason.");
+            return out;
+        }
+        if (!SupportIncident.TYPE_TASK_MISMATCH_REVIEW.equals(inc.getIncidentType())
+                && !SupportIncident.TYPE_DEAL_DISPUTE.equals(inc.getIncidentType())) {
+            out.put("ok", false);
+            out.put("error", "wrong_incident_type");
+            out.put("message", "confirm_mismatch только для task_mismatch_review.");
+            return out;
+        }
+        if (inc.getDealId() == null) {
+            out.put("ok", false);
+            out.put("error", "deal_required");
+            out.put("message", "У инцидента нет deal_id.");
+            return out;
+        }
+        Deal d = dealRepository.findById(inc.getDealId()).orElse(null);
+        if (d == null || !"task".equals(d.getDealType())) {
+            out.put("ok", false);
+            out.put("error", "task_deal_required");
+            out.put("message", "Подтверждение доступно только для сделки задания.");
+            return out;
+        }
+        UUID customerId = d.getCustomerId();
+        if (customerId == null) {
+            out.put("ok", false);
+            out.put("error", "party_missing");
+            out.put("message", "В сделке нет заказчика.");
+            return out;
+        }
+
+        String moneyOpKey = "mismatch-money:" + inc.getId();
+        // money_op_key выставляется только после фактической попытки распределения —
+        // MONEY_PENDING при создании инцидента означает «ожидает решения», не «уже провели».
+        if (moneyOpKey.equals(inc.getMoneyOpKey())
+                && (SupportIncident.MONEY_SUCCEEDED.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_BLOCKED_HOLD.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_PENDING.equals(inc.getMoneyStatus())
+                || SupportIncident.MONEY_FAILED.equals(inc.getMoneyStatus()))) {
+            out.put("money_status", inc.getMoneyStatus());
+            out.put("money_detail", inc.getMoneyDetail());
+        } else {
+            Map<String, Object> money = dealsService.applyConfirmedMismatchMoney(d.getId());
+            String ms = str(money.get("money_status"));
+            String md = str(money.get("money_detail"));
+            inc.setMoneyStatus(ms.isBlank() ? SupportIncident.MONEY_FAILED : ms);
+            inc.setMoneyDetail(md);
+            inc.setMoneyOpKey(moneyOpKey);
+            out.putAll(money);
+        }
+
+        String familyKey = DisciplineService.familyKeyMismatch(d.getId());
+        String idem = "incident:" + inc.getId() + ":" + UserDisciplineEvent.REASON_MISMATCH_CONFIRMED + ":" + customerId;
+        Optional<UserDisciplineEvent> strike = disciplineService.recordConfirmedStrike(
+                customerId,
+                UserDisciplineState.SCALE_TASK,
+                UserDisciplineEvent.ROLE_CUSTOMER,
+                UserDisciplineEvent.REASON_MISMATCH_CONFIRMED,
+                familyKey,
+                d.getId(),
+                d.getTaskListingId(),
+                adminId,
+                comment,
+                idem);
+        if (strike.isEmpty()) {
+            out.put("ok", false);
+            out.put("error", "strike_failed");
+            out.put("message", "Не удалось записать дисциплинарное нарушение.");
+            incidentRepository.save(inc);
+            return out;
+        }
+        UserDisciplineEvent ev = strike.get();
+        inc.setDisciplineEventId(ev.getId());
+        inc.setSubjectUserId(customerId);
+        inc.setSubjectRole(UserDisciplineEvent.ROLE_CUSTOMER);
+        inc.setReasonCode(UserDisciplineEvent.REASON_MISMATCH_CONFIRMED);
+        String moneySt = inc.getMoneyStatus() != null ? inc.getMoneyStatus() : SupportIncident.MONEY_NONE;
+        boolean moneyOpen = SupportIncident.MONEY_BLOCKED_HOLD.equals(moneySt)
+                || SupportIncident.MONEY_PENDING.equals(moneySt)
+                || SupportIncident.MONEY_FAILED.equals(moneySt);
+        if (moneyOpen) {
+            // Дисциплина подтверждена, финансы не закрыты — инцидент остаётся открытым.
+            inc.setAssigneeAdminId(adminId);
+            String note = "Дисциплина подтверждена (mismatch). Деньги: " + moneySt
+                    + (inc.getMoneyDetail() != null ? " — " + inc.getMoneyDetail() : "")
+                    + ". Автозакрытие/полный reverse не выполнялись. " + comment;
+            inc.setResolutionNote(note);
+            if (SupportIncident.STATUS_RESOLVED.equals(inc.getStatus())) {
+                inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+                inc.setResolvedAt(null);
+            } else if (SupportIncident.STATUS_OPEN.equals(inc.getStatus())
+                    || SupportIncident.STATUS_NEEDS_INFO.equals(inc.getStatus())) {
+                inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+            }
+            incidentRepository.save(inc);
+            out.put("incident_left_open", true);
+            out.put("incident_status", inc.getStatus());
+        } else {
+            markResolved(inc, adminId, comment);
+            out.put("incident_left_open", false);
+        }
+
+        out.put("ok", true);
+        out.put("event_id", ev.getId().toString());
+        out.put("user_id", customerId.toString());
+        out.put("family_key", familyKey);
+        out.put("discipline", disciplineService.snapshotForUser(customerId).get("task"));
+        out.put("money_status", inc.getMoneyStatus());
+        out.put("money_detail", inc.getMoneyDetail());
+        return out;
+    }
+
+    private Map<String, Object> rejectTaskMismatch(UUID adminId, SupportIncident inc, String comment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Для отклонения укажите comment/reason.");
+            return out;
+        }
+        if (inc.getDealId() != null) {
+            dealsService.rejectTaskMismatchKeepHold(inc.getDealId());
+        }
+        inc.setMoneyStatus(SupportIncident.MONEY_NOT_APPLICABLE);
+        inc.setMoneyDetail("Mismatch отклонён — компенсация не начислялась");
+        markResolved(inc, adminId, comment);
+        out.put("ok", true);
+        out.put("money_status", inc.getMoneyStatus());
+        return out;
+    }
+
+    private Map<String, Object> moneyBrief(SupportIncident inc) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("status", inc.getMoneyStatus() != null ? inc.getMoneyStatus() : SupportIncident.MONEY_NONE);
+        m.put("detail", inc.getMoneyDetail());
+        m.put("op_key", inc.getMoneyOpKey());
+        return m;
+    }
+
+    /**
+     * Сверка pending без изменения платёжной последовательности: смотрим только факт закрытия escrow
+     * после уже запланированного settle. Если достоверно неизвестно — pending сохраняется.
+     */
+    private boolean reconcilePendingMoneyStatus(SupportIncident inc, Deal deal) {
+        if (inc == null || !SupportIncident.MONEY_PENDING.equals(inc.getMoneyStatus())) {
+            return false;
+        }
+        if (deal == null || deal.getId() == null) {
+            return false;
+        }
+        if (!"cancelled".equals(deal.getStatus())) {
+            return false;
+        }
+        Optional<String> escrowSt = escrowPaymentService.escrowStatusOf(deal.getId());
+        if (escrowSt.isEmpty()) {
+            return false;
+        }
+        String st = escrowSt.get();
+        boolean closed = "refunded".equals(st) || "settled".equals(st);
+        boolean stillOpen = escrowPaymentService.dealHasOpenFinancialObligation(deal.getId());
+        if (closed && !stillOpen) {
+            inc.setMoneyStatus(SupportIncident.MONEY_SUCCEEDED);
+            String prev = inc.getMoneyDetail() != null ? inc.getMoneyDetail() : "";
+            inc.setMoneyDetail((prev.isBlank() ? "" : prev + " | ")
+                    + "Сверено по escrow (" + st + "): обязательство закрыто после cancel settlement");
+            incidentRepository.save(inc);
+            return true;
+        }
+        return false;
+    }
+
+    private Map<String, Object> setMoneyStatusManual(
+            UUID adminId, SupportIncident inc, String comment, String newStatus) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (comment == null || comment.isBlank()) {
+            out.put("ok", false);
+            out.put("error", "comment_required");
+            out.put("message", "Для ручной правки money_status укажите comment.");
+            return out;
+        }
+        String ns = newStatus != null ? newStatus.trim() : "";
+        if (!List.of(
+                SupportIncident.MONEY_PENDING,
+                SupportIncident.MONEY_SUCCEEDED,
+                SupportIncident.MONEY_FAILED,
+                SupportIncident.MONEY_BLOCKED_HOLD,
+                SupportIncident.MONEY_NOT_APPLICABLE,
+                SupportIncident.MONEY_NONE).contains(ns)) {
+            out.put("ok", false);
+            out.put("error", "invalid_money_status");
+            out.put("message", "Допустимо: pending, succeeded, failed, blocked_hold_state, not_applicable, none.");
+            return out;
+        }
+        String prev = inc.getMoneyStatus();
+        inc.setMoneyStatus(ns);
+        String note = "money_status " + prev + " → " + ns + " (admin). " + comment;
+        inc.setMoneyDetail(note);
+        if (inc.getResolutionNote() == null || inc.getResolutionNote().isBlank()) {
+            inc.setResolutionNote(note);
+        } else {
+            inc.setResolutionNote(inc.getResolutionNote() + "\n" + note);
+        }
+        inc.setAssigneeAdminId(adminId);
+        incidentRepository.save(inc);
+        adminAuditService.log(adminId, "inbox_set_money_status", inc.getDealId(),
+                inc.getSubjectUserId(), null, comment,
+                "{\"incident_id\":\"" + inc.getId()
+                        + "\",\"from\":\"" + (prev != null ? prev : "")
+                        + "\",\"to\":\"" + ns + "\"}");
+        out.put("ok", true);
+        out.put("money_status", ns);
+        out.put("money_detail", inc.getMoneyDetail());
+        return out;
+    }
+
+    private Map<String, Object> disciplineEventBrief(UserDisciplineEvent e) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", e.getId().toString());
+        m.put("user_id", e.getUserId().toString());
+        m.put("scale", e.getScale());
+        m.put("role", e.getRole());
+        m.put("event_type", e.getEventType());
+        m.put("reason_code", e.getReasonCode());
+        m.put("family_key", e.getFamilyKey());
+        m.put("status", e.getStatus());
+        m.put("comment", e.getComment());
+        m.put("created_at", e.getCreatedAt() != null ? e.getCreatedAt().toString() : null);
+        m.put("overturned_at", e.getOverturnedAt() != null ? e.getOverturnedAt().toString() : null);
+        return m;
     }
 }

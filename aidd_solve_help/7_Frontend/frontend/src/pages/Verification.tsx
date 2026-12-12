@@ -65,7 +65,6 @@ export default function Verification() {
   const [pepAccepted, setPepAccepted] = useState(false)
   const [offerAccepted, setOfferAccepted] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [subLoading, setSubLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState(false)
   const [userLevel, setUserLevel] = useState(1)
@@ -381,33 +380,10 @@ export default function Verification() {
 
   const docStatus = progress?.document_status ?? ''
 
-  const startLegalSubscription = async () => {
-    setSubLoading(true)
-    setMessage('')
-    try {
-      const res = await api.post<{ confirmation_url?: string; message?: string; error?: string }>(
-        '/v1/subscriptions/legal/start',
-        {},
-      )
-      if (res?.confirmation_url) {
-        window.location.href = res.confirmation_url
-      } else {
-        setMessage(res?.message || t('verification.msg.paymentFail'))
-        setSuccess(false)
-      }
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : t('verification.msg.paymentError'))
-      setSuccess(false)
-    } finally {
-      setSubLoading(false)
-    }
-  }
-
   const verificationDoc = findLegalDoc('verification')
   const pdDoc = findLegalDoc('pd-consent')
   const offerDoc = findLegalDoc('public-offer')
   const pepDoc = findLegalDoc('pep')
-  const subscriptionDoc = findLegalDoc('subscription')
 
   const stepHint = stepHints[step] ?? stepHints[stepHints.length - 1]
 
@@ -467,33 +443,7 @@ export default function Verification() {
         </div>
       )}
 
-      {userLevel >= 2 && userLevel < 3 && (
-        <div className="glass-panel rounded-xl p-md space-y-3 border border-primary/20">
-          <p className="text-sm font-bold text-on-surface">{t('verification.level3Title')}</p>
-          <p className="text-xs text-on-surface-variant leading-relaxed">
-            {t('verification.level3HintPrefix')}
-            {subscriptionDoc && (
-              <>
-                {' '}
-                <Link to={legalDocViewPath(subscriptionDoc)} className="text-primary underline">
-                  {t('verification.subscriptionTerms')}
-                </Link>
-              </>
-            )}
-          </p>
-          <GradientButton
-            variant="cta"
-            fullWidth
-            disabled={subLoading}
-            type="button"
-            onClick={() => void startLegalSubscription()}
-          >
-            {subLoading ? t('verification.subscribeBusy') : t('verification.subscribeBtn')}
-          </GradientButton>
-        </div>
-      )}
-
-      {(userLevel >= 3 || hasLegalSub) && (
+      {(userLevel >= 2 || hasLegalSub) && (
         <div className="rounded-xl border border-tertiary/30 bg-tertiary/10 p-4 text-sm text-on-surface space-y-1">
           <p className="font-bold">{t('verification.level3Active')}</p>
           <p className="text-xs text-on-surface-variant">

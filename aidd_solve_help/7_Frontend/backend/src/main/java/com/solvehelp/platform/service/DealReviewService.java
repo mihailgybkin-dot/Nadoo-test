@@ -128,6 +128,18 @@ public class DealReviewService {
         return out;
     }
 
+    /** Публичные отзывы о пользователе (только полученные). */
+    public Map<String, Object> getPublicReceivedReviews(UUID userId) {
+        List<DealReview> receivedRows = dealReviewRepository.findByRevieweeIdOrderByCreatedAtDesc(userId);
+        List<Map<String, Object>> received = new ArrayList<>();
+        for (DealReview r : receivedRows) {
+            received.add(reviewToMap(r, false));
+        }
+        Map<String, Object> out = new HashMap<>();
+        out.put("received", received);
+        return out;
+    }
+
     private Map<String, Object> reviewToMap(DealReview r, boolean viewerIsReviewer) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", r.getId().toString());

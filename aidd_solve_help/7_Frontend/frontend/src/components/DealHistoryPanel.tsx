@@ -10,6 +10,7 @@ type Settlement = {
   host_fee_rub?: string
   hold_fee_rub?: string
   deposit_rub?: string
+  deposit_method?: string
   deposit_withheld_rub?: string
   deposit_refunded_rub?: string
   deposit_outcome?: string
@@ -151,6 +152,9 @@ export function DealHistoryPanel({ dealId, variant = 'page' }: Props) {
   const s = data?.settlement
   const role = data?.role
   const outcome = s?.deposit_outcome
+  const depositMethod = (s?.deposit_method ?? '').trim().toLowerCase()
+  // Залог не держали на платформе (наличные / вне Nadoo) — без «возвращён» и без сумм возврата.
+  const offPlatformDeposit = depositMethod === 'cash' || depositMethod === 'none'
   const wrap =
     variant === 'card'
       ? 'rounded-card border border-white/10 p-md space-y-3'
@@ -179,8 +183,9 @@ export function DealHistoryPanel({ dealId, variant = 'page' }: Props) {
     )
   }
 
-  const outcomeText =
-    outcome === 'partial_return'
+  const outcomeText = offPlatformDeposit
+    ? null
+    : outcome === 'partial_return'
       ? t('deal.historyDepositOutcomePartial')
       : outcome === 'full_return'
         ? t('deal.historyDepositOutcomeFull')
@@ -214,8 +219,13 @@ export function DealHistoryPanel({ dealId, variant = 'page' }: Props) {
           {role !== 'landlord' && row(t('deal.historyGuestFee'), s.guest_fee_rub, true)}
           {role !== 'landlord' && row(t('deal.historyHoldFee'), s.hold_fee_rub, true)}
           {role !== 'tenant' && row(t('deal.historyHostFee'), s.host_fee_rub, true)}
-          {row(t('deal.historyDeposit'), s.deposit_rub, true)}
-          {(outcome === 'partial_return' || outcome === 'full_keep' || outcome === 'full_return') && (
+          {row(
+            offPlatformDeposit ? t('deal.historyDepositOffPlatform') : t('deal.historyDeposit'),
+            s.deposit_rub,
+            true,
+          )}
+          {!offPlatformDeposit &&
+            (outcome === 'partial_return' || outcome === 'full_keep' || outcome === 'full_return') && (
             <>
               {row(t('deal.historyDepositWithheld'), s.deposit_withheld_rub)}
               {row(t('deal.historyDepositRefunded'), s.deposit_refunded_rub)}

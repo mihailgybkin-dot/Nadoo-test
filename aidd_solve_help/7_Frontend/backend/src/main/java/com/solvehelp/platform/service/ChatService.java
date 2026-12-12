@@ -7,6 +7,7 @@ import com.solvehelp.platform.domain.RentalListing;
 import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.domain.UserDisciplineState;
 import com.solvehelp.platform.repository.ChatMessageRepository;
 import com.solvehelp.platform.repository.DealChatRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
@@ -64,6 +65,7 @@ public class ChatService {
     private final NotificationService notificationService;
     private final VerificationLevelService verificationLevelService;
     private final SupportAiHooks supportAiHooks;
+    private final DisciplineService disciplineService;
 
     public boolean canUseChat(UUID userId) {
         return verificationLevelService.canUseDealChat(userId);
@@ -194,6 +196,11 @@ public class ChatService {
             // Повторный заход: статус мог остаться open — догоняем pending_selection/active
             taskListingRepository.findById(taskListingId).ifPresent(this::promoteListingFromOpenIfNeeded);
             return existing;
+        }
+        // Новый отклик — нельзя обойти блокировку дисциплины через чат.
+        if (userId.equals(responderId)
+                && disciplineService.isBlocked(responderId, UserDisciplineState.SCALE_TASK)) {
+            return Optional.empty();
         }
         DealChat saved = dealChatRepository.save(DealChat.builder()
                 .taskListingId(taskListingId)
@@ -768,6 +775,7 @@ public class ChatService {
                     m.put("peer_first_name", u.getFirstName() != null ? u.getFirstName() : "");
                     m.put("peer_last_name", u.getLastName() != null ? u.getLastName() : "");
                     m.put("peer_display_name", displayName(u));
+                    m.put("peer_avatar_url", u.getAvatarUrl() != null ? u.getAvatarUrl() : "");
                 });
             }
             return m;

@@ -4,6 +4,7 @@ import com.solvehelp.platform.domain.ChatMessage;
 import com.solvehelp.platform.domain.DealChat;
 import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.service.ChatService;
+import com.solvehelp.platform.service.DisciplineService;
 import com.solvehelp.platform.service.support.SupportInboxService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -23,6 +25,7 @@ public class ChatController {
 
     private final ChatService chatService;
     private final SupportInboxService supportInboxService;
+    private final DisciplineService disciplineService;
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> createOrGet(@AuthenticationPrincipal UUID userId,
@@ -53,6 +56,15 @@ public class ChatController {
         UUID rentalId = parseUuid(body.get("rental_listing_id"));
         UUID taskId = parseUuid(body.get("task_listing_id"));
         UUID responderId = parseUuid(body.get("responder_id"));
+        if (taskId != null && responderId != null && userId.equals(responderId)) {
+            Optional<String> blocked = disciplineService.taskBlockReason(responderId);
+            if (blocked.isPresent()) {
+                Map<String, Object> err = new HashMap<>();
+                err.put("error", DisciplineService.ERR_DISCIPLINE_BLOCKED);
+                err.put("message", blocked.get());
+                return ResponseEntity.badRequest().body(err);
+            }
+        }
         return chatService.getOrCreateChat(userId, rentalId, taskId, responderId)
                 .map(c -> ResponseEntity.ok(chatToMap(c)))
                 .orElse(ResponseEntity.badRequest().build());

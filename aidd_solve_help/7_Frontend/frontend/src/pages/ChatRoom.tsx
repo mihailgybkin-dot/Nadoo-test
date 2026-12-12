@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
@@ -47,6 +47,8 @@ export default function ChatRoom() {
   const { t } = useTranslation()
   const { language } = useAppLanguage()
   const { chatId } = useParams<{ chatId: string }>()
+  const [searchParams] = useSearchParams()
+  const isReadOnly = searchParams.get('readonly') === '1'
   const navigate = useNavigate()
   const [messages, setMessages] = useState<Message[]>([])
   const [me, setMe] = useState<UserMe | null>(null)
@@ -265,6 +267,7 @@ export default function ChatRoom() {
         <div ref={messagesEndRef} />
       </div>
 
+      {!isReadOnly && (
       <form
         onSubmit={send}
         className="border-t border-white/5 bg-surface/80 backdrop-blur-md p-2 sticky bottom-0"
@@ -293,6 +296,7 @@ export default function ChatRoom() {
           </button>
         </div>
       </form>
+      )}
     </div>
   )
 }

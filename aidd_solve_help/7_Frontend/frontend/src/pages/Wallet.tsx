@@ -30,13 +30,14 @@ function parseRub(s?: string): number {
 
 export default function Wallet() {
   const { t } = useTranslation()
-  const { token } = useAuth()
+  const { token, sessionReady } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [earnings, setEarnings] = useState<Earnings | null>(null)
   const [cards, setCards] = useState<CardRow[]>([])
   const [demoCards, setDemoCards] = useState<CardRow[]>([])
   const [loading, setLoading] = useState(true)
   const [bindLoading, setBindLoading] = useState(false)
+  const [sbpBindLoading, setSbpBindLoading] = useState(false)
   const [bindError, setBindError] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -88,13 +89,28 @@ export default function Wallet() {
   }, [demoMode, cards.length])
 
   useEffect(() => {
-    const bind = searchParams.get('card_bind')
+    const cardBind = searchParams.get('card_bind')
+    const sbpBind = searchParams.get('sbp_bind')
+    const isSbp = sbpBind === 'done' || sbpBind === 'fail'
+    const bind = isSbp ? sbpBind : cardBind
     if (bind !== 'done' && bind !== 'fail') {
       return
     }
-    const orderId = searchParams.get('paygine_order') || searchParams.get('id')
+    if (!sessionReady || !token) {
+      return
+    }
+    const storageKey = isSbp ? 'nadoo_pending_sbp_bind_order' : 'nadoo_pending_card_bind_order'
+    let storedOrderId = ''
+    try {
+      storedOrderId = sessionStorage.getItem(storageKey) || ''
+      sessionStorage.removeItem(storageKey)
+    } catch {
+      /* ignore */
+    }
+    const orderId = searchParams.get('paygine_order') || searchParams.get('id') || storedOrderId
     const next = new URLSearchParams(searchParams)
     next.delete('card_bind')
+    next.delete('sbp_bind')
     next.delete('paygine_order')
     next.delete('id')
     setSearchParams(next, { replace: true })
@@ -107,35 +123,77 @@ export default function Wallet() {
     const finish = async () => {
       if (orderId) {
         try {
-          const res = await api.post<{ attached?: boolean; pending?: boolean; message?: string }>(
-            '/v1/wallet/card/bind/complete',
+          const res = await api.post<{ attached?: boolean; pending?: boolean; message?: string; id?: string }>(
+            isSbp ? '/v1/wallet/sbp/bind/complete' : '/v1/wallet/card/bind/complete',
             { order_id: orderId },
           )
-          if (res?.attached) {
-            setInfo(t('wallet.cardBound'))
+          if (res?.attached || res?.id) {
+            setInfo(isSbp ? t('wallet.sbpSaved') : t('wallet.cardBound'))
           } else if (res?.pending) {
-            setInfo(res.message || t('wallet.cardBound'))
+            setInfo(res.message || (isSbp ? t('wallet.sbpSaved') : t('wallet.cardBound')))
           }
         } catch (e) {
           setError(e instanceof Error ? e.message : t('wallet.bindFail'))
         }
       } else {
-        setInfo(t('wallet.cardBound'))
+        setInfo(isSbp ? t('wallet.sbpSaved') : t('wallet.cardBound'))
       }
       load()
     }
     void finish()
-  }, [searchParams, setSearchParams, load, t])
+  }, [searchParams, setSearchParams, load, t, sessionReady, token])
 
   const saveSbp = async () => {
     setError('')
+    let digits = sbpPhone.replace(/\D/g, '')
+    if (digits.length === 10) digits = '7' + digits
+    if (digits.startsWith('8') && digits.length === 11) digits = '7' + digits.slice(1)
+    digits = digits.slice(0, 11)
+    if (digits.length < 11 || !sbpBankId) {
+      setError(t('wallet.sbpInvalid'))
+      return
+    }
     try {
-      await api.post('/v1/wallet/sbp', { phone: sbpPhone.replace(/\D/g, ''), bank_id: sbpBankId, make_primary: true })
+      await api.post('/v1/wallet/sbp', { phone: digits, bank_id: sbpBankId, make_primary: true })
       setInfo(t('wallet.sbpSaved'))
       setSbpOpen(false)
+      setSbpPhone('')
       load()
     } catch (e) {
       setError(e instanceof Error ? e.message : t('wallet.sbpSaveFail'))
+    }
+  }
+
+  const bindSbp = async () => {
+    setError('')
+    setBindError('')
+    setSbpBindLoading(true)
+    try {
+      const res = await api.post<{ confirmation_url?: string; payment_id?: string; message?: string }>(
+        '/v1/wallet/sbp/bind',
+        {},
+      )
+      const url = res?.confirmation_url?.trim()
+      if (url) {
+        if (res?.payment_id) {
+          try {
+            sessionStorage.setItem('nadoo_pending_sbp_bind_order', String(res.payment_id))
+          } catch {
+            /* ignore */
+          }
+        }
+        window.location.assign(url)
+        return
+      }
+      const fail = res?.message?.trim() || t('wallet.bindFail')
+      setBindError(fail)
+      setError(fail)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : t('wallet.bindError')
+      setBindError(msg)
+      setError(msg)
+    } finally {
+      setSbpBindLoading(false)
     }
   }
 
@@ -144,12 +202,19 @@ export default function Wallet() {
     setBindError('')
     setBindLoading(true)
     try {
-      const res = await api.post<{ confirmation_url?: string; attached?: boolean; message?: string }>(
+      const res = await api.post<{ confirmation_url?: string; payment_id?: string; attached?: boolean; message?: string }>(
         '/v1/wallet/card/bind',
         {},
       )
       const url = res?.confirmation_url?.trim()
       if (url) {
+        if (res?.payment_id) {
+          try {
+            sessionStorage.setItem('nadoo_pending_card_bind_order', String(res.payment_id))
+          } catch {
+            /* ignore */
+          }
+        }
         window.location.assign(url)
         return
       }
@@ -266,9 +331,11 @@ export default function Wallet() {
             <p className="text-lg font-black text-secondary">{fmt(month)} ₽</p>
           </div>
         </div>
-        <p className="text-xs text-on-surface-variant leading-relaxed">
-          {earnings?.hint || t('wallet.autoPayoutHint')}
-        </p>
+        {earnings?.hint ? (
+          <p className="text-xs text-on-surface-variant leading-relaxed">
+            {earnings.hint}
+          </p>
+        ) : null}
         {!earnings?.payout_destination_ok && (
           <Link
             to="/app/wallet/beneficiary"
@@ -290,64 +357,46 @@ export default function Wallet() {
           <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60">
             {t('wallet.myMethods')}
           </label>
-          <button
-            type="button"
-            onClick={() => setSbpOpen((v) => !v)}
-            className="text-xs font-bold text-secondary"
-          >
-            {t('wallet.addSbp')}
-          </button>
         </div>
         {bindError && (
           <p className="px-1 text-sm text-red-300">{bindError}</p>
         )}
 
-        {sbpOpen && (
-          <div className="glass-panel rounded-card p-md space-y-2">
-            <input
-              value={sbpPhone}
-              onChange={(e) => setSbpPhone(e.target.value)}
-              placeholder={t('wallet.sbpPhone')}
-              inputMode="tel"
-              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
-            />
-            <select
-              value={sbpBankId}
-              onChange={(e) => setSbpBankId(e.target.value)}
-              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
-            >
-              {sbpBanks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => void saveSbp()}
-              className="w-full py-2 rounded-card bg-secondary/20 text-secondary text-xs font-bold"
-            >
-              {t('wallet.saveSbpPrimary')}
-            </button>
-          </div>
-        )}
-
         {visibleCards.length === 0 ? (
-          <div className="glass-panel rounded-card p-md space-y-3">
+          <div className="glass-panel rounded-card p-md space-y-2.5">
             <p className="text-sm text-on-surface-variant">{t('wallet.noCard')}</p>
             <GradientButton variant="cta" size="sm" fullWidth disabled={bindLoading} onClick={() => void bindCard()}>
               {bindLoading ? t('wallet.loading') : t('wallet.addCard')}
             </GradientButton>
+            <button
+              type="button"
+              disabled={sbpBindLoading}
+              onClick={() => void bindSbp()}
+              className="w-full glass-panel rounded-card p-md text-sm font-bold text-secondary border border-dashed border-secondary/30 disabled:opacity-50"
+            >
+              {sbpBindLoading ? t('wallet.loading') : t('wallet.addSbp')}
+            </button>
           </div>
         ) : (
           <div className="space-y-2">
             {visibleCards.map((c) => (
               <div
                 key={c.id}
-                className={`glass-panel rounded-card p-md flex items-center gap-3 border ${
-                  c.is_primary ? 'border-secondary/50' : 'border-transparent'
+                onClick={() => {
+                  if (!c.is_primary) void setPrimary(c.id)
+                }}
+                className={`glass-panel rounded-card p-md flex items-center gap-3 border transition-colors ${
+                  c.is_primary ? 'border-secondary/50' : 'border-transparent cursor-pointer hover:border-white/15'
                 }`}
               >
+                <span
+                  aria-label={c.is_primary ? t('wallet.primary') : t('wallet.makePrimary')}
+                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                    c.is_primary ? 'border-secondary' : 'border-on-surface-variant/40'
+                  }`}
+                >
+                  {c.is_primary && <span className="w-2 h-2 rounded-full bg-secondary" />}
+                </span>
                 <WalletMethodIcon row={c} />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-on-surface truncate">{walletMethodTitle(c, t)}</p>
@@ -355,7 +404,10 @@ export default function Wallet() {
                     <p className="text-[11px] text-on-surface-variant">{t('wallet.primary')}</p>
                   )}
                 </div>
-                <div className="flex flex-col gap-1.5 items-end shrink-0">
+                <div
+                  className="flex flex-col gap-1.5 items-end shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {!c.is_primary && (
                     <button
                       type="button"
@@ -386,6 +438,44 @@ export default function Wallet() {
               className="w-full glass-panel rounded-card p-md text-sm font-bold text-secondary border border-dashed border-secondary/30 disabled:opacity-50"
             >
               {bindLoading ? t('wallet.loading') : t('wallet.addCard')}
+            </button>
+            <button
+              type="button"
+              disabled={sbpBindLoading}
+              onClick={() => void bindSbp()}
+              className="w-full glass-panel rounded-card p-md text-sm font-bold text-secondary border border-dashed border-secondary/30 disabled:opacity-50"
+            >
+              {sbpBindLoading ? t('wallet.loading') : t('wallet.addSbp')}
+            </button>
+          </div>
+        )}
+
+        {sbpOpen && (
+          <div className="glass-panel rounded-card p-md space-y-2.5 border border-secondary/30">
+            <input
+              value={sbpPhone}
+              onChange={(e) => setSbpPhone(e.target.value)}
+              placeholder="+7 (999) 123-45-67"
+              inputMode="tel"
+              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+            />
+            <select
+              value={sbpBankId}
+              onChange={(e) => setSbpBankId(e.target.value)}
+              className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+            >
+              {sbpBanks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void saveSbp()}
+              className="w-full py-2.5 rounded-card bg-gradient-cta text-white text-xs font-bold uppercase tracking-wider"
+            >
+              {t('wallet.saveSbpPrimary')}
             </button>
           </div>
         )}

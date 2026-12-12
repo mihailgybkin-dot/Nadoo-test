@@ -3,6 +3,7 @@ package com.solvehelp.platform.web.deals;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.service.DealReviewService;
 import com.solvehelp.platform.service.DealsService;
+import com.solvehelp.platform.service.DisciplineService;
 import com.solvehelp.platform.service.EscrowPaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -121,14 +122,25 @@ public class DealsController {
         if (listingIdRaw == null || executorIdRaw == null) return ResponseEntity.badRequest().build();
         UUID listingId = UUID.fromString(listingIdRaw.toString());
         UUID executorId = UUID.fromString(executorIdRaw.toString());
+        Optional<String> customerDiscipline = dealsService.taskCustomerDisciplineBlockReason(userId);
+        if (customerDiscipline.isPresent()) {
+            Map<String, Object> err = new HashMap<>();
+            err.put("error", DisciplineService.ERR_DISCIPLINE_BLOCKED);
+            err.put("message", customerDiscipline.get());
+            return ResponseEntity.badRequest().body(err);
+        }
         Optional<Deal> selected = dealsService.createTaskDealWithExecutor(userId, listingId, executorId);
         if (selected.isPresent()) {
             return ResponseEntity.status(201).body(dealToMap(selected.get(), userId));
         }
-        String reason = dealsService.taskSelectionBlockReason(executorId).orElse("Не удалось назначить исполнителя");
+        Optional<String> executorBlock = dealsService.taskSelectionBlockReason(executorId);
         Map<String, Object> err = new HashMap<>();
-        err.put("error", "executor_unavailable");
-        err.put("message", reason);
+        if (executorBlock.filter(m -> m.contains("дисциплины")).isPresent()) {
+            err.put("error", DisciplineService.ERR_DISCIPLINE_BLOCKED);
+        } else {
+            err.put("error", "executor_unavailable");
+        }
+        err.put("message", executorBlock.orElse("Не удалось назначить исполнителя"));
         return ResponseEntity.badRequest().body(err);
     }
 
@@ -451,7 +463,36 @@ public class DealsController {
                 .map(d -> ResponseEntity.ok(dealToMap(d, userId)))
                 .orElse(ResponseEntity.badRequest().body(Map.of(
                         "error", "forbidden_or_invalid_state",
-                        "message", "Доступно исполнителю после прибытия к заказчику, пока сделка активна.")));
+                        "message", "Доступно исполнителю после прибытия к заказчику, пока сделка активна или в споре mismatch.")));
+    }
+
+    /** Исполнитель: заказчик не встретил на месте — только инцидент для поддержки (без авто-strike). */
+    @PostMapping("/{id}/task-report-customer-noshow")
+    public ResponseEntity<Map<String, Object>> taskReportCustomerNoshow(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        String comment = body != null && body.get("comment") != null ? body.get("comment").toString() : "";
+        if (comment == null || comment.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "comment_required",
+                    "message", "Укажите обстоятельства: заказчик не встретил."));
+        }
+        return dealsService.reportTaskCustomerNoShow(id, userId, comment)
+                .map(r -> {
+                    Map<String, Object> m = new HashMap<>(dealToMap(r.deal(), userId));
+                    m.put("incident_created", r.incidentCreated());
+                    m.put("incident_type", "task_cust_noshow_review");
+                    m.put("message", r.incidentCreated()
+                            ? "Обращение отправлено в поддержку. Отметка заказчику начисляется только после проверки."
+                            : "Обращение по этой сделке уже есть у поддержки. Повторная отправка не создала дубликат.");
+                    return ResponseEntity.ok(m);
+                })
+                .orElse(ResponseEntity.badRequest().body(Map.of(
+                        "error", "forbidden_or_invalid_state",
+                        "message",
+                        "Доступно исполнителю после «Я на месте», пока заказчик не подтвердил встречу и сделка активна.")));
     }
 
     /** Заказчик: «Задание выполнено» (после исполнителя) → pending_payment. */

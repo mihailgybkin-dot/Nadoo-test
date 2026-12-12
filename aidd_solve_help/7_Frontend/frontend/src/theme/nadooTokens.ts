@@ -25,8 +25,8 @@ export const NADOO = {
   goldDim: '#ffd958',
   /** Фиолетовый — статусы «ожидание», вторичный акцент (как в макетах Stitch) */
   violet: '#7950f2',
-  /** Карта / маркеры */
-  mapRental: '#3294f0',
+  /** Карта / маркеры аренды — mint флагмана */
+  mapRental: '#07fbb4',
   /** Карточки кошелька, графики */
   gradientMintViolet135: 'linear-gradient(135deg, #3e8465 0%, #07fbb4 50%, #7950f2 100%)',
   gradientMintViolet90: 'linear-gradient(90deg, #07fbb4, #7950f2)',

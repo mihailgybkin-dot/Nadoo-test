@@ -216,7 +216,7 @@ public class HandoverActPdfService {
         terms.add(moneyLine("Период аренды", deal.getEscrowFirstPeriodRub()));
         terms.add(moneyLine("Залог", deal.getEscrowDepositRub()));
         terms.add(deliveryLine(deal));
-        terms.add(rentalDurationLine(deal));
+        terms.add(returnAct ? rentalDurationLine(deal) : rentalStartLine(deal));
         if (returnAct) {
             terms.add("");
             terms.addAll(depositSettlementLines(deal));
@@ -352,7 +352,12 @@ public class HandoverActPdfService {
         try {
             embedded = JPEGFactory.createFromImage(ctx.doc, photo.image, 0.72f);
         } catch (Exception e) {
-            embedded = LosslessFactory.createFromImage(ctx.doc, photo.image);
+            try {
+                embedded = LosslessFactory.createFromImage(ctx.doc, photo.image);
+            } catch (Exception e2) {
+                log.warn("Handover act photo embed skipped: {}", e2.getMessage());
+                return y - 4f;
+            }
         }
         float iw = embedded.getWidth();
         float ih = embedded.getHeight();
@@ -452,10 +457,14 @@ public class HandoverActPdfService {
         if (text == null || text.isBlank()) {
             return;
         }
+        String safe = fitFont(ctx.font, text);
+        if (safe.isBlank()) {
+            return;
+        }
         ctx.cs.beginText();
         ctx.cs.setFont(ctx.font, size);
         ctx.cs.newLineAtOffset(x, y);
-        ctx.cs.showText(sanitizePdf(text));
+        ctx.cs.showText(safe);
         ctx.cs.endText();
     }
 
@@ -464,7 +473,10 @@ public class HandoverActPdfService {
         if (text == null || text.isBlank()) {
             return;
         }
-        String safe = sanitizePdf(text);
+        String safe = fitFont(ctx.font, text);
+        if (safe.isBlank()) {
+            return;
+        }
         for (float dx : new float[]{0f, 0.28f, 0.55f, 0.82f}) {
             ctx.cs.beginText();
             ctx.cs.setFont(ctx.font, size);
@@ -497,6 +509,32 @@ public class HandoverActPdfService {
                 .replace("—", "-")
                 .replace("–", "-")
                 .replace("₽", "руб.");
+    }
+
+    /** Символы вне TTF не роняют весь акт — иначе письмо уходит без PDF. */
+    private static String fitFont(PDFont font, String s) {
+        String safe = sanitizePdf(s == null ? "" : s);
+        StringBuilder out = new StringBuilder(safe.length());
+        for (int i = 0; i < safe.length(); ) {
+            int cp = safe.codePointAt(i);
+            int n = Character.charCount(cp);
+            String ch = safe.substring(i, i + n);
+            i += n;
+            if (cp == '\n' || cp == '\r' || cp == '\t') {
+                out.append(' ');
+                continue;
+            }
+            if (cp < 32) {
+                continue;
+            }
+            try {
+                font.encode(ch);
+                out.append(ch);
+            } catch (Exception ex) {
+                out.append(' ');
+            }
+        }
+        return out.toString();
     }
 
     private static String truncate(String s, int max) {
@@ -748,7 +786,7 @@ public class HandoverActPdfService {
         if (text == null) {
             return lines;
         }
-        String safe = sanitizePdf(text);
+        String safe = fitFont(font, text);
         String[] words = safe.split("\\s+");
         StringBuilder cur = new StringBuilder();
         for (String w : words) {
@@ -835,6 +873,17 @@ public class HandoverActPdfService {
             return "Способ получения: самовывоз";
         }
         return "Доставка: " + del.stripTrailingZeros().toPlainString() + " ₽";
+    }
+
+    private static String rentalStartLine(Deal deal) {
+        Instant start = deal.getTenantReceiptConfirmedAt();
+        if (start == null) {
+            start = deal.getLandlordHandoverConfirmedAt();
+        }
+        if (start == null) {
+            start = Instant.now();
+        }
+        return "Время начала аренды: " + FMT.format(start.atZone(MOSCOW)) + " (МСК)";
     }
 
     private static String rentalDurationLine(Deal deal) {

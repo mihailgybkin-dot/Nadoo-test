@@ -215,13 +215,24 @@ public class RentalRenewalService {
         Optional<BigDecimal> live = Optional.ofNullable(escrowPaymentService.livePiggyBalanceRub(d.getId()))
                 .orElse(Optional.empty());
         BigDecimal ledger = nz(escrowPaymentService.escrowRemainingRub(d.getId()));
-        BigDecimal piggy = live.filter(v -> v.compareTo(BigDecimal.ZERO) > 0).orElse(ledger);
+        // Живой 0 ≠ «неизвестно»: иначе ledger (холд на карте) даёт ложный available и SDPayOut 245.
+        BigDecimal piggy = live.orElse(ledger);
         BigDecimal available = piggy.subtract(reserved).subtract(fees).max(BigDecimal.ZERO);
         if (available.compareTo(needInPiggy) < 0) {
             if (periodIndex == 0) {
                 BigDecimal settled = nz(escrowPaymentService.settledGrossRub(d.getId()));
                 if (settled.compareTo(amount) >= 0 || escrowPaymentService.isPaygineP0Settled(d.getId())) {
                     return true;
+                }
+                if (available.compareTo(BigDecimal.ZERO) <= 0) {
+                    // AUTHORIZED ещё на карте — дожать Complete, не слать PayOut в пустую Кубышку.
+                    if (escrowPaymentService.completeAuthorizedPeriodHold(d.getId())
+                            || escrowPaymentService.materializeAuthorizedHoldToPiggy(d.getId())) {
+                        live = Optional.ofNullable(escrowPaymentService.livePiggyBalanceRub(d.getId()))
+                                .orElse(Optional.empty());
+                        piggy = live.orElse(ledger);
+                        available = piggy.subtract(reserved).subtract(fees).max(BigDecimal.ZERO);
+                    }
                 }
                 if (available.compareTo(BigDecimal.ZERO) <= 0) {
                     if (dealClosed(d)) {
@@ -236,7 +247,9 @@ public class RentalRenewalService {
                             "available=" + available + " need=" + amount + " reserved=" + reserved);
                     return false;
                 }
-                amount = available;
+                if (available.compareTo(needInPiggy) < 0) {
+                    amount = available;
+                }
             } else {
                 boolean topped = escrowPaymentService.topUpPayginePiggyFromSavedCard(
                         d.getId(), d.getTenantId(), needInPiggy, kind);

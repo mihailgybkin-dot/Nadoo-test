@@ -369,6 +369,17 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
         setError('Привяжите карту в кошельке — оплату списываем только с привязанной карты.')
         return
       }
+      if (!editId) {
+        const charge = taskPayQuote(reward, payMethod === 'card')
+        const net = Math.round(reward * 0.9)
+        const feeOk = window.confirm(
+          `С карты/СБП будет списано около ${charge.toLocaleString('ru-RU')} ₽ (вознаграждение + комиссия платформы и банка). Исполнитель получит около ${net.toLocaleString('ru-RU')} ₽. Опубликовать задание?`,
+        )
+        if (!feeOk) {
+          setBusy(false)
+          return
+        }
+      }
       const prevMediaCount = existingMediaUrls.length
       const media_urls: string[] = [...existingMediaUrls]
       const uploadErrors: string[] = []
@@ -820,7 +831,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
 function PayChoice({
   reward,
   payMethod,
-  onChange,
+  onChange: _onChange,
   quote,
   cardLast4,
 }: {
@@ -840,17 +851,24 @@ function PayChoice({
           ? ` Спишем с карты ····${cardLast4}.`
           : ' По карте нужна привязка в кошельке; СБП — отдельный выбор ниже.'}
       </p>
-      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
-        <input type="radio" checked={payMethod === 'card'} onChange={() => onChange('card')} />
-        <span className="text-sm font-bold">
-          Карта — {card.toLocaleString('ru-RU')} ₽
-          {cardLast4 ? ` ····${cardLast4}` : ''}
-        </span>
-      </label>
-      <label className="flex items-center gap-3 rounded-xl border border-outline-variant/40 p-3">
-        <input type="radio" checked={payMethod === 'sbp'} onChange={() => onChange('sbp')} />
-        <span className="text-sm font-bold">СБП — {sbp.toLocaleString('ru-RU')} ₽</span>
-      </label>
+      {payMethod === 'card' ? (
+        <div className="flex items-center gap-3 rounded-xl border border-secondary/50 p-3">
+          <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+            <span className="w-2 h-2 rounded-full bg-secondary" />
+          </span>
+          <span className="text-sm font-bold">
+            Карта — {card.toLocaleString('ru-RU')} ₽
+            {cardLast4 ? ` ····${cardLast4}` : ''}
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 rounded-xl border border-secondary/50 p-3">
+          <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+            <span className="w-2 h-2 rounded-full bg-secondary" />
+          </span>
+          <span className="text-sm font-bold">СБП — {sbp.toLocaleString('ru-RU')} ₽</span>
+        </div>
+      )}
     </div>
   )
 }

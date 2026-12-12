@@ -489,6 +489,12 @@ public class WalletService {
      */
     @Transactional
     public void backfillMissingDealEarnings(UUID userId) {
+        // Тестовые сделки обнулены при выходе в прод; живые сделки пишут заработок напрямую.
+        return;
+    }
+
+    @SuppressWarnings("unused")
+    private void backfillMissingDealEarningsLegacy(UUID userId) {
         if (userId == null || dealRepository == null) {
             return;
         }

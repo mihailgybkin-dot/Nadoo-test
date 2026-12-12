@@ -66,7 +66,8 @@ const VALID_TABS = new Set<Tab>(['mine', 'active', 'completed', 'deleted'])
 
 /** Старые ссылки ?tab=responses / ?tab=family / ?tab=all */
 const LEGACY_TAB_ALIASES: Record<string, Tab> = {
-  responses: 'mine',
+  responses: 'active',
+  mine: 'active',
   family: 'active',
   all: 'active',
 }
@@ -74,17 +75,25 @@ const LEGACY_TAB_ALIASES: Record<string, Tab> = {
 function tabFromSearch(raw: string | null): Tab {
   const v = (raw ?? '').trim().toLowerCase()
   const mapped = LEGACY_TAB_ALIASES[v] ?? ((v || 'active') as Tab)
+  if (mapped === 'mine') return 'active'
   return VALID_TABS.has(mapped) ? mapped : 'active'
 }
 
 const TAB_KEYS: Record<Tab, string> = {
-  mine: 'status.waitingResponse',
+  mine: 'status.activePlural',
   active: 'status.activePlural',
   completed: 'status.completed',
   deleted: 'status.deleted',
 }
 
-const IN_FLIGHT_DEAL_STATUSES = ['draft', 'active', 'pending_confirmation', 'pending_payment'] as const
+/** Сделки с исполнителем в работе — мини-панель TaskDealPanel. */
+const EXECUTION_DEAL_STATUSES = ['draft', 'active', 'pending_confirmation', 'pending_payment'] as const
+/** Любой «живой» статус сделки по заданию (вкл. холд публикации guaranteed). */
+const IN_FLIGHT_DEAL_STATUSES = [
+  ...EXECUTION_DEAL_STATUSES,
+  'guaranteed',
+  'pending_escrow',
+] as const
 
 function uniqById(arr: TaskListing[]): TaskListing[] {
   const m = new Map<string, TaskListing>()
@@ -117,63 +126,58 @@ function personalListings(
   )
 }
 
-function isWaitingForResponse(t: TaskListing, meId: string, deals: TaskDeal[]): boolean {
-  if (!eqUuid(t.customer_id, meId)) return false
-  if (isInactiveListing(t, meId, deals)) return false
-  if (Number(t.task_response_count ?? 0) > 0) return false
-  if (t.pending_customer_review === true) return false
-  if (shouldShowCustomerExecutorChoice(t.description ?? '', t.listing_status)) return false
-  const cid = (t.customer_id ?? '').trim()
-  const deal = pickDealForTaskListing(deals, t.id, cid, meId, { listingStatus: t.listing_status })
-  if (deal) return false
-  const st = (t.listing_status ?? '').trim().toLowerCase()
-  if (st === 'archived') return false
-  return true
-}
-
 function isActiveListing(
   t: TaskListing,
   meId: string,
   deals: TaskDeal[],
   respondedIdSet: Set<string>,
 ): boolean {
-  if (isCompletedListing(t, meId, deals)) return false
   if (isInactiveListing(t, meId, deals)) return false
+  const ls = (t.listing_status ?? '').trim().toLowerCase()
+  // Неоплаченная публикация / архив — не «активные» (иначе висят фантомы вроде «выгулять собачку»).
+  if (ls === 'archived' || ls === 'pending_payment') return false
   const cid = (t.customer_id ?? '').trim()
   const latest = pickLatestTaskDealForListing(deals, t.id, cid, meId)
   const dst = (latest?.status ?? '').trim().toLowerCase()
-  if (dst === 'cancelled') return false
-  const ls = (t.listing_status ?? '').trim().toLowerCase()
-  const ar = (t.archived_reason ?? '').trim().toLowerCase()
-  if (ls === 'archived' && ar === 'cancelled') return false
+  if (dst === 'pending_escrow') return false
   if (IN_FLIGHT_DEAL_STATUSES.includes(dst as (typeof IN_FLIGHT_DEAL_STATUSES)[number])) return true
-  if (respondedIdSet.has(t.id)) return true
+  if (dst === 'completed') return false
+  // Отменённая сделка при живом объявлении — карточка остаётся в «Активных» (reopen / выбор),
+  // а сама отмена также видна во «Завершённых».
+  if (dst === 'cancelled') {
+    return ls === 'open' || ls === 'pending_selection' || ls === 'active' || !ls
+  }
+  if (respondedIdSet.has(t.id) && (ls === 'open' || ls === 'pending_selection' || ls === 'active')) return true
   if (eqUuid(t.customer_id, meId)) {
-    if (Number(t.task_response_count ?? 0) > 0) return true
-    if (t.pending_customer_review === true) return true
-    if (shouldShowCustomerExecutorChoice(t.description ?? '', t.listing_status)) return true
+    // Открытые объявления заказчика (в т.ч. без откликов) — во «Активных», без отдельной вкладки.
+    return ls === 'open' || ls === 'pending_selection' || ls === 'active'
   }
   return false
+}
+
+function isFinishedTaskDealStatus(status: string | undefined | null): boolean {
+  const st = (status ?? '').trim().toLowerCase()
+  return st === 'completed' || st === 'cancelled'
 }
 
 function isCompletedListing(t: TaskListing, meId: string | null, deals: TaskDeal[]): boolean {
   if (isInactiveListing(t, meId, deals)) return false
   const cid = (t.customer_id ?? '').trim()
-  const visibleCompleted = deals.some((d) => {
+  const visibleFinished = deals.some((d) => {
     if (!eqUuid(d.task_listing_id, t.id)) return false
-    if ((d.status ?? '').trim().toLowerCase() !== 'completed') return false
+    if (!isFinishedTaskDealStatus(d.status)) return false
     if (meId && dealHiddenForUser(d, meId)) return false
     return true
   })
-  if (visibleCompleted) return true
+  if (visibleFinished) return true
   const latest = pickLatestTaskDealForListing(deals, t.id, cid, meId)
-  if ((latest?.status ?? '').trim().toLowerCase() === 'completed') {
+  if (isFinishedTaskDealStatus(latest?.status)) {
     if (meId && latest && dealHiddenForUser(latest, meId)) return false
     return true
   }
   const st = (t.listing_status ?? '').trim().toLowerCase()
   const ar = (t.archived_reason ?? '').trim().toLowerCase()
-  if (st === 'archived' && ar === 'completed') {
+  if (st === 'archived' && (ar === 'completed' || ar === 'cancelled')) {
     if (meId && deals.some((d) => eqUuid(d.task_listing_id, t.id) && dealHiddenForUser(d, meId))) {
       return false
     }
@@ -354,7 +358,11 @@ export default function TaskListings() {
     if (!token) return
     if (loading) return
     const needed = deals
-      .filter((d) => ['draft', 'active', 'pending_confirmation', 'pending_payment', 'completed'].includes(d.status))
+      .filter((d) =>
+        ['draft', 'active', 'pending_confirmation', 'pending_payment', 'completed', 'cancelled'].includes(
+          (d.status ?? '').trim().toLowerCase(),
+        ),
+      )
       .map((d) => (d.task_listing_id || '').trim())
       .filter(Boolean)
 
@@ -393,11 +401,10 @@ export default function TaskListings() {
     const list: TaskListing[] = (() => {
       switch (tab) {
         case 'mine':
-          return meId ? personal.filter((t) => isWaitingForResponse(t, meId, deals)) : []
-        case 'deleted':
-          return hiddenMine
         case 'active':
           return meId ? personal.filter((t) => isActiveListing(t, meId, deals, respondedIdSet)) : []
+        case 'deleted':
+          return hiddenMine
         case 'completed': {
           const completed = personal.filter((t) => isCompletedListing(t, meId, deals))
           const listingTime = (listingId: string) => {
@@ -621,7 +628,7 @@ export default function TaskListings() {
     setParams(newParams, { replace: true })
   }
 
-  const visibleTabs: Tab[] = token ? ['mine', 'active', 'completed', 'deleted'] : []
+  const visibleTabs: Tab[] = token ? ['active', 'completed', 'deleted'] : []
 
   const deleteCompletedListing = async (listingId: string, dealId?: string | null) => {
     if (!window.confirm(tr('tasks.deleteConfirm'))) return
@@ -648,6 +655,21 @@ export default function TaskListings() {
       await loadAll()
     } catch (e) {
       setCardDeleteError(e instanceof Error ? e.message : tr('tasks.deleteFail'))
+    } finally {
+      setCardDeleteBusyId(null)
+    }
+  }
+
+  /** Снять активное объявление с публикации и вернуть холд вознаграждения. */
+  const unpublishActiveListing = async (listingId: string) => {
+    if (!window.confirm(tr('task.unpublishConfirm'))) return
+    setCardDeleteError(null)
+    setCardDeleteBusyId(listingId)
+    try {
+      await api.post(`/v1/task-listings/${listingId}/unpublish`, {})
+      await loadAll()
+    } catch (e) {
+      setCardDeleteError(e instanceof Error ? e.message : tr('task.unpublishFail'))
     } finally {
       setCardDeleteBusyId(null)
     }
@@ -729,7 +751,6 @@ export default function TaskListings() {
           <Icon name="inbox" size={42} className="text-on-surface-variant/40 mx-auto" />
           <p className="text-sm text-on-surface-variant">
             {!token && tr('tasks.guestHint')}
-            {tab === 'mine' && tr('tasks.emptyMine')}
             {tab === 'active' && tr('tasks.emptyActive')}
             {tab === 'completed' && tr('tasks.emptyCompleted')}
             {tab === 'deleted' && tr('tasks.emptyDeleted')}
@@ -932,10 +953,10 @@ export default function TaskListings() {
                     </div>
                   )}
 
-                {/* Мини-окно сделки на вкладке «Активные», когда по карточке есть сделка */}
+                {/* Мини-окно сделки на вкладке «Активные», когда по карточке есть сделка с исполнителем */}
                 {tab === 'active' &&
                   d &&
-                  IN_FLIGHT_DEAL_STATUSES.includes((d.status ?? '').trim().toLowerCase() as (typeof IN_FLIGHT_DEAL_STATUSES)[number]) && (
+                  EXECUTION_DEAL_STATUSES.includes((d.status ?? '').trim().toLowerCase() as (typeof EXECUTION_DEAL_STATUSES)[number]) && (
                   <div className="flex flex-col gap-3" onClick={(e) => e.stopPropagation()}>
                     <TaskCounterpartySection deal={d} meId={meId} variant="card" />
                     <TaskDealPanel
@@ -952,18 +973,27 @@ export default function TaskListings() {
                   </div>
                 )}
 
-                {tab === 'mine' &&
+                {/* Заказчик: снять с публикации открытое объявление (холд гарантируется → возврат) */}
+                {tab === 'active' &&
                   meId &&
                   eqUuid(tMerged.customer_id, meId) &&
-                  isWaitingForResponse(tMerged, meId, deals) && (
+                  (() => {
+                    const dst = (d?.status ?? '').trim().toLowerCase()
+                    const openListing = ['open', 'pending_selection'].includes(
+                      (tMerged.listing_status ?? '').trim().toLowerCase(),
+                    )
+                    const holdOnly = !d || dst === 'guaranteed' || dst === 'pending_escrow'
+                    return openListing && holdOnly
+                  })() && (
                   <div className="flex flex-wrap gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       disabled={cardDeleteBusyId === t.id}
-                      onClick={() => void deleteCompletedListing(t.id)}
-                      className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
+                      onClick={() => void unpublishActiveListing(t.id)}
+                      className="px-3 py-2 rounded-lg bg-warning/15 border border-warning/30 text-warning text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
+                      aria-label={tr('task.unpublish')}
                     >
-                      {cardDeleteBusyId === t.id ? '…' : tr('common.delete')}
+                      {cardDeleteBusyId === t.id ? '…' : tr('task.unpublish')}
                     </button>
                   </div>
                 )}
@@ -988,6 +1018,21 @@ export default function TaskListings() {
                       className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                     >
                       {cardDeleteBusyId === t.id ? '…' : tr('common.delete')}
+                    </button>
+                  </div>
+                )}
+
+                {tab === 'deleted' && meId && eqUuid(tMerged.customer_id, meId) && (
+                  <div className="flex flex-wrap gap-2 pt-1 justify-end" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      disabled={cardDeleteBusyId === t.id}
+                      onClick={() => void deleteCompletedListing(t.id)}
+                      className="w-10 h-10 rounded-lg bg-danger/15 border border-danger/30 text-danger flex items-center justify-center active:scale-[0.98] disabled:opacity-60"
+                      aria-label={tr('common.delete')}
+                      title={tr('common.delete')}
+                    >
+                      {cardDeleteBusyId === t.id ? '…' : <Icon name="delete" size={20} />}
                     </button>
                   </div>
                 )}

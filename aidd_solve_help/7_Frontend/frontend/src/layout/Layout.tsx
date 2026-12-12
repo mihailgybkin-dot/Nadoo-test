@@ -48,6 +48,10 @@ export default function Layout() {
     if (!isChild || profileLoading) return
     const mascot = (profile?.child_mascot ?? 'fox').trim().toLowerCase()
     warmupHeroBase(mascot)
+    // Базовые герои заранее — быстрее кабинет / комната / маркет.
+    for (const id of ['fox', 'bear', 'eagle']) {
+      if (id !== mascot) warmupHeroBase(id, 'low')
+    }
   }, [isChild, profileLoading, profile?.child_mascot])
 
   useEffect(() => {

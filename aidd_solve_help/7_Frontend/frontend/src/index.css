@@ -147,6 +147,58 @@ h1, h2, h3, h4, h5, h6, .headline {
 .bg-gradient-cta {
   background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);
 }
+/* Кнопки сделок: одна форма, разный цвет. */
+.deal-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  padding: 10px 16px;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.82) 0%, rgba(59, 130, 246, 0.82) 100%);
+}
+.deal-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.deal-action-cta { background: linear-gradient(135deg, rgba(124, 58, 237, 0.82) 0%, rgba(59, 130, 246, 0.82) 100%); }
+.deal-action-green { background: linear-gradient(135deg, rgba(43, 138, 62, 0.82) 0%, rgba(64, 192, 87, 0.82) 100%); }
+.deal-action-blue { background: linear-gradient(135deg, rgba(24, 100, 171, 0.82) 0%, rgba(34, 139, 230, 0.82) 100%); }
+.deal-action-orange { background: linear-gradient(135deg, rgba(217, 72, 15, 0.82) 0%, rgba(253, 126, 20, 0.82) 100%); }
+.deal-action-ghost {
+  background: linear-gradient(135deg, rgba(52, 58, 64, 0.78) 0%, rgba(73, 80, 87, 0.78) 100%);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.deal-action-warn {
+  background: linear-gradient(135deg, rgba(230, 119, 0, 0.82) 0%, rgba(250, 176, 5, 0.82) 100%);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.deal-action-danger {
+  background: linear-gradient(135deg, rgba(201, 42, 42, 0.82) 0%, rgba(250, 82, 82, 0.82) 100%);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.deal-action.deal-action-inline {
+  width: auto;
+  min-height: 36px;
+  display: inline-flex;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 12px;
+}
 .shadow-cta {
   box-shadow: 0 8px 32px rgba(106, 17, 203, 0.4);
 }

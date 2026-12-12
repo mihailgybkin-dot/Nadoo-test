@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+      Операционный legacy Wallet отключён в коде (freeze/pay/top-up для TASK/RENTAL).
+      Колонки users.balance_rub / users.frozen_balance_rub и таблица wallet_ledger_entries
+      НЕ удаляются: нужны для аудита и истории; DROP только после проверки нулевых остатков
+      на целевой БД и явного согласования.
+      Страница /wallet (привязка карты Paygine) и ledger заработка сохраняются.
+    -->
+    <changeSet id="092-legacy-wallet-ops-retired-marker" author="nadoo">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="legacy_wallet_ops_retired"/>
+            </not>
+        </preConditions>
+        <createTable tableName="legacy_wallet_ops_retired">
+            <column name="id" type="INT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="retired_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="note" type="VARCHAR(512)"/>
+        </createTable>
+        <insert tableName="legacy_wallet_ops_retired">
+            <column name="id" valueNumeric="1"/>
+            <column name="retired_at" valueComputed="CURRENT_TIMESTAMP"/>
+            <column name="note"
+                    value="Operational legacy Wallet disabled in app code; balance/frozen/ledger retained pending zero-balance audit"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

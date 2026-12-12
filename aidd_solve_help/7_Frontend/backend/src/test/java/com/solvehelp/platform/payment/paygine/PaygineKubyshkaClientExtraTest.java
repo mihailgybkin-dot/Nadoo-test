@@ -91,7 +91,9 @@ class PaygineKubyshkaClientExtraTest {
         PaygineKubyshkaClient.applySdPurchaseFiscal(form, 3500, "nadoohelp@mail.ru", "NADOO", "fiscaldata");
         assertTrue(form.containsKey("fiscaldata"));
         assertFalse(form.containsKey("fiscal_positions"));
-        assertTrue(form.get("fiscaldata").contains("customerContact"));
+        String decoded = new String(java.util.Base64.getDecoder().decode(form.get("fiscaldata")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(decoded.contains("customerContact"));
 
         PaygineKubyshkaClient.applySdPurchaseFiscal(form, 3500, "nadoohelp@mail.ru", "NADOO", "both");
         assertTrue(form.containsKey("fiscaldata"));

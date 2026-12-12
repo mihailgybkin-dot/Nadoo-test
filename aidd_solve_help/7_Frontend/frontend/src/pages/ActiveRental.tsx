@@ -24,11 +24,13 @@ import {
 
   rentalBookingStartMs,
 
+  rentalFreeCancelRemainingMs,
+
   rentalRemainingToNextChargeMs,
 
-  RENTAL_BOOKING_MS,
+  COUNTDOWN_TABULAR_CLASS,
 
-  RENTAL_FREE_CANCEL_MS,
+  RENTAL_BOOKING_MS,
 
 } from '../lib/rentalElapsed'
 
@@ -44,7 +46,6 @@ import {
   wasPaygineDebitOpened,
 } from '../lib/paygineDebitOnce'
 import { stripLeadingCityRepeats } from '../lib/addressFormat'
-import { TaskSupportLinks } from '../lib/taskSupport'
 
 
 
@@ -142,7 +143,6 @@ export default function ActiveRental() {
   const [abandonBusy, setAbandonBusy] = useState(false)
   const [payCheckMsg, setPayCheckMsg] = useState('')
   const [payFailed, setPayFailed] = useState(false)
-  const [bookingBusy, setBookingBusy] = useState<'arrival' | 'extend' | null>(null)
   const autoPayStarted = useRef(false)
 
 
@@ -464,11 +464,30 @@ export default function ActiveRental() {
 
   const startedMs = deal ? rentalBookingStartMs(deal) : NaN
 
-  const cancelLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_FREE_CANCEL_MS - Date.now()) : 0
+  const cancelLeft = deal ? rentalFreeCancelRemainingMs(deal) : 0
 
-  const arriveLeft = Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_BOOKING_MS - Date.now()) : 0
+  // Время на прибытие / бронь — до booking_free_until (учитывает продление дороги).
+  const arriveLeft = bookingLeft > 0
+    ? bookingLeft
+    : (Number.isFinite(startedMs) ? Math.max(0, startedMs + RENTAL_BOOKING_MS - Date.now()) : 0)
 
   const isPickup = !deal?.delivery_choice || deal.delivery_choice === 'pickup'
+
+  const bookingPhaseTitle = isPickup && cancelLeft > 0
+    ? t('rental.freeCancel10Title')
+    : isPickup
+      ? t('rental.arrivalTimer')
+      : t('rental.bookingTimer')
+
+  const bookingPhaseLeft = isPickup && cancelLeft > 0
+    ? cancelLeft
+    : arriveLeft > 0
+      ? arriveLeft
+      : 0
+
+  const travelLeftMs = arriveLeft > 0 ? arriveLeft : bookingLeft
+  const travelExtMin = Number(deal?.booking_extension_total_minutes ?? 0) || 0
+  const travelTotalMs = RENTAL_BOOKING_MS + travelExtMin * 60_000
 
 
 
@@ -524,7 +543,7 @@ export default function ActiveRental() {
 
     return undefined
 
-  }, [deal, inBookingPhase, periodPaid, deal?.rental_next_charge_at])
+  }, [Boolean(deal), inBookingPhase, periodPaid])
 
 
 
@@ -575,12 +594,7 @@ export default function ActiveRental() {
   const awaitingPay =
     ['pending_escrow', 'pending_payment'].includes(status.trim().toLowerCase()) && !inBookingPhase
   const isTenant = sameUuid(meId, deal.tenant_id)
-  const isLandlord = sameUuid(meId, deal.landlord_id)
-  // Пока /me не подтянулся — не прячем действия участника (сделку уже открыли).
-  const showTenantActions = isTenant || (!meId && !isLandlord)
-  const showLandlordActions = isLandlord || (!meId && !isTenant)
   const listingTitle = (listing?.title ?? '').trim() || (deal.listing_title ?? '').trim()
-  const extensionRequested = !!deal.booking_extension_requested_at?.trim()
 
 
 
@@ -588,7 +602,15 @@ export default function ActiveRental() {
 
     <div className="px-container-padding pt-6 pb-10 max-w-lg mx-auto flex flex-col gap-6">
 
-      <div className="flex justify-between items-start">
+      <div className="flex justify-between items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate('/app/rentals?tab=active')}
+          className="glass-panel rounded-full px-3.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold text-on-surface hover:bg-white/5 active:scale-[0.98]"
+        >
+          <Icon name="arrow_back" size={16} />
+          <span>{t('rental.back')}</span>
+        </button>
 
         <span className="glass-panel rounded-full px-3 py-1 flex items-center gap-1 z-10 glow-cyan font-label-sm text-[11px] text-secondary uppercase tracking-widest">
 
@@ -612,7 +634,7 @@ export default function ActiveRental() {
           <button
             type="button"
             disabled={abandonBusy}
-            className="mt-3 rounded-card px-4 py-2 font-bold text-sm border border-red-400/40 text-red-300"
+            className="deal-action deal-action-danger mt-3"
             onClick={() => {
               if (!dealId) return
               setAbandonBusy(true)
@@ -634,13 +656,6 @@ export default function ActiveRental() {
         </div>
       )}
 
-      <div className="glass-panel rounded-card p-md">
-        <TaskSupportLinks
-          dealId={deal.id}
-          rentalListingId={deal.rental_listing_id}
-        />
-      </div>
-
       <h1 className="font-h1 text-[28px] text-on-surface leading-tight">
 
         {listingTitle ? <span className="block mb-2">{listingTitle}</span> : null}
@@ -651,7 +666,7 @@ export default function ActiveRental() {
 
             {t('rental.bookingHeading')} <br />
 
-            <span className="text-warning text-glow">
+            <span className={`text-warning text-glow ${COUNTDOWN_TABULAR_CLASS}`}>
 
               {bookingLeft > 0 ? formatCountdownMs(bookingLeft) : '0:00:00'}
 
@@ -699,29 +714,9 @@ export default function ActiveRental() {
 
             <div className="flex-1 min-w-0">
 
-              {isPickup && cancelLeft > 0 && (
+              <div className="text-[11px] uppercase tracking-widest font-bold text-warning min-h-[1.25rem]">
 
-                <>
-
-                  <div className="text-[11px] uppercase tracking-widest font-bold text-warning">
-
-                    {t('rental.freeCancel10Title')}
-
-                  </div>
-
-                  <div className="text-sm text-on-surface mt-1 font-semibold">
-
-                    {t('deal.inspectionLeft')}{' '}<span className="text-warning">{formatCountdownMs(cancelLeft)}</span>
-
-                  </div>
-
-                </>
-
-              )}
-
-              <div className="text-[11px] uppercase tracking-widest font-bold text-warning mt-3">
-
-                {isPickup ? t('rental.arrivalTimer') : t('rental.bookingTimer')}
+                {bookingPhaseTitle}
 
               </div>
 
@@ -729,109 +724,31 @@ export default function ActiveRental() {
 
                 {t('deal.inspectionLeft')}{' '}
 
-                <span className="text-warning">
+                <span className={`text-warning ${COUNTDOWN_TABULAR_CLASS}`}>
 
-                  {formatCountdownMs(
-
-                    isPickup && arriveLeft > 0 ? arriveLeft : bookingLeft > 0 ? bookingLeft : 0,
-
-                  )}
+                  {formatCountdownMs(bookingPhaseLeft)}
 
                 </span>
 
               </div>
 
+              {cancelLeft > 0 && (
+                <div className="text-sm text-on-surface mt-1.5 font-semibold">
+                  {t('handover.travelTimePending', {
+                    time: formatCountdownMs(travelLeftMs > 0 ? travelLeftMs : 0),
+                  })}
+                </div>
+              )}
+              {travelExtMin > 0 && (
+                <div className="text-xs text-on-surface-variant mt-0.5">
+                  {t('handover.travelTimeTotal', { total: formatCountdownMs(travelTotalMs) })}
+                </div>
+              )}
+
               <div className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
 
                 {t('rental.bookingBeforePaidHint')}
 
-              </div>
-
-              <div className="mt-3 flex flex-col gap-2">
-                {showTenantActions && isPickup && !tenantAtHandover && (
-                  <button
-                    type="button"
-                    disabled={bookingBusy != null}
-                    className="bg-gradient-cta text-white rounded-card px-4 py-2.5 font-bold text-sm disabled:opacity-50"
-                    onClick={() => {
-                      if (!dealId) return
-                      setBookingBusy('arrival')
-                      void api.post(`/v1/deals/${dealId}/report-handover-arrival`, {})
-                        .then(() => refreshDeal())
-                        .catch((e) => setErr(e instanceof Error ? e.message : t('handover.markArrivalFail')))
-                        .finally(() => setBookingBusy(null))
-                    }}
-                  >
-                    {bookingBusy === 'arrival' ? '...' : t('handover.atLocationStart')}
-                  </button>
-                )}
-                {showTenantActions && !isPickup && !landlordHandoverConfirmed && (
-                  <p className="text-xs text-on-surface-variant leading-relaxed">
-                    {t('handover.waitLandlordSend')}
-                  </p>
-                )}
-                {showLandlordActions && !isPickup && !landlordHandoverConfirmed && (
-                  <button
-                    type="button"
-                    disabled={bookingBusy != null}
-                    className="bg-gradient-cta text-white rounded-card px-4 py-2.5 font-bold text-sm disabled:opacity-50"
-                    onClick={() => {
-                      if (!dealId) return
-                      setBookingBusy('arrival')
-                      void api.post(`/v1/deals/${dealId}/handover/landlord-confirm`, { photo_urls: [] })
-                        .then(() => refreshDeal())
-                        .catch((e) => setErr(e instanceof Error ? e.message : t('handover.confirmHandoverFail')))
-                        .finally(() => setBookingBusy(null))
-                    }}
-                  >
-                    {bookingBusy === 'arrival' ? '...' : t('handover.confirmSendAct')}
-                  </button>
-                )}
-                {bookingLeft > 0 && (
-                  (isPickup ? showTenantActions : showLandlordActions) ? (
-                    <button
-                      type="button"
-                      disabled={bookingBusy != null || extensionRequested}
-                      className="rounded-card px-4 py-2.5 font-bold text-sm border border-warning/40 text-warning disabled:opacity-50"
-                      onClick={() => {
-                        if (!dealId) return
-                        setBookingBusy('extend')
-                        void api.post(`/v1/deals/${dealId}/request-booking-extension`, {})
-                          .then(() => refreshDeal())
-                          .catch((e) => setErr(e instanceof Error ? e.message : t('handover.extendFail')))
-                          .finally(() => setBookingBusy(null))
-                      }}
-                    >
-                      {extensionRequested
-                        ? t('handover.extendRequested')
-                        : isPickup
-                          ? t('handover.askExtendArrival')
-                          : t('handover.askExtendDelivery')}
-                    </button>
-                  ) : null
-                )}
-                {extensionRequested && (isPickup ? showLandlordActions : showTenantActions) && (
-                  <div className="flex flex-wrap gap-2">
-                    {[30, 60, 90].map((mins) => (
-                      <button
-                        key={mins}
-                        type="button"
-                        disabled={bookingBusy != null}
-                        className="rounded-card px-3 py-2 font-bold text-sm border border-warning/40 text-warning disabled:opacity-50"
-                        onClick={() => {
-                          if (!dealId) return
-                          setBookingBusy('extend')
-                          void api.post(`/v1/deals/${dealId}/extend-booking-free`, { minutes: mins })
-                            .then(() => refreshDeal())
-                            .catch((e) => setErr(e instanceof Error ? e.message : t('handover.extendBookingFail')))
-                            .finally(() => setBookingBusy(null))
-                        }}
-                      >
-                        +{mins} мин
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
             </div>
@@ -1017,7 +934,7 @@ export default function ActiveRental() {
           variant="page"
         />
         <div className="glass-panel rounded-card p-md glow-cyan">
-          <RentalHandoverPanel deal={deal} meId={meId} onRefresh={refreshDeal} variant="page" />
+          <RentalHandoverPanel deal={deal} meId={meId} onRefresh={refreshDeal} variant="page" listingAddress={pickupAddress} />
         </div>
       </div>
 

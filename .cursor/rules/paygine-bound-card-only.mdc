@@ -19,7 +19,7 @@ alwaysApply: true
 - Receipts are **only** for platform fee money (IP account) — never for deposit PayIn / landlord SDPayOut.
 - Split: **tenant** gets a receipt for guest (+ hold) fees; **landlord** gets a receipt for host fee. Two `SDPurchase`, two `customerContact`.
 - Do **not** put `email` / `fiscaldata` / `acc_number` on Register for deposit/PayIn orders (that caused a full-deposit OFD receipt).
-- **Fee Register** (Anna): put `fiscaldata` + `acc_number` on the fee-amount order; optional `email`/`customerContact`. Also send short `fiscal_positions` on fee Register (sector 9778 rejects without it — Invalid parameter, no IP purchase). Do **not** put `fiscal_positions` on SDPurchase.
+- **Fee Register** (Anna 10.12.2026 + B2P Fiscalization 2.4.2): put `fiscaldata` (JSON **base64**) + `acc_number` (prod: from Anna) on the fee-amount order; optional `email`/`customerContact`. Do **not** put `fiscal_positions` on fee Register or SDPurchase.
 - On `SDPurchase` send **only** `fiscaldata` (not `fiscal_positions`). Anna etalon (04.12.2026):
   `type:1`, `items[].itemId`, `quantity:1`, `tax:6`, `paymentMethodType:1` (предоплата 100%),
   `paymentSubjectType:1`, `supplierINN` + `supplierInfo` (ИП Nadoo),

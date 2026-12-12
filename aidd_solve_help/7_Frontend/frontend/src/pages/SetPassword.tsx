@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
-import { isChildAgeFromDob } from '../lib/childProfile'
+import { childLandingPath, isChildAgeFromDob, type MeProfile } from '../lib/childProfile'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
 
@@ -37,10 +37,10 @@ export default function SetPassword() {
         navigate('/app/auth/pin-setup', { replace: true })
         return
       }
-      const me = await api.get<{ date_of_birth?: string; child_account_mode?: boolean }>('/v1/users/me')
+      const me = await api.get<MeProfile>('/v1/users/me')
       const child =
         me.child_account_mode || (me.date_of_birth ? isChildAgeFromDob(me.date_of_birth) : false)
-      navigate(child ? '/app/child/onboarding' : '/app/profile', { replace: true })
+      navigate(child ? childLandingPath(me) : '/app/profile', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : t('auth.savePasswordFailed'))
     } finally {

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="091-support-incident-discipline-money" author="platform">
+        <addColumn tableName="support_incidents">
+            <column name="subject_user_id" type="uuid"/>
+            <column name="subject_role" type="varchar(32)"/>
+            <column name="reason_code" type="varchar(64)"/>
+            <column name="money_status" type="varchar(32)"/>
+            <column name="money_detail" type="text"/>
+            <column name="money_op_key" type="varchar(160)"/>
+            <column name="discipline_event_id" type="uuid"/>
+            <column name="evidence_json" type="text"/>
+        </addColumn>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_subject">
+            <column name="subject_user_id"/>
+        </createIndex>
+        <createIndex tableName="support_incidents" indexName="idx_support_incidents_money_op">
+            <column name="money_op_key"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

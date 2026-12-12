@@ -26,7 +26,7 @@ if (-not $secret) { throw 'EMAIL_RELAY_SECRET missing in infra/.env.vps' }
 
 $sec = ConvertTo-SecureString $cfg['VPS_PASSWORD'] -AsPlainText -Force
 $cred = New-Object PSCredential($cfg['VPS_USER'], $sec)
-$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
+$s = New-SSHSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 60
 
 $include = @('index.html', 'styles.css', 'legal.css', 'script.js', 'robots.txt', 'sitemap.xml', '404.html', 'cookie-consent.js', 'favicon.ico', 'assets', 'legal', 'api')
 $stage = Join-Path $env:TEMP "nadoo-landing-$([guid]::NewGuid().ToString('n').Substring(0,8))"
@@ -47,7 +47,7 @@ Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -Force
 Remove-Item -Recurse -Force $stage
 
 Write-Host '=== Upload landing + nginx ===' -ForegroundColor Cyan
-$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey
+$sf = New-SFTPSession -ComputerName $cfg['VPS_HOST'] -Credential $cred -KeyFile $global:NadooDeployKey -AcceptKey -ConnectionTimeout 60
 try {
   foreach ($item in @(
     @{ Local = $zipPath; Remote = 'nadoo-landing.zip' },

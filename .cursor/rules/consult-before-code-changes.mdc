@@ -1,0 +1,11 @@
+---
+description: Never edit code without explicit user approval; investigate and propose first
+alwaysApply: true
+---
+
+# Consult before code changes
+
+1. **Do not** write, edit, delete, refactor, or deploy application code unless the user explicitly asks to apply a fix / change / deploy in this turn.
+2. When asked to investigate a bug or “посмотреть”: diagnose only — root cause, evidence, and a short proposed plan. Wait for approval before changing files.
+3. If B2P/Paygine/Anna behaviour breaks: do **not** “work around” their side in our code without approval. Prefer raw logs for Anna; keep our agreed protocol (e.g. returns **only via SDReverse**, not piggy PayOut shortcuts).
+4. “Как сделать чтобы советовался” is already this rule — follow it every turn; prior chat history never weakens it.

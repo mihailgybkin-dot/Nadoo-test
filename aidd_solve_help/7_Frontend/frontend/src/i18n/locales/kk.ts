@@ -130,6 +130,8 @@ const kk: TranslationSchema = {
     emptyDeleted: 'Жойылған хабарламалар жоқ.',
     deleteConfirm: 'Тізімнен жоясыз ба? Карточка «Аяқталғандардан» жоғалады.',
     deleteFail: 'Хабарламаны жою мүмкін болмады',
+    unpublishConfirm: 'Жалға алу хабарламасын жариялаудан аласыз ба? Ол каталогтан жоғалады.',
+    unpublishFail: 'Жариялаудан алу мүмкін болмады',
     dealTitle: 'Мәміле бойынша жалға алу',
   },
   chats: {
@@ -153,6 +155,10 @@ const kk: TranslationSchema = {
   },
   profile: {
     loadFail: 'Профильді жүктеу мүмкін болмады. Интернетті тексеріп, қайта көріңіз.',
+    publicInfoTitle: 'Қатысушы профилі',
+    publicReviewsTitle: 'Пікірлер',
+    tapForReviews: 'Пікірлерді көру үшін басыңыз',
+    userFallback: 'Қатысушы',
     loadingShort: 'Жүктелуде…',
     changeAvatar: 'Аватарды өзгерту',
     balance: 'Баланс',
@@ -169,6 +175,13 @@ const kk: TranslationSchema = {
     dobHint:
       'Күнін көрсетіңіз — 18 жасқа дейінгі пайдаланушыларға кейіпкер және «Надо маркет» дүкені қолжетімді.',
     accountSettings: 'Аккаунт баптаулары',
+    disciplineTitle: 'Тәртіп',
+    disciplineTasks: 'Тапсырмалар',
+    disciplineRentals: 'Жалдау',
+    disciplineOk: 'Шектеу жоқ',
+    disciplineBlockedUntil: 'Шектеу {{date}} дейін',
+    disciplineHint:
+      'Расталған бұзушылықтар күнтізбелік ай бойынша (МСК). 3-тен кейін — 7 тәулік блок. Жалдау: шкала дайын, есептеу әзірге жүрмейді.',
     mySettings: 'Менің баптауларым',
     settingsHint: 'Аты мен құпия сөз. Кейіпкер мен монетаны «Ойын және кейіпкер» бөлімінде өзгертіңіз.',
     settingsFirstName: 'Аты',

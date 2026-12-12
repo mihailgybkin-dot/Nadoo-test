@@ -63,13 +63,7 @@ public class VerificationLevelService {
 
     public boolean canPublishListing(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
-        if (u == null || u.getVerificationLevel() < LEVEL_IDENTIFIED) {
-            return false;
-        }
-        if (hasActiveLegalSubscription(userId)) {
-            return true;
-        }
-        return countListingsThisMonth(userId) < MONTHLY_LISTING_LIMIT;
+        return u != null && u.getVerificationLevel() >= LEVEL_IDENTIFIED;
     }
 
     public int countListingsThisMonth(UUID userId) {
@@ -82,11 +76,8 @@ public class VerificationLevelService {
 
     public int remainingListingsThisMonth(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
-        if (u == null) return 0;
-        if (hasActiveLegalSubscription(userId)) {
-            return Integer.MAX_VALUE;
-        }
-        return Math.max(0, MONTHLY_LISTING_LIMIT - countListingsThisMonth(userId));
+        if (u == null || u.getVerificationLevel() < LEVEL_IDENTIFIED) return 0;
+        return Integer.MAX_VALUE;
     }
 
     public void recordListingPublished(UUID userId, String listingType, UUID listingId) {
@@ -99,29 +90,21 @@ public class VerificationLevelService {
     }
 
     /**
-     * Синхронизация уровня 3 с подпиской:
-     * активная подписка + уровень ≥ 2 → уровень 3;
-     * подписка истекла, а уровень был 3 → откат на 2.
+     * Всем верифицированным пользователям (уровень ≥ 2) автоматически присваивается уровень 3.
      */
     @Transactional
     public void syncLegalLevelFromSubscription(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
         if (u == null) return;
         int level = u.getVerificationLevel() != null ? u.getVerificationLevel() : LEVEL_PHONE;
-        if (hasActiveLegalSubscription(userId)) {
-            if (level >= LEVEL_IDENTIFIED && level < LEVEL_LEGAL) {
-                u.setVerificationLevel(LEVEL_LEGAL);
-                userRepository.save(u);
-            }
-        } else if (level >= LEVEL_LEGAL) {
-            u.setVerificationLevel(LEVEL_IDENTIFIED);
+        if (level >= LEVEL_IDENTIFIED && level < LEVEL_LEGAL) {
+            u.setVerificationLevel(LEVEL_LEGAL);
             userRepository.save(u);
         }
     }
 
     /**
-     * Пересчёт уровня 2: документ + оферта + ПДн + email.
-     * ИНН/реквизиты выплат больше не требуются — их просят отдельно при выводе средств.
+     * Пересчёт верификации: документ + оферта + ПДн + email → сразу уровень 3.
      */
     public void refreshIdentifiedLevel(UUID userId) {
         User u = userRepository.findById(userId).orElse(null);
@@ -133,7 +116,7 @@ public class VerificationLevelService {
                 || userConsentRepository.existsByUserIdAndDocumentType(userId, "public_offer");
         boolean pdConsent = userConsentRepository.existsByUserIdAndDocumentType(userId, "pd_consent");
         if (docOk && offerOk && pdConsent && u.isEmailVerified()) {
-            u.setVerificationLevel(LEVEL_IDENTIFIED);
+            u.setVerificationLevel(LEVEL_LEGAL);
             userRepository.save(u);
         }
     }

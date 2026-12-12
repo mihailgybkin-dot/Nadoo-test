@@ -2,6 +2,7 @@ package com.solvehelp.platform.web.user;
 
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.UserRepository;
+import com.solvehelp.platform.service.DealReviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class UserProfileController {
 
     private final UserRepository userRepository;
+    private final DealReviewService dealReviewService;
 
     @GetMapping("/{id}/profile")
     public ResponseEntity<Map<String, Object>> profile(@AuthenticationPrincipal UUID viewerId,
@@ -26,6 +28,17 @@ public class UserProfileController {
                 .map(this::toPublicProfile)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** Публичные отзывы о пользователе для карточки контрагента. */
+    @GetMapping("/{id}/reviews")
+    public ResponseEntity<Map<String, Object>> publicReviews(@AuthenticationPrincipal UUID viewerId,
+                                                             @PathVariable UUID id) {
+        if (viewerId == null) return ResponseEntity.status(401).build();
+        if (!userRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(dealReviewService.getPublicReceivedReviews(id));
     }
 
     private Map<String, Object> toPublicProfile(User u) {

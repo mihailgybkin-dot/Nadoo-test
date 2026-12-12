@@ -75,11 +75,18 @@ public final class SbpBanks {
     }
 
     public static List<Map<String, Object>> toMaps(String extraTestBankId) {
+        return toMaps(extraTestBankId, true);
+    }
+
+    public static List<Map<String, Object>> toMaps(String extraTestBankId, boolean includeTestBank) {
         LinkedHashMap<String, Bank> uniq = new LinkedHashMap<>();
         for (Bank b : BANKS) {
+            if (!includeTestBank && TEST_BANK_ID.equalsIgnoreCase(b.id())) {
+                continue;
+            }
             uniq.put(b.id().toLowerCase(), b);
         }
-        if (extraTestBankId != null && !extraTestBankId.isBlank()
+        if (includeTestBank && extraTestBankId != null && !extraTestBankId.isBlank()
                 && !uniq.containsKey(extraTestBankId.trim().toLowerCase())) {
             Bank extra = new Bank(extraTestBankId.trim(), TEST_BANK_NAME, "test", "#5B8DEF");
             uniq.put(extra.id().toLowerCase(), extra);

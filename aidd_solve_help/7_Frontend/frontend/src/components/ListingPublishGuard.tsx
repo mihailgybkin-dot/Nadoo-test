@@ -3,12 +3,24 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 
+type DisciplineScale = {
+  blocked?: boolean
+  blocked_until?: string
+  month_count?: number
+  month_limit?: number
+}
+
 type Me = {
   verification_level?: number
   listings_remaining_this_month?: number
+  discipline?: {
+    task?: DisciplineScale
+    rental?: DisciplineScale
+  }
 }
 
-export function ListingPublishGuard() {
+/** scale: task — публикация заданий; rental — объявления аренды. */
+export function ListingPublishGuard({ scale = 'task' }: { scale?: 'task' | 'rental' }) {
   const { t } = useTranslation()
   const [me, setMe] = useState<Me | null>(null)
   const [subLoading, setSubLoading] = useState(false)
@@ -22,6 +34,25 @@ export function ListingPublishGuard() {
 
   const level = me.verification_level ?? 1
   const remaining = me.listings_remaining_this_month
+  const disc = scale === 'rental' ? me.discipline?.rental : me.discipline?.task
+  if (disc?.blocked) {
+    const until = disc.blocked_until
+      ? new Date(disc.blocked_until).toLocaleString()
+      : ''
+    return (
+      <div className="glass-panel rounded-xl p-4 border border-warning/30 bg-warning/10 space-y-2">
+        <p className="text-sm font-bold text-on-surface">{t('profile.disciplineTitle')}</p>
+        <p className="text-xs text-on-surface-variant leading-relaxed">
+          {until
+            ? t('profile.disciplineBlockedUntil', { date: until })
+            : t('profile.disciplineHint')}
+        </p>
+        <Link to="/app/profile" className="inline-block text-sm font-bold text-primary">
+          {t('profile.disciplineTitle')}
+        </Link>
+      </div>
+    )
+  }
 
   if (level < 2) {
     return (

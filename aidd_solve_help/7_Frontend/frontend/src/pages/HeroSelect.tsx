@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { useMeProfile } from '../hooks/useMeProfile'
 import type { MeProfile } from '../lib/childProfile'
+import { warmupHeroBase } from '../lib/heroAssetPreloader'
+import { staticAssetPath } from '../lib/staticAssets'
 import { Icon } from '../ui/Icon'
 
 type HeroId = 'fox' | 'bear' | 'eagle'
@@ -12,7 +14,7 @@ const HERO_IDS: HeroId[] = ['fox', 'bear', 'eagle']
 
 const HERO_META: Record<HeroId, { img: string; stats: { key: string; value: number }[] }> = {
   fox: {
-    img: '/heroes/fox.png',
+    img: staticAssetPath('/heroes/fox.png'),
     stats: [
       { key: 'strength', value: 70 },
       { key: 'speed', value: 85 },
@@ -20,7 +22,7 @@ const HERO_META: Record<HeroId, { img: string; stats: { key: string; value: numb
     ],
   },
   bear: {
-    img: '/heroes/bear.png',
+    img: staticAssetPath('/heroes/bear.png'),
     stats: [
       { key: 'strength', value: 100 },
       { key: 'speed', value: 50 },
@@ -28,7 +30,7 @@ const HERO_META: Record<HeroId, { img: string; stats: { key: string; value: numb
     ],
   },
   eagle: {
-    img: '/heroes/eagle.png',
+    img: staticAssetPath('/heroes/eagle.png'),
     stats: [
       { key: 'strength', value: 75 },
       { key: 'speed', value: 100 },
@@ -86,6 +88,7 @@ export default function HeroSelect() {
     try {
       await api.patch('/v1/users/me', { child_mascot: hero.id })
       setSavedId(hero.id)
+      warmupHeroBase(hero.id)
       try {
         const me = await api.get<MeProfile>('/v1/users/me')
         setProfile(me)

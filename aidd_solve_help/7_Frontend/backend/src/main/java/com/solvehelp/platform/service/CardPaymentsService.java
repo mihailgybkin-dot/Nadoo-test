@@ -325,7 +325,7 @@ public class CardPaymentsService {
         String methodId = paygineBindMethodId(orderId);
         upsertPaygineCard(userId, last4, methodId, brand, true, cardToken);
         pendingPaygineBinds.remove(orderId);
-        refundBindCharge(orderId, paygineBindSdRef(userId), panMasked);
+        refundBindCharge(orderId, paygineBindSdRef(userId), panMasked, cardToken);
         final String savedLast4 = last4;
         final String savedBrand = brand;
         return paymentMethodRepository.findByUserIdAndPaymentMethodId(userId, methodId)
@@ -335,6 +335,146 @@ public class CardPaymentsService {
                     m.put("payment_method_id", methodId);
                     return m;
                 });
+    }
+
+    /** Старт привязки СБП через форму Best2Pay SDPayInSBP (1 ₽ с возвратом). */
+    @Transactional
+    public Optional<Map<String, Object>> startBindSbp(UUID userId) {
+        return startBindSbp(userId, "/app/wallet?sbp_bind=done");
+    }
+
+    @Transactional
+    public Optional<Map<String, Object>> startBindSbp(UUID userId, String returnPath) {
+        lastBindError = null;
+        if (userId == null) {
+            lastBindError = "Нужна авторизация.";
+            return Optional.empty();
+        }
+        if (!escrowPaymentProperties.isPaygineProvider() || !paygineKubyshkaClient.isConfigured()) {
+            lastBindError = "Paygine не настроен: привязка СБП недоступна.";
+            return Optional.empty();
+        }
+        String path = (returnPath != null && !returnPath.isBlank()) ? returnPath.trim() : "/app/wallet?sbp_bind=done";
+        if (!path.startsWith("/")) {
+            path = "/" + path;
+        }
+        String returnUrl = frontendUrl.replaceAll("/$", "") + path;
+        String failPath = path.contains("sbp_bind=done")
+                ? path.replace("sbp_bind=done", "sbp_bind=fail")
+                : (path.contains("?") ? path + "&sbp_bind=fail" : path + "?sbp_bind=fail");
+        String failUrl = frontendUrl.replaceAll("/$", "") + failPath;
+        String sdRef = paygineSbpBindSdRef(userId);
+        Optional<PaygineKubyshkaClient.RegisteredOrder> order = paygineKubyshkaClient.register(
+                BIND_AMOUNT_RUB, "NADOO SBP bind", sdRef, returnUrl, failUrl, sdRef, true);
+        if (order.isEmpty()) {
+            lastBindError = paygineKubyshkaClient.lastError();
+            if (lastBindError == null || lastBindError.isBlank()) {
+                lastBindError = "Не удалось открыть форму СБП Best2Pay. Попробуйте ещё раз.";
+            }
+            log.warn("Paygine SBP bind Register failed user {}: {}", userId, lastBindError);
+            return Optional.empty();
+        }
+        String orderId = order.get().orderId();
+        pendingPaygineBinds.put(orderId, userId);
+        String doneUrl = withQuery(returnUrl, "paygine_order", orderId);
+        String confirmationUrl = paygineKubyshkaClient.payInSbpRedirectUrl(
+                orderId,
+                sdRef,
+                doneUrl,
+                failUrl,
+                userId.toString(),
+                order.get().apiBase(),
+                order.get().signKind());
+        Map<String, Object> m = new HashMap<>();
+        m.put("confirmation_url", confirmationUrl);
+        m.put("payment_id", orderId);
+        m.put("amount_rub", BIND_AMOUNT_RUB.toPlainString());
+        log.info("Paygine SBP bind started user {} order {}", userId, orderId);
+        return Optional.of(m);
+    }
+
+    @Transactional
+    public Map<String, Object> completePaygineSbpBind(UUID userId, String orderIdRaw) {
+        Map<String, Object> out = new HashMap<>();
+        String orderId = orderIdRaw == null ? "" : orderIdRaw.trim();
+        if (userId == null || orderId.isBlank()) {
+            out.put("error", "invalid_order");
+            out.put("message", "Нет номера заказа привязки СБП.");
+            return out;
+        }
+        Optional<PaygineKubyshkaClient.OrderInfo> fetched = paygineKubyshkaClient.fetchOrder(orderId);
+        boolean paid = false;
+        String reference = "";
+        String sdRefFromOrder = "";
+        if (fetched.isPresent()) {
+            PaygineKubyshkaClient.OrderInfo info = fetched.get();
+            paid = info.paid();
+            reference = info.reference() == null ? "" : info.reference();
+            sdRefFromOrder = info.sdRef() == null ? "" : info.sdRef();
+        }
+        UUID pendingUser = pendingPaygineBinds.get(orderId);
+        Optional<UUID> fromOrder = parseSbpBindUserId(reference);
+        if (fromOrder.isEmpty()) {
+            fromOrder = parseSbpBindUserId(sdRefFromOrder);
+        }
+        UUID owner = fromOrder.orElse(pendingUser);
+        if (owner != null && !owner.equals(userId)) {
+            out.put("error", "forbidden");
+            out.put("message", "Этот платёж не относится к вашей привязке СБП.");
+            return out;
+        }
+        if (fetched.isEmpty() || !paid) {
+            out.put("pending", true);
+            out.put("attached", false);
+            out.put("message", "Оплата СБП ещё подтверждается. Обновите страницу через несколько секунд.");
+            return out;
+        }
+        String rawMethodId = "sbp-order-" + orderId;
+        final String methodId = rawMethodId.length() > 64 ? rawMethodId.substring(0, 64) : rawMethodId;
+        User u = userRepository.findById(userId).orElse(null);
+        String phone = normalizeSbpPhone(u != null ? u.getPhone() : null);
+        String last4 = phone.length() >= 4 ? phone.substring(phone.length() - 4) : "СБП";
+        UserPaymentMethod row = paymentMethodRepository.findByUserIdAndPaymentMethodId(userId, methodId)
+                .orElseGet(UserPaymentMethod::new);
+        row.setUserId(userId);
+        row.setProvider(SBP_PROVIDER);
+        row.setPaymentMethodId(methodId);
+        row.setCardType("sbp");
+        row.setCardLast4(last4);
+        row.setTitle("СБП");
+        row.setPrimary(true);
+        if (row.getCreatedAt() == null) {
+            row.setCreatedAt(Instant.now());
+        }
+        paymentMethodRepository.findByUserIdOrderByPrimaryDescCreatedAtDesc(userId).forEach(other -> {
+            if (!methodId.equals(other.getPaymentMethodId()) && other.isPrimary()) {
+                other.setPrimary(false);
+                paymentMethodRepository.save(other);
+            }
+        });
+        paymentMethodRepository.save(row);
+        pendingPaygineBinds.remove(orderId);
+        try {
+            paygineKubyshkaClient.reverse(orderId, paygineSbpBindSdRef(userId), BIND_AMOUNT_RUB);
+        } catch (Exception e) {
+            log.warn("Paygine SBP bind reverse skipped order={}: {}", orderId, e.getMessage());
+        }
+        return toMap(row);
+    }
+
+    public static String paygineSbpBindSdRef(UUID userId) {
+        return "sbpbind-" + userId;
+    }
+
+    private static Optional<UUID> parseSbpBindUserId(String raw) {
+        if (raw == null || !raw.startsWith("sbpbind-")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(raw.substring("sbpbind-".length()).trim()));
+        } catch (Exception ignored) {
+            return Optional.empty();
+        }
     }
 
     public static String paygineBindSdRef(UUID userId) {
@@ -374,8 +514,9 @@ public class CardPaymentsService {
     }
 
     /**
-     * Карта для списания без формы: только живая привязка из ЛК (token / parent order).
-     * Полный PAN не выдумываем. Seed ····0007 и ····0105 не используем.
+     * Карта для списания без формы: живая привязка из ЛК (token / parent).
+     * На test.best2pay.net после отказа token сразу пробуем известный test-PAN (не форму).
+     * Seed без parent и ····0105 не используем.
      */
     public Optional<SavedPaygineCharge> resolvePaygineChargeCard(UUID userId) {
         if (userId == null) {
@@ -1010,7 +1151,7 @@ public class CardPaymentsService {
     }
 
     public List<Map<String, Object>> listSbpBanks() {
-        return SbpBanks.toMaps(escrowPaymentProperties.paygineSbpBankId());
+        return SbpBanks.toMaps(escrowPaymentProperties.paygineSbpBankId(), escrowPaymentProperties.paygineTestApi());
     }
 
     public Optional<SbpPayout> resolvePrimarySbp(UUID userId) {
@@ -1169,16 +1310,21 @@ public class CardPaymentsService {
      * Best2Pay помечает token операции недействительным (171 Invalid token), и дальше
      * SDPayOut/списания с карты ЛК ломаются. Seed MIR ····0007 сюда не подставляем.
      */
-    private void refundBindCharge(String orderId, String sdRef, String panMasked) {
+    private void refundBindCharge(String orderId, String sdRef, String panMasked, String knownToken) {
         try {
-            Optional<String> token = paygineKubyshkaClient.fetchCardTokenByOrder(orderId);
-            if (token.isEmpty() || token.get().isBlank()) {
+            String tok = (knownToken != null && !knownToken.isBlank())
+                    ? knownToken.trim()
+                    : paygineKubyshkaClient.fetchCardTokenByOrder(orderId).orElse(null);
+            if (tok == null || tok.isBlank()) {
                 log.info("Paygine card-bind keep 1₽ hold order {}: no token for SDPayOut refund", orderId);
                 return;
             }
             Optional<String> op = paygineKubyshkaClient.payOutToCard(
-                    sdRef, BIND_AMOUNT_RUB, null, token.get(), "cbr" + orderId);
-            if (op.isEmpty()) {
+                    sdRef, BIND_AMOUNT_RUB, null, tok, "cbr" + orderId);
+            if (op.isPresent()) {
+                log.info("Paygine card-bind 1₽ refund via token ok order {} op={} last4={}",
+                        orderId, op.get(), PaygineKubyshkaClient.last4FromPan(panMasked));
+            } else {
                 log.warn("Paygine card-bind 1₽ refund via token failed order {} last4={} err={}",
                         orderId, PaygineKubyshkaClient.last4FromPan(panMasked),
                         paygineKubyshkaClient.lastError());

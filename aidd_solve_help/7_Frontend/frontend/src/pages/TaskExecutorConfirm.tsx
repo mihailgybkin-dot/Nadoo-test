@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Alert, Box, Button, Center, Checkbox, Group, Paper, Stack, Switch, Text } from '@mantine/core'
 import { api } from '../auth'
+import { parseTaskCategory } from '../lib/taskMeta'
 
 type Task = { id: string; description: string }
 type Rental = { id: string; title: string; price_per_period: number; description?: string }
@@ -36,11 +37,6 @@ function matchRentals(taskDesc: string, rentals: Rental[]): Rental[] {
     return { ...r, score }
   })
   return scored.sort((a, b) => b.score - a.score)
-}
-
-function parseTaskCategory(description: string): string {
-  const match = description.match(/\nКатегория: (\w+)/)
-  return match?.[1] ?? 'other'
 }
 
 const CATEGORY_BG: Record<string, string> = {

@@ -6,6 +6,7 @@ import com.solvehelp.platform.domain.RentalListing;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.DealRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
+import com.solvehelp.platform.repository.SupportIncidentRepository;
 import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,7 @@ class AdminDealsServiceForcePayoutTest {
     @Mock PlatformFinanceProperties financeProperties;
     @Mock UserRepository userRepository;
     @Mock CardPaymentsService cardPaymentsService;
+    @Mock SupportIncidentRepository supportIncidentRepository;
 
     @InjectMocks AdminDealsService service;
 

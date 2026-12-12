@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+    <changeSet id="093-offer-hide-street" author="platform">
+        <update tableName="offer_texts">
+            <column name="text" valueComputed="REPLACE(text, 'ул. 2-я Российская, д. 162, кв. 395', 'д. 162')"/>
+        </update>
+    </changeSet>
+</databaseChangeLog>

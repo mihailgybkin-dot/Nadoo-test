@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
-import { GradientButton } from '../ui/GradientButton'
+import { DealActionButton } from './DealActionButton'
 import { mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
 import { depositSplitQuote } from '../lib/paygineEconomics'
 
@@ -61,7 +61,6 @@ export function DepositClaimPanel({
   depositRub,
   depositMethod,
   paymentRail,
-  rentalListingId,
   onReadyChange,
 }: Props) {
   const { t } = useTranslation()
@@ -76,6 +75,11 @@ export function DepositClaimPanel({
   const fileRef = useRef<HTMLInputElement>(null)
 
   const isCashDeposit = (depositMethod ?? '').trim().toLowerCase() === 'cash'
+  const isOffPlatformDeposit =
+    isCashDeposit ||
+    (depositMethod ?? '').trim().toLowerCase() === 'none' ||
+    !Number.isFinite(depositRub) ||
+    depositRub <= 0
   const accepted = claims.find((c) => c.status === 'accepted' || c.status === 'resolved')
   const pending = claims.find((c) => c.status === 'open' || c.status === 'countered')
   const disputed = claims.find((c) => c.status === 'disputed')
@@ -219,8 +223,15 @@ export function DepositClaimPanel({
     }
   }
 
-  if (!Number.isFinite(depositRub) || depositRub <= 0) {
-    return null
+  if (isOffPlatformDeposit) {
+    return (
+      <div className="rounded-card border border-white/10 p-md space-y-2">
+        <p className="text-sm font-bold text-on-surface">{t('deposit.returnTitle')}</p>
+        <p className="text-xs text-warning leading-relaxed">
+          Залог был внесен наличными вне Nadoo. Платформа не резервировала средства залога и не гарантирует их возврат.
+        </p>
+      </div>
+    )
   }
 
   const keepRub = accepted
@@ -288,14 +299,13 @@ export function DepositClaimPanel({
                 className="hidden"
                 onChange={(e) => void onPickPhotos(e.target.files)}
                     />
-                    <button
-                      type="button"
-                className="w-full rounded-card border border-outline-variant/40 px-3 py-2 text-sm text-on-surface"
-                    disabled={busy}
-                onClick={() => fileRef.current?.click()}
-                  >
+                    <DealActionButton
+                      tone="ghost"
+                      disabled={busy}
+                      onClick={() => fileRef.current?.click()}
+                    >
                 {t('deposit.attachPhotos')}
-                  </button>
+                    </DealActionButton>
               {photos.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {photos.map((u) => {
@@ -306,14 +316,13 @@ export function DepositClaimPanel({
                   })}
                 </div>
               )}
-              <GradientButton
-                fullWidth
-                variant="cta"
+              <DealActionButton
+                tone="cta"
                 disabled={busy || !amount || photos.length < 1}
                 onClick={() => void proposePartial()}
               >
                 {t('deposit.proposePartial')}
-              </GradientButton>
+              </DealActionButton>
             </div>
           )}
           {mode === 'partial' && pending && (
@@ -370,17 +379,16 @@ export function DepositClaimPanel({
           )}
           {pending && pending.awaiting === 'tenant' && (
             <>
-              <GradientButton fullWidth variant="cta" disabled={busy} onClick={() => void accept(pending.id)}>
+              <DealActionButton tone="green" disabled={busy} onClick={() => void accept(pending.id)}>
                 {t('deposit.confirmPartial', { keep: money(quote.landlord), refund: money(quote.tenant) })}
-              </GradientButton>
-              <button
-                type="button"
+              </DealActionButton>
+              <DealActionButton
+                tone="warn"
                 disabled={busy}
-                className="w-full rounded-card border border-outline-variant/40 px-3 py-2 text-sm text-on-surface"
                 onClick={() => void disagree(pending.id)}
               >
                 {t('deposit.escalateSupport')}
-              </button>
+              </DealActionButton>
             </>
           )}
           {disputed && (
@@ -390,10 +398,6 @@ export function DepositClaimPanel({
             <p className="text-xs text-on-surface-variant">{statusLabel(pending, t)}</p>
           )}
         </div>
-      )}
-
-      {rentalListingId && (isLandlord || isTenant) && (
-        <p className="text-[11px] text-on-surface-variant">{t('deposit.supportAlwaysHint')}</p>
       )}
 
       {error && <p className="text-xs text-red-300">{error}</p>}

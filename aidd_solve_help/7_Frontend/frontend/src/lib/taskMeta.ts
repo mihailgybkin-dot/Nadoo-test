@@ -2,8 +2,61 @@
  * Метаданные задания в конце поля description (как в CreateTask).
  */
 
+function normalizeDesc(description: string): string {
+  return (description || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+}
+
+export function parseTaskCategory(description: string): string {
+  const d = normalizeDesc(description)
+  const m = d.match(/(?:^|\n)Категория:\s*([^\n]+)/i)
+  const raw = (m?.[1] ?? '').trim().toLowerCase()
+  if (!raw) return 'other'
+  const aliases: Record<string, string> = {
+    repair: 'repair',
+    driver: 'driver',
+    cleaning: 'cleaning',
+    moving: 'moving',
+    it: 'it',
+    elderly: 'elderly',
+    care: 'elderly',
+    help: 'elderly',
+    'уход': 'elderly',
+    'помощь': 'elderly',
+    garden: 'garden',
+    other: 'other',
+    'другое': 'other',
+  }
+  return aliases[raw] ?? 'other'
+}
+
+/** Первая строка без префикса «Название:», целиком. */
+export function taskListingTitle(description: string | null | undefined, fallback = 'Задание'): string {
+  const d = normalizeDesc(description ?? '')
+  const first = (d.split('\n')[0] ?? '').replace(/^Название:\s*/i, '').trim()
+  return first || fallback
+}
+
+/** Текст задания без служебных мета-строк. */
+export function cleanTaskUserDescription(description: string): string {
+  return normalizeDesc(description)
+    .replace(/^Название:\s*.+$/gim, '')
+    .replace(/^Категория:\s*.+$/gim, '')
+    .replace(/^Режим:\s*.+$/gim, '')
+    .replace(/^Город:\s*.+$/gim, '')
+    .replace(/^Адрес:\s*.+$/gim, '')
+    .replace(/^Дом:\s*.+$/gim, '')
+    .replace(/^Квартира:\s*.+$/gim, '')
+    .replace(/^Подъезд:\s*.+$/gim, '')
+    .replace(/^Этаж:\s*.+$/gim, '')
+    .replace(/^Домофон:\s*.+$/gim, '')
+    .replace(/^Когда:\s*.+$/gim, '')
+    .replace(/^Комментарий к адресу:\s*.+$/gim, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 export function parseTaskAssignmentMode(description: string): string | null {
-  const d = (description || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const d = normalizeDesc(description)
   let m = d.match(/\nРежим:\s*(\w+)/i)
   if (!m) m = d.match(/^Режим:\s*(\w+)/im)
   return m?.[1]?.toLowerCase() ?? null

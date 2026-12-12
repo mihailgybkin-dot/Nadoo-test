@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import i18n from '../i18n'
@@ -45,6 +45,7 @@ function parseHourlyRateFromDesc(description?: string): number {
 type RentalListing = RentalListingLike & {
   title: string
   description?: string
+  address?: string
   price_per_period: number
   primary_image_url?: string
   primaryImageUrl?: string
@@ -135,16 +136,18 @@ function listingFromRentalDeal(d: Deal, dealListings: Record<string, RentalListi
   const lid = (d.rental_listing_id ?? '').trim() || (d.id ?? '').trim()
   const cached = dealListings[lid] ?? dealListings[lid.toLowerCase()]
   const fromDeal = (d.listing_title ?? '').trim()
-  const dealDone = (d.status ?? '').trim().toLowerCase() === 'completed'
+  const dealStatus = (d.status ?? '').trim().toLowerCase()
+  const dealFinished = dealStatus === 'completed' || dealStatus === 'cancelled'
+  const finishedReason = dealStatus === 'cancelled' ? 'cancelled' : 'completed'
   const fromDealStatus = (d.listing_status ?? '').trim()
   const fromDealArchived = (d.listing_archived_reason ?? '').trim()
   if (cached?.id && (cached.title ?? '').trim() && cached.title !== dealTitle) {
-    // Сделка completed, а кэш ещё «open» (лента до архивации) — не теряем вкладку «Завершённые».
-    if (dealDone && (cached.listing_status ?? '').trim().toLowerCase() !== 'archived') {
+    // Сделка finished, а кэш ещё «open» (лента до архивации / reopen) — не теряем вкладку «Завершённые».
+    if (dealFinished && (cached.listing_status ?? '').trim().toLowerCase() !== 'archived') {
       return {
         ...cached,
         listing_status: fromDealStatus || 'archived',
-        archived_reason: fromDealArchived || 'completed',
+        archived_reason: fromDealArchived || finishedReason,
         owner_id: cached.owner_id || d.landlord_id,
       }
     }
@@ -160,11 +163,11 @@ function listingFromRentalDeal(d: Deal, dealListings: Record<string, RentalListi
     listing_status:
       cached?.listing_status ||
       fromDealStatus ||
-      (dealDone ? 'archived' : 'open'),
+      (dealFinished ? 'archived' : 'open'),
     archived_reason:
       cached?.archived_reason ||
       fromDealArchived ||
-      (dealDone ? 'completed' : undefined),
+      (dealFinished ? finishedReason : undefined),
     primary_image_url: cached?.primary_image_url || d.listing_primary_image_url,
     description: cached?.description,
     completed_at: d.completed_at || cached?.completed_at,
@@ -208,7 +211,7 @@ function rentalListingHref(r: RentalListing, d: Deal | null, _meId: string | nul
     return `/app/rentals/active/${d.id}`
   }
   if (d && (st === 'pending_escrow' || st === 'pending_payment')) {
-    return `/app/deals/${d.id}`
+    return `/app/rentals/active/${d.id}`
   }
   return `/app/rentals/${r.id}`
 }
@@ -323,6 +326,53 @@ export default function Rentals() {
     void loadAll()
   }, 5000, !!token && dataReady)
 
+  const pendingBookingIds = deals
+    .filter((d) => {
+      const st = (d.status ?? '').trim().toLowerCase()
+      return (st === 'pending_escrow' || st === 'pending_payment')
+        && !!meId
+        && (d.tenant_id ?? '').replace(/-/g, '').toLowerCase() === meId.replace(/-/g, '').toLowerCase()
+    })
+    .map((d) => d.id)
+    .join(',')
+  const sawPendingBooking = useRef(new Set<string>())
+  useEffect(() => {
+    if (!token || !pendingBookingIds) return
+    const ids = pendingBookingIds.split(',').filter(Boolean)
+    ids.forEach((id) => sawPendingBooking.current.add(id))
+    let stop = false
+    const pull = async () => {
+      for (const id of ids) {
+        try {
+          await api.post(`/v1/deals/${id}/deposit`, {})
+        } catch {
+          /* ещё не оплачено */
+        }
+      }
+      if (!stop) void loadAll()
+    }
+    void pull()
+    const timer = window.setInterval(() => void pull(), 4000)
+    return () => {
+      stop = true
+      window.clearInterval(timer)
+    }
+  }, [token, pendingBookingIds, loadAll])
+
+  useEffect(() => {
+    if (!meId) return
+    const me = meId.replace(/-/g, '').toLowerCase()
+    for (const d of deals) {
+      const tenant = (d.tenant_id ?? '').replace(/-/g, '').toLowerCase()
+      if (!tenant || tenant !== me) continue
+      if ((d.status ?? '').trim().toLowerCase() === 'active' && sawPendingBooking.current.has(d.id)) {
+        sawPendingBooking.current.delete(d.id)
+        setTab('active')
+        return
+      }
+    }
+  }, [deals, meId, navigate])
+
   const listingById = useMemo(() => {
     const m = new Map<string, RentalListing>()
     for (const r of [...mine, ...allOpen, ...hiddenMine, ...Object.values(dealListings)]) {
@@ -420,12 +470,11 @@ export default function Rentals() {
             hiddenMine.map((r) => (r.id ?? '').trim().toLowerCase()).filter(Boolean),
           )
           const fromDeals = deals
-            .filter(
-              (d) =>
-                userParticipatesInRentalDeal(d, meId) &&
-                !dealHiddenForUser(d, meId) &&
-                (d.status ?? '').trim().toLowerCase() === 'completed',
-            )
+            .filter((d) => {
+              if (!userParticipatesInRentalDeal(d, meId) || dealHiddenForUser(d, meId)) return false
+              const st = (d.status ?? '').trim().toLowerCase()
+              return st === 'completed' || st === 'cancelled'
+            })
             .filter((d) => {
               const lid = (d.rental_listing_id ?? '').trim().toLowerCase()
               return !lid || !hiddenIds.has(lid)
@@ -464,7 +513,7 @@ export default function Rentals() {
           if (tab === 'deleted') {
             return st === 'completed' || st === 'cancelled' || !!(d.completed_at ?? '').trim()
           }
-          return st === 'completed'
+          return st === 'completed' || st === 'cancelled'
         })
         if (mine.length > 0) {
           return Math.max(...mine.map((d) => completedMs(d)))
@@ -521,6 +570,20 @@ export default function Rentals() {
       await loadAll()
     } catch (e) {
       setCardDeleteError(e instanceof Error ? e.message : tr('rentals.deleteFail'))
+    } finally {
+      setCardDeleteBusyId(null)
+    }
+  }
+
+  const unpublishActiveListing = async (listingId: string) => {
+    if (!window.confirm(tr('rental.unpublishConfirm'))) return
+    setCardDeleteError(null)
+    setCardDeleteBusyId(listingId)
+    try {
+      await api.post(`/v1/rental-listings/${listingId}/unpublish`, {})
+      await loadAll()
+    } catch (e) {
+      setCardDeleteError(e instanceof Error ? e.message : tr('rental.unpublishFail'))
     } finally {
       setCardDeleteBusyId(null)
     }
@@ -634,60 +697,88 @@ export default function Rentals() {
               userParticipatesInRentalDeal(d, meId) &&
               ((d.status ?? '').trim().toLowerCase() === 'completed' || !!(d.completed_at ?? '').trim())
 
+            const canUnpublish =
+              tab === 'active' &&
+              Boolean(meId && eqUuid(r.owner_id, meId) && isWaitingForTenant(r, meId, deals))
+            const dailyRate = Number(r.price_per_period ?? 0)
+            const hourlyRate = parseHourlyRateFromDesc(r.description)
+
             return (
-              <article key={r.id} className="glass-panel glow-cyan rounded-card p-md flex flex-col gap-md">
-                <div className="flex justify-between items-start gap-md">
-                  <div className="flex gap-md min-w-0 flex-1">
-                    <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-outline-variant/30 bg-surface-container-highest flex items-center justify-center">
+              <article key={r.id} className="glass-panel glow-cyan rounded-card p-3 flex flex-col gap-2.5">
+                <div className="flex justify-between items-start gap-2.5">
+                  <div className="flex gap-2.5 min-w-0 flex-1">
+                    <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-outline-variant/30 bg-surface-container-highest flex items-center justify-center">
                       {preview ? (
                         <img src={preview} alt="" className="w-full h-full object-cover" />
                       ) : (
-                        <Icon name="vpn_key" size={28} className="text-secondary" />
+                        <Icon name="vpn_key" size={24} className="text-secondary" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="headline font-bold text-base text-on-surface line-clamp-2">{r.title}</h3>
+                      <h3 className="headline font-bold text-sm leading-snug text-on-surface line-clamp-2">{r.title}</h3>
                       {listingPublicBlurb(r.description) ? (
-                        <p className="text-xs text-on-surface-variant line-clamp-2 mt-1">{listingPublicBlurb(r.description)}</p>
+                        <p className="text-xs text-on-surface-variant line-clamp-1 mt-0.5">{listingPublicBlurb(r.description)}</p>
                       ) : null}
                     </div>
                   </div>
-                  {status ? (
+                  {canUnpublish ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(href)}
+                      className="bg-primary/20 text-primary font-bold text-xs px-3 py-1.5 rounded-lg shrink-0 active:scale-95 transition-all hover:bg-primary/30"
+                    >
+                      Подробнее
+                    </button>
+                  ) : status ? (
                     <Badge tone={status.tone}>{status.label}</Badge>
                   ) : (
                     <Badge tone={noDealBadge.tone}>{noDealBadge.label}</Badge>
                   )}
                 </div>
-                <div className="flex justify-between items-center pt-xs">
-                  <div className="flex flex-col">
+                <div className="flex justify-between items-center gap-2 pt-0.5">
+                  <div className="flex flex-col min-w-0">
                     <span className="text-[10px] text-on-surface-variant uppercase tracking-wider">
                       {tr('rental.price')}
                     </span>
-                    <span className="headline text-xl font-extrabold text-secondary">
-                      {(() => {
-                        const hourly = (d?.rental_period_mode ?? '').trim().toLowerCase() === 'hourly'
-                        const rate = hourly
-                          ? (parseHourlyRateFromDesc(r.description) || Number(r.price_per_period ?? 0))
-                          : Number(r.price_per_period ?? 0)
-                        const unit = hourly ? tr('rental.hourUnit') : tr('rental.dayUnit')
-                        return (
-                          <>
-                            {Number(rate).toLocaleString('ru-RU')} ₽
-                            <span className="text-on-surface-variant text-[10px] font-normal uppercase ml-1">
-                              /{unit}
-                            </span>
-                          </>
-                        )
-                      })()}
-                    </span>
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      <span className="headline text-lg font-extrabold text-secondary leading-tight">
+                        {dailyRate.toLocaleString('ru-RU')} ₽
+                        <span className="text-on-surface-variant text-[10px] font-normal uppercase ml-1">
+                          /{tr('rental.dayUnit')}
+                        </span>
+                      </span>
+                      {hourlyRate > 0 && (
+                        <span className="headline text-sm font-bold text-secondary/85 leading-tight">
+                          {hourlyRate.toLocaleString('ru-RU')} ₽
+                          <span className="text-on-surface-variant text-[10px] font-normal uppercase ml-1">
+                            /{tr('rental.hourUnit')}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(href)}
-                    className="bg-primary/20 text-primary font-bold text-xs px-lg py-sm rounded-lg active:scale-95 transition-all hover:bg-primary/30"
-                  >
-                    Подробнее
-                  </button>
+                  {canUnpublish ? (
+                    <button
+                      type="button"
+                      disabled={cardDeleteBusyId === r.id}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void unpublishActiveListing(r.id)
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-warning/15 border border-warning/30 text-warning text-[11px] font-bold uppercase tracking-wider shrink-0 active:scale-[0.98] disabled:opacity-60"
+                      aria-label={tr('rental.unpublish')}
+                    >
+                      {cardDeleteBusyId === r.id ? '…' : tr('rental.unpublish')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate(href)}
+                      className="bg-primary/20 text-primary font-bold text-xs px-3 py-1.5 rounded-lg shrink-0 active:scale-95 transition-all hover:bg-primary/30"
+                    >
+                      Подробнее
+                    </button>
+                  )}
                 </div>
 
                 {(showHandover || showDealHistory) && d && (
@@ -695,26 +786,10 @@ export default function Rentals() {
                     {showHandover && (
                       <>
                     <RentalCounterpartySection deal={d} meId={meId} listingId={r.id} variant="card" />
-                    <RentalHandoverPanel deal={d} meId={meId} onRefresh={loadAll} variant="card" />
+                    <RentalHandoverPanel deal={d} meId={meId} onRefresh={loadAll} variant="card" listingAddress={r.address} />
                       </>
                     )}
                     {showDealHistory && <DealHistoryPanel dealId={d.id} variant="card" />}
-                  </div>
-                )}
-
-                {tab === 'active' &&
-                  meId &&
-                  eqUuid(r.owner_id, meId) &&
-                  isWaitingForTenant(r, meId, deals) && (
-                  <div className="flex flex-wrap gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      disabled={cardDeleteBusyId === r.id}
-                      onClick={() => void deleteCompletedListing(r.id)}
-                      className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
-                    >
-                      {cardDeleteBusyId === r.id ? '…' : tr('common.delete')}
-                    </button>
                   </div>
                 )}
 
@@ -738,6 +813,21 @@ export default function Rentals() {
                       className="px-3 py-2 rounded-lg bg-danger/15 border border-danger/30 text-danger text-[11px] font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                     >
                       {cardDeleteBusyId === r.id ? '…' : tr('common.delete')}
+                    </button>
+                  </div>
+                )}
+
+                {tab === 'deleted' && meId && eqUuid(r.owner_id, meId) && (
+                  <div className="flex flex-wrap gap-2 pt-1 justify-end" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      disabled={cardDeleteBusyId === r.id}
+                      onClick={() => void deleteCompletedListing(r.id)}
+                      className="w-10 h-10 rounded-lg bg-danger/15 border border-danger/30 text-danger flex items-center justify-center active:scale-[0.98] disabled:opacity-60"
+                      aria-label={tr('common.delete')}
+                      title={tr('common.delete')}
+                    >
+                      {cardDeleteBusyId === r.id ? '…' : <Icon name="delete" size={20} />}
                     </button>
                   </div>
                 )}

@@ -127,6 +127,8 @@ const ru = {
     emptyDeleted: 'Нет удалённых объявлений.',
     deleteConfirm: 'Удалить из списка? Карточка исчезнет из «Завершённых».',
     deleteFail: 'Не удалось удалить объявление',
+    unpublishConfirm: 'Снять объявление аренды с публикации? Оно исчезнет из каталога.',
+    unpublishFail: 'Не удалось снять с публикации',
     dealTitle: 'Аренда по сделке',
   },
   chats: {
@@ -150,6 +152,10 @@ const ru = {
   },
   profile: {
     loadFail: 'Не удалось загрузить профиль. Проверьте интернет и попробуйте снова.',
+    publicInfoTitle: 'Профиль участника',
+    publicReviewsTitle: 'Отзывы',
+    tapForReviews: 'Нажмите, чтобы посмотреть отзывы',
+    userFallback: 'Участник',
     loadingShort: 'Загружаем…',
     changeAvatar: 'Сменить аватар',
     balance: 'Баланс',
@@ -165,6 +171,13 @@ const ru = {
     dobTitle: 'Дата рождения',
     dobHint: 'Укажите дату — для пользователей младше 18 лет доступны персонаж и магазин «Надо маркет».',
     accountSettings: 'Настройки аккаунта',
+    disciplineTitle: 'Дисциплина',
+    disciplineTasks: 'Задания',
+    disciplineRentals: 'Аренда',
+    disciplineOk: 'Ограничений нет',
+    disciplineBlockedUntil: 'Ограничение до {{date}}',
+    disciplineHint:
+      'Подтверждённые нарушения за календарный месяц (МСК). После 3 — блок на 7 суток. Аренда: шкала готова, начисления пока не ведутся.',
     mySettings: 'Мои настройки',
     settingsHint: 'Имя и пароль. Героя и монету меняй в блоке «Игра и персонаж».',
     settingsFirstName: 'Имя',

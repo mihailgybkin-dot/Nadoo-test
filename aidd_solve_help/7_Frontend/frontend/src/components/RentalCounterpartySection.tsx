@@ -10,6 +10,7 @@ import {
   ProfileRatingInline,
   profileFullName,
 } from './PublicUserMini'
+import { PublicUserInfoModal } from './PublicUserInfoModal'
 import type { RentalHandoverDeal } from './RentalHandoverPanel'
 
 function normUuid(s: string | null | undefined): string {
@@ -30,7 +31,7 @@ type Props = {
   variant?: 'card' | 'page'
 }
 
-/** Карточка второй стороны сделки (как блок арендодателя на странице объявления) + чат с бейджем. */
+/** Карточка второй стороны сделки + чат с бейджем. Профиль/отзывы — по тапу на блок. */
 export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp, variant = 'card' }: Props) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -43,6 +44,7 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
   const { chatId, unread, refresh } = useRentalChatUnread(listingId, show)
 
   const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [infoOpen, setInfoOpen] = useState(false)
 
   useEffect(() => {
     if (!peerId) {
@@ -61,7 +63,6 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
   if (!show || !peerId) return null
 
   const roleLabel = iAmLandlord ? t('rental.tenant') : t('rental.landlord')
-  const subtitle = iAmLandlord ? t('rental.tenantBooked') : t('rental.ownerOfListing')
   const chatLabel = iAmLandlord ? t('rental.chatWithTenant') : t('rental.chatWithLandlord')
 
   const fallbackProfile: UserProfile = {
@@ -95,38 +96,21 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
     >
       <div className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">{roleLabel}</div>
 
-      <div className="flex items-center justify-between gap-3 min-w-0">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <PublicUserAvatar profile={p} userId={peerId} />
-          <div className="min-w-0 flex-1">
-            <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">{name}</div>
-            <div className="font-label-sm text-[11px] text-on-surface-variant flex items-center gap-1 mt-0.5">
-              <Icon name="task_alt" size={14} className="text-secondary shrink-0" />
-              <span className="truncate">{subtitle}</span>
-            </div>
-            <div className="mt-1">
-              <ProfileRatingInline avg={p.rating_avg} count={p.rating_count} />
-            </div>
+      <button
+        type="button"
+        onClick={() => setInfoOpen(true)}
+        className="flex items-center gap-3 min-w-0 w-full text-left rounded-xl hover:bg-white/[0.03] active:scale-[0.99] transition-all p-1 -m-1"
+      >
+        <PublicUserAvatar profile={p} userId={peerId} />
+        <div className="min-w-0 flex-1">
+          <div className="font-body-lg text-body-lg text-on-surface font-semibold truncate">{name}</div>
+          <div className="mt-1">
+            <ProfileRatingInline avg={p.rating_avg} count={p.rating_count} />
           </div>
+          <p className="text-[10px] text-secondary mt-1 font-semibold">{t('profile.tapForReviews')}</p>
         </div>
-
-        <button
-          type="button"
-          aria-label={chatLabel}
-          onClick={(e) => {
-            e.stopPropagation()
-            void openChat()
-          }}
-          className="relative shrink-0 w-10 h-10 rounded-full bg-surface-container-highest/30 border border-outline-variant/30 hover:bg-surface-container-highest transition-colors flex items-center justify-center text-on-surface"
-        >
-          <span className="material-symbols-outlined text-[20px]">chat_bubble</span>
-          {unread > 0 ? (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-surface">
-              {unread > 99 ? '99+' : unread}
-            </span>
-          ) : null}
-        </button>
-      </div>
+        <Icon name="chevron_right" size={20} className="text-on-surface-variant/50 shrink-0" />
+      </button>
 
       <button
         type="button"
@@ -144,6 +128,13 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
           </span>
         ) : null}
       </button>
+
+      <PublicUserInfoModal
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        userId={peerId}
+        roleLabel={roleLabel}
+      />
     </section>
   )
 }

@@ -51,27 +51,9 @@ function makeCircleIcon(fill: string, stroke = 'white', strokeW = 3, r = 11, siz
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-/** Маркер задания — логотип Надлика (без «лапок»/чужих торговых знаков). */
-function makeNadlikTaskIcon(size = 32): string {
-  const c = size / 2
-  const r = size / 2 - 1
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <defs>
-      <radialGradient id="nadlikPin" cx="35%" cy="30%" r="65%">
-        <stop offset="0%" stop-color="#ffb8f8"/>
-        <stop offset="55%" stop-color="#ff51fa"/>
-        <stop offset="100%" stop-color="#a818c8"/>
-      </radialGradient>
-    </defs>
-    <circle cx="${c}" cy="${c}" r="${r}" fill="url(#nadlikPin)" stroke="#fff" stroke-width="2.5"/>
-    <text x="${c}" y="${c + size * 0.12}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${Math.round(size * 0.42)}" font-weight="800" fill="#fff">N</text>
-  </svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
 function makeUserIcon(size = 28): string {
   const c = size / 2
-  const fill = NADOO.mint
+  const fill = NADOO.forest
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
     <circle cx="${c}" cy="${c}" r="${size / 2 - 1}" fill="${fill}" stroke="white" stroke-width="3" opacity="0.25"/>
     <circle cx="${c}" cy="${c}" r="6" fill="${fill}" stroke="white" stroke-width="2.5"/>
@@ -80,9 +62,9 @@ function makeUserIcon(size = 28): string {
 }
 
 const ICONS: Record<string, string> = {
-  rental: makeCircleIcon(NADOO.mapRental),     // аренда — как в макете карты
-  task:   makeNadlikTaskIcon(),                // задание — логотип Надлика
-  user:   makeUserIcon(),                      // пульсирующий — геолокация
+  rental: makeCircleIcon(NADOO.mapRental), // аренда — бирюза флагмана
+  task:   makeCircleIcon(NADOO.violet),    // задание — такая же точка, другой цвет
+  user:   makeUserIcon(),                  // геолокация пользователя
 }
 const ICON_SIZE = 28
 const PHOTO_ICON_SIZE = 44

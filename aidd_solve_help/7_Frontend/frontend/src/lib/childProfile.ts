@@ -1,15 +1,17 @@
 /** Иконки героев и монет (семейный / детский кабинет). */
 
+import { staticAssetPath } from './staticAssets'
+
 export const HERO_IMG: Record<string, string> = {
-  fox: '/heroes/fox.png',
-  bear: '/heroes/bear.png',
-  eagle: '/heroes/eagle.png',
+  fox: staticAssetPath('/heroes/fox.png'),
+  bear: staticAssetPath('/heroes/bear.png'),
+  eagle: staticAssetPath('/heroes/eagle.png'),
 }
 
 export const COIN_IMG: Record<string, string> = {
-  nadlik: '/coins/nadlik.png',
-  nadocoin: '/coins/nadocoin.png',
-  nador: '/coins/nador.png',
+  nadlik: staticAssetPath('/coins/nadlik.png'),
+  nadocoin: staticAssetPath('/coins/nadocoin.png'),
+  nador: staticAssetPath('/coins/nador.png'),
 }
 
 export type MeProfile = {
@@ -60,12 +62,18 @@ export function isChildUserProfile(p: MeProfile | null | undefined): boolean {
   return !!(p.child_public_id?.trim() && isChildAgeFromDob(p.date_of_birth))
 }
 
-/** Шаги онбординга ребёнка (родитель + герой + монетка + карта выплаты). */
+/** Шаги онбординга ребёнка (родитель + герой + монетка). Карта выплаты — опционально. */
 export function isChildOnboardingStepsDone(p: MeProfile | null | undefined): boolean {
   if (!p) return false
   if (!isChildUserProfile(p)) return true
-  const card = !!(p.wallet_card_last4?.trim() || p.child_payout_bound)
-  return !!(p.parent_id?.trim() && p.child_mascot?.trim() && p.preferred_coin?.trim() && card)
+  return !!(p.parent_id?.trim() && p.child_mascot?.trim() && p.preferred_coin?.trim())
+}
+
+/** Куда вести ребёнка после логина/регистрации: сразу в кабинет, если онбординг уже пройден. */
+export function childLandingPath(p: MeProfile | null | undefined): string {
+  if (!p) return '/app/child/onboarding'
+  if (p.child_onboarding_complete || isChildOnboardingStepsDone(p)) return '/app/child'
+  return '/app/child/onboarding'
 }
 
 /** @deprecated используйте isChildAgeFromDob (порог унифицирован до 14 лет). */

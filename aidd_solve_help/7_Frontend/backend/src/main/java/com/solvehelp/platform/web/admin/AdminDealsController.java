@@ -1,7 +1,10 @@
 package com.solvehelp.platform.web.admin;
 
+import com.solvehelp.platform.domain.Deal;
+import com.solvehelp.platform.repository.DealRepository;
 import com.solvehelp.platform.service.AdminDealsService;
 import com.solvehelp.platform.service.DepositPenaltyService;
+import com.solvehelp.platform.service.HandoverActEmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -9,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,6 +24,8 @@ public class AdminDealsController {
 
     private final AdminDealsService adminDealsService;
     private final DepositPenaltyService depositPenaltyService;
+    private final DealRepository dealRepository;
+    private final HandoverActEmailService handoverActEmailService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
@@ -95,6 +101,29 @@ public class AdminDealsController {
     @GetMapping("/{id}/deposit-claims")
     public ResponseEntity<?> listDepositClaims(@PathVariable UUID id) {
         return ResponseEntity.ok(Map.of("claims", depositPenaltyService.listForAdmin(id)));
+    }
+
+    /** Принудительно пересобрать и разослать PDF актов текущим шаблоном. */
+    @PostMapping("/{id}/resend-acts")
+    public ResponseEntity<Map<String, Object>> resendActs(@AuthenticationPrincipal UUID adminId,
+                                                          @PathVariable UUID id) {
+        if (adminId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        Deal deal = dealRepository.findById(id).orElse(null);
+        if (deal == null) {
+            return ResponseEntity.notFound().build();
+        }
+        handoverActEmailService.sendHandoverAct(deal);
+        if ("completed".equals(deal.getStatus()) || deal.getCompletedAt() != null) {
+            handoverActEmailService.sendReturnAct(deal);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        r.put("deal_id", id.toString());
+        r.put("handover", true);
+        r.put("return_act", "completed".equals(deal.getStatus()) || deal.getCompletedAt() != null);
+        return ResponseEntity.ok(r);
     }
 
     /**

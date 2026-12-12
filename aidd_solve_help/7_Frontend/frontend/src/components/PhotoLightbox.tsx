@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
 
@@ -10,11 +10,18 @@ type Props = {
   onIndexChange: (index: number) => void
 }
 
+/** Полноэкранный просмотр: тяни пальцем/мышью — кадр едет за жестом. */
 export function PhotoLightbox({ urls, index, alt = 'Фото', onClose, onIndexChange }: Props) {
   const safeIndex = Math.min(Math.max(0, index), Math.max(0, urls.length - 1))
   const hasPrev = safeIndex > 0
   const hasNext = safeIndex < urls.length - 1
-  const currentUrl = urls[safeIndex]
+  const count = urls.length
+
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const [dragPx, setDragPx] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const startRef = useRef<{ x: number; y: number; width: number; pointerId: number } | null>(null)
+  const axisRef = useRef<'h' | 'v' | null>(null)
 
   const goPrev = useCallback(() => {
     if (hasPrev) onIndexChange(safeIndex - 1)
@@ -39,9 +46,85 @@ export function PhotoLightbox({ urls, index, alt = 'Фото', onClose, onIndexC
     }
   }, [onClose, goPrev, goNext])
 
-  if (!currentUrl) return null
+  useEffect(() => {
+    if (!dragging) setDragPx(0)
+  }, [safeIndex, dragging])
 
-  const src = mediaSrcForDisplay(currentUrl) ?? currentUrl
+  const finishDrag = (clientX: number) => {
+    const start = startRef.current
+    startRef.current = null
+    const axis = axisRef.current
+    axisRef.current = null
+    setDragging(false)
+    if (!start || axis !== 'h' || count <= 1) {
+      setDragPx(0)
+      return
+    }
+    const dx = clientX - start.x
+    const threshold = Math.min(120, Math.max(1, start.width) * 0.2)
+    let next = safeIndex
+    if (dx < -threshold && hasNext) next = safeIndex + 1
+    else if (dx > threshold && hasPrev) next = safeIndex - 1
+    setDragPx(0)
+    if (next !== safeIndex) onIndexChange(next)
+  }
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (count <= 1) return
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    const target = e.target as HTMLElement | null
+    if (target?.closest('button')) return
+    const width = viewportRef.current?.clientWidth ?? 1
+    startRef.current = { x: e.clientX, y: e.clientY, width, pointerId: e.pointerId }
+    axisRef.current = null
+    setDragPx(0)
+    setDragging(true)
+    try {
+      viewportRef.current?.setPointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const start = startRef.current
+    if (!start || start.pointerId !== e.pointerId) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (!axisRef.current) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      axisRef.current = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v'
+      if (axisRef.current === 'v') {
+        startRef.current = null
+        setDragging(false)
+        setDragPx(0)
+        try {
+          viewportRef.current?.releasePointerCapture(e.pointerId)
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+    }
+    if (axisRef.current !== 'h') return
+    e.preventDefault()
+    let o = dx
+    if (!hasPrev && o > 0) o *= 0.32
+    if (!hasNext && o < 0) o *= 0.32
+    setDragPx(o)
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (!startRef.current || startRef.current.pointerId !== e.pointerId) return
+    finishDrag(e.clientX)
+    try {
+      viewportRef.current?.releasePointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (!urls[safeIndex] && count === 0) return null
 
   return createPortal(
     <div
@@ -69,8 +152,16 @@ export function PhotoLightbox({ urls, index, alt = 'Фото', onClose, onIndexC
       </div>
 
       <div
-        className="relative flex flex-1 items-center justify-center px-2 min-h-0"
+        ref={viewportRef}
+        className={`relative flex flex-1 items-center justify-center min-h-0 overflow-hidden ${
+          count > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
+        style={{ touchAction: 'pan-y' }}
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
       >
         {hasPrev && (
           <button
@@ -82,12 +173,25 @@ export function PhotoLightbox({ urls, index, alt = 'Фото', onClose, onIndexC
             ‹
           </button>
         )}
-        <img
-          src={src}
-          alt={`${alt} ${safeIndex + 1}`}
-          className="max-h-[calc(100dvh-8rem)] max-w-full object-contain select-none"
-          draggable={false}
-        />
+        <div
+          className="flex h-full w-full items-center"
+          style={{
+            transform: `translate3d(calc(${-safeIndex * 100}% + ${dragPx}px), 0, 0)`,
+            transition: dragging ? 'none' : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
+          }}
+        >
+          {urls.map((u, i) => (
+            <div key={`${u}-${i}`} className="flex h-full w-full shrink-0 grow-0 basis-full items-center justify-center px-2">
+              <img
+                src={mediaSrcForDisplay(u) ?? u}
+                alt={`${alt} ${i + 1}`}
+                className="max-h-[calc(100dvh-8rem)] max-w-full object-contain select-none pointer-events-none"
+                draggable={false}
+              />
+            </div>
+          ))}
+        </div>
         {hasNext && (
           <button
             type="button"

@@ -96,7 +96,17 @@ public class PaygineEscrowWebhookService {
         String paymentId = !PaygineXml.child(doc, "order_id").isBlank()
                 ? PaygineXml.child(doc, "order_id")
                 : e.getExternalPaymentId();
-        String holdStatus = "AUTHORIZED".equalsIgnoreCase(orderState) ? "authorized" : "held";
+        // Debit/AUTHORIZE → только холд на карте (authorized). Complete/Purchase → деньги в Кубышке (held).
+        // Пустой order_state после 3DS раньше давал held → SDPayOut 245 без SDComplete.
+        String opType = PaygineXml.child(doc, "type");
+        String typeUp = opType == null ? "" : opType.trim().toUpperCase(Locale.ROOT);
+        boolean authorizeOp = typeUp.contains("AUTHORIZE") && !typeUp.contains("COMPLETE");
+        String holdStatus;
+        if ("AUTHORIZED".equalsIgnoreCase(orderState) || authorizeOp) {
+            holdStatus = "authorized";
+        } else {
+            holdStatus = "held";
+        }
         escrowPaymentService.onHoldSucceeded(e.getDealId(), paymentId, holdStatus);
         // Второй платёж (залог на акте) по тому же sd_ref.
         escrowPaymentService.markDepositPaidIfPending(e.getDealId());

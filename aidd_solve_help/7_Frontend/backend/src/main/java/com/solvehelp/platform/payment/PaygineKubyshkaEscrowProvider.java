@@ -288,13 +288,74 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
      * Anna 23.11: Register → SDPayInDebit(token) → AUTHORIZED.
      * Anna 24.11: action=pay — без платёжной формы. url/failurl на Register не ставим (ломают silent).
      * Карта только из ЛК (token/parent); полный PAN не выдумываем.
+     * При HTML/протухшем token — remint + новый Register (как на залоге), старый order не долбим.
      */
     private Optional<HoldResult> tryBoundCardDebit(UUID dealId, UUID payerUserId, BigDecimal amountRub,
                                                     String description, String sdRef,
                                                     String returnUrl, String failUrl,
                                                     CardPaymentsService.SavedPaygineCharge saved) {
+        // Пакет Anna 19.11 (стенд 9778): после Register — QA-sim AUTHORIZED без ACS Debit.
+        // Префикс sim* — иначе на осмотре уходит SDComplete по REGISTERED → 132/109 Invalid signature.
+        if (properties.paygineTestCardHoldSimulateAllowed()) {
+            Optional<PaygineKubyshkaClient.RegisteredOrder> registered = client.register(
+                    amountRub, description, dealId.toString() + "-s", null, null, sdRef, true, true,
+                    payerContact(payerUserId));
+            if (registered.isEmpty()) {
+                log.warn("Paygine Debit Register failed deal {}: {}", dealId, client.lastError());
+                failReason(client.lastError());
+                return Optional.empty();
+            }
+            String orderId = registered.get().orderId();
+            String simId = orderId.regionMatches(true, 0, "sim", 0, 3) ? orderId : ("sim" + orderId);
+            persistEscrowOrderId(dealId, simId, sdRef);
+            log.warn("Paygine TEST simulate card hold deal {} order {} last4={} (test API, no browser Debit)",
+                    dealId, simId, saved.last4());
+            return Optional.of(new HoldResult(simId, null, "authorized", sdRef));
+        }
+
+        CardPaymentsService.SavedPaygineCharge charge = saved;
+        // Anna 11.12.2026: cof_ind=MITR не передаём.
+        Optional<HoldResult> first = boundCardDebitOnce(
+                dealId, payerUserId, amountRub, description, sdRef, charge, dealId + "-s",
+                returnUrl, failUrl, null);
+        if (first.isPresent()) {
+            return first;
+        }
+        String failCode = client.lastErrorCode() != null ? client.lastErrorCode() : "";
+        if ("html".equals(failCode) || "debit".equals(failCode) || isBrowserPayPageErr()) {
+            Optional<CardPaymentsService.SavedPaygineCharge> reminted =
+                    cardPaymentsService.remintPaygineChargeCard(payerUserId);
+            if (reminted.isPresent() && reminted.get().canCharge()) {
+                charge = reminted.get();
+                client.resetTunnelCooldown();
+                String retryRef = dealId + "-sr-" + Long.toHexString(System.currentTimeMillis());
+                log.warn("Paygine booking Debit retry after remint deal {} last4={}", dealId, charge.last4());
+                Optional<HoldResult> retry = boundCardDebitOnce(
+                        dealId, payerUserId, amountRub, description, sdRef, charge, retryRef,
+                        returnUrl, failUrl, null);
+                if (retry.isPresent()) {
+                    return retry;
+                }
+            }
+        }
+        String err = client.lastError() != null ? client.lastError() : "";
+        String errCode = client.lastErrorCode() != null ? client.lastErrorCode() : "";
+        log.warn("Paygine saved-card Debit failed deal {} last4={} code={} err={} (no browser)",
+                dealId, charge.last4(), errCode, err);
+        failReason(err.isBlank()
+                ? "Не удалось списать с привязанной карты. Повторите через минуту."
+                : err);
+        return Optional.empty();
+    }
+
+    /** Один цикл Register → SDPayInDebit(token) для холда брони. */
+    private Optional<HoldResult> boundCardDebitOnce(UUID dealId, UUID payerUserId, BigDecimal amountRub,
+                                                    String description, String sdRef,
+                                                    CardPaymentsService.SavedPaygineCharge charge,
+                                                    String reference, String returnUrl, String failUrl,
+                                                    String cofInd) {
         Optional<PaygineKubyshkaClient.RegisteredOrder> registered = client.register(
-                amountRub, description, dealId.toString() + "-s", null, null, sdRef, true, true,
+                amountRub, description, reference, null, null, sdRef, true, true,
                 payerContact(payerUserId));
         if (registered.isEmpty()) {
             log.warn("Paygine Debit Register failed deal {}: {}", dealId, client.lastError());
@@ -302,33 +363,82 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             return Optional.empty();
         }
         String orderId = registered.get().orderId();
-        // Пакет Anna 19.11 (стенд 9778): после Register — QA-sim AUTHORIZED без ACS Debit.
-        // Префикс sim* — иначе на осмотре уходит SDComplete по REGISTERED → 132/109 Invalid signature.
-        // Реальное списание — на осмотре (отдельный order залога Debit→Complete / period+deposit).
-        if (properties.paygineTestCardHoldSimulateAllowed()) {
-            String simId = orderId.regionMatches(true, 0, "sim", 0, 3) ? orderId : ("sim" + orderId);
-            persistEscrowOrderId(dealId, simId, sdRef);
-            log.warn("Paygine TEST simulate card hold deal {} order {} last4={} (test API, no browser Debit)",
-                    dealId, simId, saved.last4());
-            return Optional.of(new HoldResult(simId, null, "authorized", sdRef));
-        }
         persistEscrowOrderId(dealId, orderId, sdRef);
         Optional<PaygineKubyshkaClient.PayInChargeResult> charged = client.debitWithSavedCard(
-                orderId, sdRef, null, saved.token(), saved.testPan(), saved.parentOrderId(),
-                registered.get().apiBase(), registered.get().signKind());
+                orderId, sdRef, null, charge.token(), charge.testPan(), charge.parentOrderId(),
+                registered.get().apiBase(), registered.get().signKind(), cofInd);
+        log.info("Paygine booking Debit deal {} order {} cof_ind={} paid={} redirect={} code={}",
+                dealId, orderId, cofInd, charged.map(PaygineKubyshkaClient.PayInChargeResult::paid).orElse(false),
+                charged.map(PaygineKubyshkaClient.PayInChargeResult::redirectUrl).orElse(null),
+                client.lastErrorCode());
         if (charged.isPresent() && charged.get().paid()) {
             log.info("Paygine createHold Debit authorized (action=pay) deal {} order {} last4={}",
-                    dealId, orderId, saved.last4());
+                    dealId, orderId, charge.last4());
             return Optional.of(new HoldResult(orderId, null, "authorized", sdRef));
         }
-        String err = client.lastError() != null ? client.lastError() : "";
-        String errCode = client.lastErrorCode() != null ? client.lastErrorCode() : "";
-        log.warn("Paygine saved-card Debit failed deal {} order {} last4={} code={} err={} (no browser)",
-                dealId, orderId, saved.last4(), errCode, err);
-        failReason(err.isBlank()
-                ? "Не удалось списать с привязанной карты. Повторите через минуту."
-                : err);
+        boolean bankRedirect = charged.isPresent()
+                && charged.get().redirectUrl() != null
+                && !charged.get().redirectUrl().isBlank();
+        String tok = charge.token();
+        boolean needsAcs = tok != null && !tok.isBlank() && client.lastResponseNeedsBoundCardAcs();
+        // Тихий Register без url: после 3DS у банка нет кнопки «вернуться на сайт».
+        // Новый заказ уже с url/failurl, страница — SDPayInDebit с token (не пустая pan/cvc-форма).
+        if (bankRedirect || needsAcs) {
+            Optional<HoldResult> withReturn = openBoundCardBrowserHold(
+                    dealId, payerUserId, amountRub, description, sdRef, charge, reference, returnUrl, failUrl);
+            if (withReturn.isPresent()) {
+                return withReturn;
+            }
+        }
+        if (bankRedirect) {
+            log.info("Paygine createHold Debit ACS redirect deal {} order {} last4={}",
+                    dealId, orderId, charge.last4());
+            return Optional.of(new HoldResult(orderId, charged.get().redirectUrl().trim(), "pending", sdRef));
+        }
+        if (needsAcs) {
+            String acsPage = client.debitBoundCardPageUrl(
+                    orderId, tok, registered.get().apiBase(), registered.get().signKind());
+            if (acsPage != null && !acsPage.isBlank()) {
+                log.info("Paygine createHold Debit needs 3DS deal {} order {} last4={}",
+                        dealId, orderId, charge.last4());
+                return Optional.of(new HoldResult(orderId, acsPage, "pending", sdRef));
+            }
+        }
+        log.warn("Paygine saved-card Debit attempt failed deal {} order {} last4={} code={} err={}",
+                dealId, orderId, charge.last4(), client.lastErrorCode(), client.lastError());
         return Optional.empty();
+    }
+
+    /**
+     * 3DS по привязанной карте с возвратом в приложение.
+     * Тихий Register остаётся без url (иначе шлюз не списывает). Этот заказ — только для браузера.
+     */
+    private Optional<HoldResult> openBoundCardBrowserHold(UUID dealId, UUID payerUserId, BigDecimal amountRub,
+                                                          String description, String sdRef,
+                                                          CardPaymentsService.SavedPaygineCharge charge,
+                                                          String reference, String returnUrl, String failUrl) {
+        String tok = charge == null ? null : charge.token();
+        if (returnUrl == null || returnUrl.isBlank() || tok == null || tok.isBlank()) {
+            return Optional.empty();
+        }
+        String fail = failUrl == null || failUrl.isBlank() ? returnUrl : failUrl;
+        String ref = (reference == null || reference.isBlank() ? dealId.toString() : reference) + "b";
+        Optional<PaygineKubyshkaClient.RegisteredOrder> registered = client.register(
+                amountRub, description, ref, returnUrl, fail, sdRef, true, false,
+                payerContact(payerUserId));
+        if (registered.isEmpty()) {
+            log.warn("Paygine 3DS return Register failed deal {}: {}", dealId, client.lastError());
+            return Optional.empty();
+        }
+        String orderId = registered.get().orderId();
+        persistEscrowOrderId(dealId, orderId, sdRef);
+        String acsPage = client.debitBoundCardPageUrl(
+                orderId, tok, registered.get().apiBase(), registered.get().signKind());
+        if (acsPage == null || acsPage.isBlank()) {
+            return Optional.empty();
+        }
+        log.info("Paygine 3DS with return url deal {} order {} last4={}", dealId, orderId, charge.last4());
+        return Optional.of(new HoldResult(orderId, acsPage, "pending", sdRef));
     }
 
     private void persistEscrowOrderId(UUID dealId, String orderId, String sdRef) {
@@ -346,7 +456,8 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
 
     /**
      * Дожим холда периода (SDComplete) перед выплатой арендодателю.
-     * Для СБП / уже held — no-op.
+     * Для СБП / уже COMPLETED в B2P — no-op.
+     * Чинит ложный {@code held} после webhook AUTHORIZE без Complete (деньги ещё не в Кубышке).
      */
     public boolean completeAuthorizedHold(UUID dealId) {
         synchronized (lockFor(dealId)) {
@@ -354,7 +465,8 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             if (escrow == null) {
                 return true;
             }
-            if (!"authorized".equalsIgnoreCase(escrow.getStatus())) {
+            String local = escrow.getStatus() == null ? "" : escrow.getStatus().trim().toLowerCase(java.util.Locale.ROOT);
+            if (!"authorized".equals(local) && !"held".equals(local) && !"pending_payment".equals(local)) {
                 return true;
             }
             if (isStubMode()) {
@@ -371,18 +483,42 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             }
             // QA sim*-холд (в т.ч. sim16134969): Complete не вызываем — иначе 132/109.
             if (isSimulatedOrderId(orderId)) {
+                if ("held".equals(local)) {
+                    return true;
+                }
                 log.warn("Paygine TEST skip SDComplete deal {} order {} (sim hold; materialize on arrival)",
                         dealId, orderId);
                 failReason("simulated_hold_needs_payin");
                 return false;
             }
+            Optional<PaygineKubyshkaClient.OrderInfo> before = client.fetchOrder(orderId);
+            String beforeSt = before.map(PaygineKubyshkaClient.OrderInfo::state).orElse("");
+            String beforeUp = beforeSt == null ? "" : beforeSt.trim().toUpperCase(java.util.Locale.ROOT);
+            boolean alreadyCompleted = beforeUp.contains("COMPLETED") || "P2P_COMPLETED".equals(beforeUp);
+            boolean stillAuthorized = beforeUp.contains("AUTHORIZ");
+            // Ложный held / pending без AUTHORIZED в B2P — Complete не нужен.
+            if ("held".equals(local) && !stillAuthorized) {
+                return true;
+            }
+            if (alreadyCompleted) {
+                if (!"held".equals(local)) {
+                    escrow.setStatus("held");
+                    if (escrow.getHeldAt() == null) {
+                        escrow.setHeldAt(Instant.now());
+                    }
+                    dealEscrowRepository.save(escrow);
+                }
+                return true;
+            }
+            if (!stillAuthorized && !"authorized".equals(local)) {
+                return true;
+            }
             Optional<String> op = client.complete(orderId, sdRef, escrow.getAmountRub());
             if (op.isEmpty()) {
-                // Уже COMPLETED в B2P (браузерный Debit / повтор) — считаем холд дожатым.
                 Optional<PaygineKubyshkaClient.OrderInfo> live = client.fetchOrder(orderId);
                 String st = live.map(PaygineKubyshkaClient.OrderInfo::state).orElse("");
                 String stUp = st == null ? "" : st.trim().toUpperCase(java.util.Locale.ROOT);
-                boolean alreadyCompleted = stUp.contains("COMPLETED") || "APPROVED".equals(stUp);
+                alreadyCompleted = stUp.contains("COMPLETED") || "P2P_COMPLETED".equals(stUp);
                 if (alreadyCompleted) {
                     log.info("Paygine SDComplete skip deal {} order {} already state={}",
                             dealId, orderId, st);
@@ -412,7 +548,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
                 escrow.setHeldAt(Instant.now());
             }
             dealEscrowRepository.save(escrow);
-            log.info("Paygine SDComplete deal {} order {} → held", dealId, orderId);
+            log.info("Paygine SDComplete deal {} order {} → held (was local={})", dealId, orderId, local);
             return true;
         }
     }
@@ -768,8 +904,9 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
         log.info("Paygine top-up Debit→Complete start deal {} order {} last4={} amount {}",
                 dealId, orderId, raw.last4(), amountRub);
         CardPaymentsService.SavedPaygineCharge charge = raw;
+        // Anna 11.12.2026: cof_ind=MITR не передаём.
         if (finishAnnaDebitComplete(orderId, sdRef, amountRub, charge,
-                order.get().apiBase(), order.get().signKind())) {
+                order.get().apiBase(), order.get().signKind(), null)) {
             log.info("Paygine top-up Debit→Complete deal {} last4={} amount {} order {}",
                     dealId, charge.last4(), amountRub, orderId);
             return Optional.of(new PiggyChargeResult(true, orderId, null, null, null));
@@ -818,6 +955,41 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
                     dealId, charge.last4(), orderId);
             return Optional.of(new PiggyChargeResult(true, orderId, null, null, null));
         }
+        if (client.looksLikeInsufficientFunds()) {
+            log.warn("Paygine top-up insufficient funds deal {} last4={} err={}",
+                    dealId, charge.last4(), client.lastError());
+            failReason("insufficient_funds");
+            return Optional.empty();
+        }
+        // Залог: если банк просит 3DS, открываем Debit с token и возвратом в бронь.
+        // Пустую pan/cvc-форму не отдаём. Продление остаётся тихим.
+        if (referenceSuffix != null && "dep".equalsIgnoreCase(referenceSuffix.trim())
+                && returnUrl != null && !returnUrl.isBlank()
+                && charge.token() != null && !charge.token().isBlank()
+                && client.lastResponseNeedsBoundCardAcs()) {
+            String browserRef = dealId + "-depacs-" + Long.toHexString(System.currentTimeMillis());
+            Optional<PaygineKubyshkaClient.RegisteredOrder> browser = client.register(
+                    amountRub, regDesc, browserRef, returnUrl, failUrl, sdRef, true, false,
+                    payerContact(payerUserId));
+            if (browser.isPresent()) {
+                String browserId = browser.get().orderId();
+                if (onOrderRegistered != null) {
+                    try {
+                        onOrderRegistered.accept(browserId);
+                    } catch (RuntimeException ex) {
+                        log.warn("Paygine deposit ACS onOrderRegistered failed deal {} order {}: {}",
+                                dealId, browserId, ex.getMessage());
+                    }
+                }
+                String acs = client.debitBoundCardPageUrl(
+                        browserId, charge.token(), browser.get().apiBase(), browser.get().signKind());
+                if (acs != null && !acs.isBlank()) {
+                    log.info("Paygine deposit 3DS with return url deal {} order {} last4={}",
+                            dealId, browserId, charge.last4());
+                    return Optional.of(new PiggyChargeResult(false, browserId, acs, null, null));
+                }
+            }
+        }
         // Без SBPTestCase: залог = отдельный order + Debit→Complete (Anna). Не QR / не test-case.
         log.warn("Paygine top-up Debit→Complete failed deal {} last4={} err={} (no browser / no SBPTestCase)",
                 dealId, charge.last4(), client.lastError());
@@ -843,6 +1015,12 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
     private boolean finishAnnaDebitComplete(
             String orderId, String sdRef, BigDecimal amountRub,
             CardPaymentsService.SavedPaygineCharge saved, String apiBase, String signKind) {
+        return finishAnnaDebitComplete(orderId, sdRef, amountRub, saved, apiBase, signKind, null);
+    }
+
+    private boolean finishAnnaDebitComplete(
+            String orderId, String sdRef, BigDecimal amountRub,
+            CardPaymentsService.SavedPaygineCharge saved, String apiBase, String signKind, String cofInd) {
         Optional<PaygineKubyshkaClient.OrderInfo> live = client.fetchOrder(orderId);
         String state = live.map(PaygineKubyshkaClient.OrderInfo::state).orElse("");
         String st = state == null ? "" : state.trim().toUpperCase(java.util.Locale.ROOT);
@@ -852,7 +1030,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
         if (!"AUTHORIZED".equals(st)) {
             Optional<PaygineKubyshkaClient.PayInChargeResult> debit = client.debitWithSavedCard(
                     orderId, sdRef, null, saved.token(), saved.testPan(), saved.parentOrderId(),
-                    apiBase, signKind);
+                    apiBase, signKind, cofInd);
             live = client.fetchOrder(orderId);
             st = live.map(o -> o.state() == null ? "" : o.state().trim().toUpperCase(java.util.Locale.ROOT))
                     .orElse("");
@@ -1423,6 +1601,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             return false;
         }
         if (liveKop.get() <= 0) {
+            // Не закрываем leftover «вслепую»: пустая копилка бывает и после возврата арендатору.
             log.info("Paygine platform fee skip: piggy empty deal {} kind {}", dealId, kind);
             return true;
         }
@@ -1445,6 +1624,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             if (uk != null) {
                 completedFeeKeys.put(uk, Boolean.TRUE);
             }
+            applyFeeSettledToLedger(escrow, amt);
             return true;
         }
         if (!ok) {
@@ -1458,6 +1638,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
                 if (uk != null) {
                     completedFeeKeys.put(uk, Boolean.TRUE);
                 }
+                applyFeeSettledToLedger(escrow, amt);
                 return true;
             }
             // Туннель/занятость: один мягкий ретрай ТОЛЬКО тем же unique_key, без нового kind.
@@ -1473,6 +1654,7 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
                     if (uk != null) {
                         completedFeeKeys.put(uk, Boolean.TRUE);
                     }
+                    applyFeeSettledToLedger(escrow, amt);
                     return true;
                 }
             }
@@ -1481,10 +1663,29 @@ public class PaygineKubyshkaEscrowProvider implements EscrowPaymentProvider {
             log.warn("Paygine platform fee SDPurchase failed deal {} amount {} err={}",
                     dealId, amountRub, client.lastError());
             failReason(client.lastError());
-        } else if (uk != null) {
-            completedFeeKeys.put(uk, Boolean.TRUE);
+        } else {
+            if (uk != null) {
+                completedFeeKeys.put(uk, Boolean.TRUE);
+            }
+            applyFeeSettledToLedger(escrow, amt);
         }
         return ok;
+    }
+
+    /** SDPurchase комиссии уменьшает живую Кубышку — отражаем в settled_gross, иначе leftover крутится вечно. */
+    private void applyFeeSettledToLedger(DealEscrow escrow, BigDecimal feeRub) {
+        if (escrow == null || feeRub == null || feeRub.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal rem = nz(escrow.getAmountRub())
+                .subtract(nz(escrow.getSettledGrossRub()))
+                .subtract(nz(escrow.getRefundedGrossRub()));
+        if (rem.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal add = feeRub.min(rem).setScale(2, RoundingMode.HALF_UP);
+        escrow.setSettledGrossRub(nz(escrow.getSettledGrossRub()).add(add));
+        dealEscrowRepository.save(escrow);
     }
 
     private boolean errContainsOrderState() {

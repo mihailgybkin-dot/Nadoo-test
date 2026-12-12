@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="090-user-discipline-tables" author="platform">
+        <createTable tableName="user_discipline_state">
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scale" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="month_ym" type="varchar(7)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="month_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="blocked_until" type="timestamp with time zone"/>
+            <column name="updated_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="user_discipline_state" columnNames="user_id, scale"
+                       constraintName="pk_user_discipline_state"/>
+
+        <createTable tableName="user_discipline_event">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scale" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="role" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_type" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason_code" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="family_key" type="varchar(120)"/>
+            <column name="deal_id" type="uuid"/>
+            <column name="listing_id" type="uuid"/>
+            <column name="status" type="varchar(24)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="actor_user_id" type="uuid"/>
+            <column name="block_from" type="timestamp with time zone"/>
+            <column name="block_to" type="timestamp with time zone"/>
+            <column name="month_ym" type="varchar(7)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idempotency_key" type="varchar(160)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="comment" type="text"/>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="overturned_at" type="timestamp with time zone"/>
+            <column name="overturned_by" type="uuid"/>
+            <column name="overturn_of_event_id" type="uuid"/>
+        </createTable>
+        <createIndex tableName="user_discipline_event" indexName="ix_discipline_event_user_scale">
+            <column name="user_id"/>
+            <column name="scale"/>
+            <column name="created_at"/>
+        </createIndex>
+        <!-- One confirmed strike per user+scale+family (cancel vs noshow mutual exclusion). -->
+        <sql>
+            CREATE UNIQUE INDEX ux_discipline_event_family_confirmed
+            ON user_discipline_event (user_id, scale, family_key)
+            WHERE family_key IS NOT NULL AND status = 'confirmed' AND event_type = 'strike';
+        </sql>
+    </changeSet>
+
+    <!-- Copy remaining legacy 24h blocks only; do not import task_drop_strikes. -->
+    <changeSet id="090-user-discipline-migrate-active-blocks" author="platform">
+        <sql>
+            INSERT INTO user_discipline_state (user_id, scale, month_ym, month_count, blocked_until, updated_at)
+            SELECT u.id,
+                   'task',
+                   to_char((NOW() AT TIME ZONE 'Europe/Moscow'), 'YYYY-MM'),
+                   0,
+                   u.task_accept_blocked_until,
+                   NOW()
+            FROM users u
+            WHERE u.task_accept_blocked_until IS NOT NULL
+              AND u.task_accept_blocked_until &gt; NOW()
+            ON CONFLICT (user_id, scale) DO UPDATE
+              SET blocked_until = EXCLUDED.blocked_until,
+                  updated_at = NOW()
+              WHERE user_discipline_state.blocked_until IS NULL
+                 OR user_discipline_state.blocked_until &lt; EXCLUDED.blocked_until;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

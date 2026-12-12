@@ -30,10 +30,10 @@ public class ChildTasksService {
     private final PlatformFinanceProperties financeProperties;
     private final DealRepository dealRepository;
     private final EscrowPaymentService escrowPaymentService;
+    private final TaskPublishCommitter taskPublishCommitter;
 
     public record FamilyPublishResult(ChildTask task, Map<String, Object> payment) {}
 
-    @Transactional
     public Optional<FamilyPublishResult> create(UUID parentId, String description, BigDecimal rewardAmount, UUID childId,
                                       String taskMediaJson, String payMethod) {
         if (userRepository.findById(parentId).isEmpty()) {
@@ -66,7 +66,6 @@ public class ChildTasksService {
                 .status("pending_payment")
                 .taskMediaJson(normalizeMediaJson(taskMediaJson))
                 .build();
-        t = childTaskRepository.save(t);
         Deal deal = Deal.builder()
                 .dealType("family")
                 .status("pending_escrow")
@@ -79,21 +78,18 @@ public class ChildTasksService {
                 .paymentRail(cardRail ? RentalCardPaymentService.RAIL_PAYGINE : RentalCardPaymentService.RAIL_PAYGINE_SBP)
                 .startedAt(Instant.now())
                 .build();
-        deal = dealRepository.save(deal);
-        t.setDealId(deal.getId());
-        childTaskRepository.save(t);
-        escrowPaymentService.registerPendingEscrow(deal.getId(), parentId, childId, charge,
-                BigDecimal.ZERO, rewardAmount, BigDecimal.ZERO);
-        Optional<Map<String, Object>> pay = escrowPaymentService.initiateDealPayment(deal.getId(), parentId);
+        TaskPublishCommitter.PendingFamily pending =
+                taskPublishCommitter.savePendingFamily(t, deal, parentId, childId, charge, rewardAmount);
+        Optional<Map<String, Object>> pay =
+                escrowPaymentService.initiateDealPayment(pending.deal().getId(), parentId);
         if (pay.isEmpty()) {
-            childTaskRepository.delete(t);
-            dealRepository.delete(deal);
+            taskPublishCommitter.rollbackFamily(pending.task().getId(), pending.deal().getId());
             return Optional.empty();
         }
         Map<String, Object> payment = new HashMap<>(pay.get());
-        payment.put("deal_id", deal.getId().toString());
-        payment.put("child_task_id", t.getId().toString());
-        return Optional.of(new FamilyPublishResult(t, payment));
+        payment.put("deal_id", pending.deal().getId().toString());
+        payment.put("child_task_id", pending.task().getId().toString());
+        return Optional.of(new FamilyPublishResult(pending.task(), payment));
     }
 
     private boolean cardPaymentsServiceHasPayout(User child) {

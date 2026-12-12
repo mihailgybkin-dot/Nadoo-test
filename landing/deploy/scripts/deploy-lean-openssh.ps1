@@ -83,7 +83,7 @@ $remoteLines = @(
   'set_env() { k="$1"; v="$2"; if [ -f "$ENVF" ] && grep -q "^${k}=" "$ENVF"; then sed -i "s|^${k}=.*|${k}=${v}|" "$ENVF"; else echo "${k}=${v}" >> "$ENVF"; fi; }',
   'set_env PAYGINE_REFUND_MODE sd_reverse',
   'set_env PAYGINE_REFUND_PIGGY_FALLBACK true',
-  'set_env PAYGINE_TEST_CARD_HOLD_SIMULATE true',
+  'set_env PAYGINE_TEST_CARD_HOLD_SIMULATE false',
   'set_env PAYGINE_PURCHASE_FISCAL_MODE fiscaldata',
   'set_env PAYGINE_SBP_BANK_ID 1crt88888881',
   'set_env PAYGINE_TEST_SBP_PHONE 70115110123',

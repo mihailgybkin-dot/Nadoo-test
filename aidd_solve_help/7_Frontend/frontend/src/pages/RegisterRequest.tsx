@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
-import { isChildAgeFromDob } from '../lib/childProfile'
+import { childLandingPath, isChildAgeFromDob, type MeProfile } from '../lib/childProfile'
 import { RussianDateOfBirth } from '../components/RussianDateOfBirth'
 import { LegalConsentBlock } from '../components/LegalConsentBlock'
 import {
@@ -56,12 +56,12 @@ async function navigateAfterAuth(
     navigate('/app/auth/pin-setup', { replace: true, state: { isChild: opts.isChild } })
     return
   }
-  const me = await api.get<{ date_of_birth?: string; child_account_mode?: boolean }>('/v1/users/me')
+  const me = await api.get<MeProfile>('/v1/users/me')
   const child =
     opts?.isChild ||
     me.child_account_mode ||
     (me.date_of_birth ? isChildAgeFromDob(me.date_of_birth) : false)
-  navigate(child ? '/app/child/onboarding' : '/app/profile', { replace: true })
+  navigate(child ? childLandingPath(me) : '/app/profile', { replace: true })
 }
 
 export default function RegisterRequest() {

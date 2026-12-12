@@ -51,8 +51,12 @@ function taskDealStatusPriority(status: string): number {
       return 40
     case 'active':
       return 30
+    case 'guaranteed':
+      return 25
     case 'draft':
       return 20
+    case 'pending_escrow':
+      return 15
     case 'cancelled':
       return 5
     default:
@@ -92,7 +96,15 @@ function relatedTaskDealsForViewer(
   return related
 }
 
-const IN_FLIGHT_DEAL_STATUSES = new Set(['draft', 'active', 'pending_confirmation', 'pending_payment'])
+/** В т.ч. guaranteed — холд публикации без исполнителя (иначе pick возвращает null и в UI только «Удалить»). */
+const IN_FLIGHT_DEAL_STATUSES = new Set([
+  'draft',
+  'active',
+  'guaranteed',
+  'pending_confirmation',
+  'pending_payment',
+  'pending_escrow',
+])
 
 export function listingHasCompletedTaskDeal(
   deals: DealSummaryLike[],

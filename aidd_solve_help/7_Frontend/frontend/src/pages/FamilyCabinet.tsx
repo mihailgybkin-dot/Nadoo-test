@@ -249,7 +249,7 @@ export default function FamilyCabinet() {
 
   const taskStatusLabel = (task: FamilyTask) => {
     if (task.status === 'completed') return t('family.taskStatus.completed')
-    if (task.status === 'declined') return t('family.taskStatus.declined')
+    if (task.status === 'declined' || task.status === 'cancelled') return t('family.taskStatus.declined')
     if (task.response_body || task.response_media_json) return t('family.taskStatus.awaitingConfirm')
     return t('family.taskStatus.inProgress')
   }
@@ -468,8 +468,12 @@ export default function FamilyCabinet() {
             {t('family.noTasks')}
           </div>
         ) : (
-          <div className="space-y-2">
-            {tasks.map((task) => {
+          (() => {
+            const isFinishedFamilyTask = (task: FamilyTask) =>
+              task.status === 'completed' || task.status === 'declined' || task.status === 'cancelled'
+            const activeTasks = tasks.filter((task) => !isFinishedFamilyTask(task))
+            const finishedTasks = tasks.filter((task) => isFinishedFamilyTask(task))
+            const renderTaskRow = (task: FamilyTask) => {
               const child = children.find((ch) => ch.id === task.child_id)
               return (
                 <button
@@ -493,7 +497,7 @@ export default function FamilyCabinet() {
                     {(task.response_body || task.response_media_json) && task.status === 'pending' && (
                       <p className="text-[11px] text-amber-200 font-semibold">{t('family.childSentCompletion')}</p>
                     )}
-                    {task.status === 'declined' && (
+                    {(task.status === 'declined' || task.status === 'cancelled') && (
                       <p className="text-[11px] text-red-300 font-semibold">{t('family.fundsUnfrozen')}</p>
                     )}
                   </div>
@@ -517,8 +521,32 @@ export default function FamilyCabinet() {
                   </div>
                 </button>
               )
-            })}
-          </div>
+            }
+            return (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
+                    {t('status.activePlural')}
+                  </h3>
+                  {activeTasks.length === 0 ? (
+                    <div className="glass-panel rounded-xl p-md text-center text-sm text-on-surface-variant">
+                      {t('family.noTasks')}
+                    </div>
+                  ) : (
+                    activeTasks.map(renderTaskRow)
+                  )}
+                </div>
+                {finishedTasks.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
+                      {t('status.completed')}
+                    </h3>
+                    {finishedTasks.map(renderTaskRow)}
+                  </div>
+                )}
+              </div>
+            )
+          })()
         )}
       </section>
 

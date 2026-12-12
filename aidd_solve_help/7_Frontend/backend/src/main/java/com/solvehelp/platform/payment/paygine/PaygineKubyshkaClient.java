@@ -9,17 +9,22 @@ import org.w3c.dom.Document;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * HTTP-клиент Best2Pay (Кубышка): Register, SDPayIn, SDPayInDebit, SDComplete, SDReverse, SDPurchase, SDPayOut, SDPayOutSBP, SDGetBalance.
@@ -62,6 +67,8 @@ public class PaygineKubyshkaClient {
     private final EscrowPaymentProperties properties;
     private volatile String lastError;
     private volatile String lastErrorCode;
+    /** Банк явно отказал из‑за нехватки средств. Не затирается общим текстом «привяжите карту». */
+    private volatile boolean lastInsufficientFunds;
     /** Последнее не-XML тело (Notify Redirect / страница ошибки) — для дожима Notify. */
     private volatile String lastRawBody;
     private volatile long tunnelCooldownUntilMs;
@@ -219,22 +226,18 @@ public class PaygineKubyshkaClient {
             form.put("reference", truncate(reference, 100));
         }
         if (platformFee) {
-            // Чек: fiscaldata + acc_number (+ email). Короткий fiscal_positions обязателен на
-            // Register сектора 9778: без него (сделка a0874c81) — Invalid parameter, нет заказа
-            // комиссии / списания на ИП / ОФД. Positions — короткий ASCII «NADOO» (эталон Anna);
-            // длинный кириллический текст только в fiscaldata (иначе Taxcom на dsfee 10,69
-            // давал ошибку чека при живых 20/40). На SDPurchase positions не шлём.
-            form.put("fiscal_positions", fiscalPositions(kopecks));
+            // Anna 10.12.2026 + B2P Fiscalization 2.4.2: JSON fiscaldata → base64, без fiscal_positions.
             if (feeFiscalDataOnRegister) {
-                form.put("fiscaldata", platformFeeFiscalData(kopecks, customerContact, FISCAL_SERVICE_FEE_TEXT));
+                putFiscalDataField(form, platformFeeFiscalData(kopecks, customerContact, FISCAL_SERVICE_FEE_TEXT));
             }
             String acc = properties.payginePlatformAccount();
             if (acc != null && !acc.isBlank()) {
                 form.put("acc_number", acc.replaceAll("\\D", ""));
             }
         } else {
-            // Сектор отвечает 139, если поля нет. Это не чек: признака полного расчёта здесь нет.
             // На PayIn/залог НЕ ставим fiscaldata/acc_number/email — иначе OFD на всю сумму входа.
+            // fiscal_positions на fee Register убран (дока 2.3+); на вход оставляем короткий ASCII
+            // только если сектор без поля отвечает 139.
             form.put("fiscal_positions", fiscalPositions(kopecks));
         }
         if (sdRef != null && !sdRef.isBlank()) {
@@ -368,6 +371,8 @@ public class PaygineKubyshkaClient {
         form.put("get_token", "1");
         form.put("signature", PaygineSignature.sign(properties.payginePassword(),
                 sector, orderId.trim(), operationId.trim()));
+        log.info("Paygine Operation request: POST {} sector={} id={} operation={} get_token=1 signParts=sector+id+operation",
+                PaygineApiPaths.OPERATION, sector, orderId.trim(), operationId.trim());
         Optional<Document> xml = post(PaygineApiPaths.OPERATION, form);
         if (xml.isEmpty() || PaygineXml.isError(xml.get())) {
             if (xml.isPresent()) {
@@ -380,12 +385,19 @@ public class PaygineKubyshkaClient {
         if (token.isBlank()) {
             token = PaygineXml.descendant(xml.get(), "token");
         }
+        String opState = firstNonBlank(xml.get(), "state");
+        String opType = firstNonBlank(xml.get(), "type");
+        String opPan = firstNonBlank(xml.get(), "pan");
         if (token.isBlank()) {
-            log.info("Paygine Operation without token order {} op {}", orderId, operationId);
+            log.info("Paygine Operation response without token: order={} op={} type={} state={} pan={}",
+                    orderId, operationId, opType, opState, opPan);
             return Optional.empty();
         }
-        log.info("Paygine Operation token received order {} op {}", orderId, operationId);
-        return Optional.of(token.trim());
+        String t = token.trim();
+        String maskedTok = t.length() > 8 ? t.substring(0, 4) + "..." + t.substring(t.length() - 4) : "***";
+        log.info("Paygine Operation token received: order={} op={} type={} state={} pan={} token={} (len={})",
+                orderId, operationId, opType, opState, opPan, maskedTok, t.length());
+        return Optional.of(t);
     }
 
     /** Токен карты по заказу: Order → APPROVED-операция → webapi/Operation get_token=1. */
@@ -587,6 +599,35 @@ public class PaygineKubyshkaClient {
 
     public String lastErrorCode() {
         return lastErrorCode;
+    }
+
+    /** Отказ банка: на карте не хватает суммы (не путать с 3DS и «привяжите карту»). */
+    public boolean looksLikeInsufficientFunds() {
+        if (lastInsufficientFunds) {
+            return true;
+        }
+        return insufficientFundsText(lastErrorCode, lastError);
+    }
+
+    static boolean insufficientFundsText(String code, String description) {
+        String c = code == null ? "" : code.trim();
+        String text = description == null ? "" : description.toLowerCase(java.util.Locale.ROOT);
+        if ("51".equals(c) || "116".equals(c)) {
+            return true;
+        }
+        return text.contains("недостаточно")
+                || text.contains("insufficient")
+                || text.contains("not enough")
+                || text.contains("не хватает")
+                || text.contains("превышен лимит")
+                || text.contains("limit exceeded")
+                || text.contains("exceeds balance");
+    }
+
+    private void noteInsufficientFunds(String code, String description) {
+        if (insufficientFundsText(code, description)) {
+            lastInsufficientFunds = true;
+        }
     }
 
     /** Копилки с таким sd_ref в секторе нет — повторный SDPayOut только плодит Registered. */
@@ -1190,6 +1231,13 @@ public class PaygineKubyshkaClient {
     public Optional<PayInChargeResult> debitWithSavedCard(String orderId, String sdRef, String payerId,
                                                           String cardToken, String pan, String parentOrderId,
                                                           String apiBase, String signKind) {
+        return debitWithSavedCard(orderId, sdRef, payerId, cardToken, pan, parentOrderId, apiBase, signKind, null);
+    }
+
+    /** Тот же Debit; {@code cofInd} (например MITR) — признак сохранённых реквизитов, в подписи. */
+    public Optional<PayInChargeResult> debitWithSavedCard(String orderId, String sdRef, String payerId,
+                                                          String cardToken, String pan, String parentOrderId,
+                                                          String apiBase, String signKind, String cofInd) {
         if (!isConfigured() || orderId == null || orderId.isBlank()) {
             return Optional.empty();
         }
@@ -1200,32 +1248,21 @@ public class PaygineKubyshkaClient {
             return Optional.empty();
         }
         String base = (apiBase == null || apiBase.isBlank()) ? baseUrl() : apiBase.replaceAll("/+$", "");
-        // Прод / Anna: token first. На тесте pan+cvc даёт Notify→AUTHORIZED, token — HTML CVV.
+        // Token first; на тесте после одного отказа token сразу pan (+cvc) — часто AUTHORIZED на 9778.
         List<String> vias = new ArrayList<>();
-        if (properties.paygineTestApi()) {
-            if (panDigits.length() >= 16) {
-                vias.add("pan");
-            }
-            if (!token.isBlank()) {
-                vias.add("token");
-            }
-            if (parent.matches("\\d{5,}")) {
-                vias.add("parent");
-            }
-        } else {
-            if (!token.isBlank()) {
-                vias.add("token");
-            }
-            if (panDigits.length() >= 16) {
-                vias.add("pan");
-            }
-            if (parent.matches("\\d{5,}")) {
-                vias.add("parent");
-            }
+        if (!token.isBlank()) {
+            vias.add("token");
+        }
+        if (panDigits.length() >= 16) {
+            vias.add("pan");
+        }
+        if (parent.matches("\\d{5,}")) {
+            vias.add("parent");
         }
         if (vias.isEmpty()) {
             return Optional.empty();
         }
+        lastInsufficientFunds = false;
         log.info("Paygine SDPayInDebit order {} vias={} panLen={} token={} parent={}",
                 orderId, vias, panDigits.length(), !token.isBlank(), parent.matches("\\d{5,}"));
         for (String via : vias) {
@@ -1233,14 +1270,20 @@ public class PaygineKubyshkaClient {
             String usePan = "pan".equals(via) ? panDigits : "";
             String useParent = "parent".equals(via) ? parent : "";
             boolean stopThisVia = false;
-            for (String[] signParts : debitSignatureVariants(useToken, usePan, useParent, sdRef)) {
+            // Anna 11.12.2026: cof_ind=MITR не передаём.
+            String useCof = null;
+            for (String[] signParts : debitSignatureVariants(useToken, usePan, useParent, sdRef, useCof)) {
                 Map<String, String> form = buildDebitCardForm(
-                        orderId, sdRef, useToken, usePan, useParent, signKind, signParts);
+                        orderId, sdRef, useToken, usePan, useParent, signKind, signParts, useCof);
                 if (form.isEmpty()) {
                     continue;
                 }
-                log.info("Paygine saved-card SDPayInDebit order {} via {} sign={}",
-                        orderId, via, String.join("+", signParts));
+                String tokMask = useToken.length() > 8
+                        ? useToken.substring(0, 4) + "..." + useToken.substring(useToken.length() - 4)
+                        : (useToken.isEmpty() ? "" : "***");
+                log.info("Paygine saved-card SDPayInDebit request: GET {} sector={} id={} action={} token={} (len={}) sign={}",
+                        PaygineApiPaths.SD_PAY_IN_DEBIT, form.get("sector"), orderId, form.get("action"),
+                        tokMask, useToken.length(), String.join("+", signParts));
                 // Anna 23.11.2026: рабочий пример — GET ?sector&id&token&signature
                 Optional<PayInChargeResult> first = readPayInResult(
                         getFormTo(base, PaygineApiPaths.SD_PAY_IN_DEBIT, form, DEBIT_READ_MS), orderId);
@@ -1335,8 +1378,8 @@ public class PaygineKubyshkaClient {
                 || isSignatureReject()
                 || (lastError != null && (lastError.contains("страница оплаты")
                 || lastError.toLowerCase(java.util.Locale.ROOT).contains("цифров")))) {
-            // Это списание залога/доплаты (SDPayInDebit), не холд брони периода.
-            lastError = "Не удалось списать залог с привязанной карты. Платёжный центр не подтвердил списание.";
+            // Общий fallback SDPayInDebit (бронь, залог, доплата) — без слова «залог».
+            lastError = "Не удалось списать с привязанной карты. Платёжный центр не подтвердил списание. Привяжите карту заново в кошельке и повторите.";
             lastErrorCode = "debit";
         }
         return Optional.empty();
@@ -1346,6 +1389,22 @@ public class PaygineKubyshkaClient {
      * Варианты полей подписи SDPayInDebit.
      * Anna etalon: sector+id+token — и в form только эти поля (+signature). Лишний sd_ref → 109.
      */
+    /** Варианты подписи с {@code cof_ind} в конце (порядок Best2Pay: ..., sd_ref, unique_key, cof_ind, password). */
+    static List<String[]> debitSignatureVariants(String token, String panDigits, String parent, String sdRef,
+                                                 String cofInd) {
+        List<String[]> base = debitSignatureVariants(token, panDigits, parent, sdRef);
+        if (cofInd == null || cofInd.isBlank() || token == null || token.isBlank()) {
+            return base;
+        }
+        List<String[]> out = new ArrayList<>();
+        for (String[] v : base) {
+            String[] withCof = Arrays.copyOf(v, v.length + 1);
+            withCof[v.length] = "cof_ind";
+            out.add(withCof);
+        }
+        return out;
+    }
+
     static List<String[]> debitSignatureVariants(String token, String panDigits, String parent, String sdRef) {
         String tok = token == null ? "" : token.trim();
         String pan = panDigits == null ? "" : panDigits.replaceAll("\\D", "");
@@ -1392,6 +1451,12 @@ public class PaygineKubyshkaClient {
     Map<String, String> buildDebitCardForm(String orderId, String sdRef,
                                            String token, String panDigits, String parentOrderId,
                                            String signKind, String[] signParts) {
+        return buildDebitCardForm(orderId, sdRef, token, panDigits, parentOrderId, signKind, signParts, null);
+    }
+
+    Map<String, String> buildDebitCardForm(String orderId, String sdRef,
+                                           String token, String panDigits, String parentOrderId,
+                                           String signKind, String[] signParts, String cofInd) {
         if (orderId == null || orderId.isBlank()) {
             return Map.of();
         }
@@ -1400,6 +1465,11 @@ public class PaygineKubyshkaClient {
         form.put("sector", sector);
         form.put("id", orderId);
         String tok = token == null ? "" : token.trim();
+        boolean withCof = cofInd != null && !cofInd.isBlank() && !tok.isBlank()
+                && signParts != null && Arrays.asList(signParts).contains("cof_ind");
+        if (withCof) {
+            form.put("cof_ind", cofInd.trim());
+        }
         String pan = panDigits == null ? "" : panDigits.replaceAll("\\D", "");
         String parent = parentOrderId == null ? "" : parentOrderId.trim();
         boolean signHasSdRef = signParts == null || signParts.length == 0
@@ -1443,6 +1513,8 @@ public class PaygineKubyshkaClient {
                     signVals.add(parent);
                 } else if ("sd_ref".equals(part) && sdRef != null && !sdRef.isBlank()) {
                     signVals.add(sdRef.trim());
+                } else if ("cof_ind".equals(part) && withCof) {
+                    signVals.add(cofInd.trim());
                 }
             }
         }
@@ -1647,6 +1719,30 @@ public class PaygineKubyshkaClient {
         return e.contains("страница оплаты") || e.contains("notify") || e.contains("результат операции");
     }
 
+    /**
+     * Последний ответ Debit — ACS/3DS2 или страница с уже подставленной картой (нужен код/CVV в браузере).
+     * Не считаем это «пустой» pan-формой: браузер открываем только с token ({@link #debitBoundCardPageUrl}).
+     */
+    public boolean lastResponseNeedsBoundCardAcs() {
+        String body = lastRawBody;
+        if (body != null && !body.isBlank()) {
+            String low = body.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains("3ds") || low.contains("acs") || low.contains("cvv") || low.contains("cvc")) {
+                return true;
+            }
+            if (low.contains("страница оплаты") && !low.contains(">ошибка<") && !low.contains("title>ошибка")) {
+                return true;
+            }
+        }
+        String code = lastErrorCode == null ? "" : lastErrorCode;
+        String err = lastError == null ? "" : lastError.toLowerCase(java.util.Locale.ROOT);
+        return "html".equals(code)
+                || "debit".equals(code)
+                || err.contains("страница оплаты")
+                || err.contains("3ds")
+                || err.contains("html");
+    }
+
     private Optional<PayInChargeResult> readPayInResult(Optional<Document> xml, String orderId) {
         if (xml.isEmpty()) {
             return Optional.empty();
@@ -1655,6 +1751,7 @@ public class PaygineKubyshkaClient {
         if (PaygineXml.isError(doc)) {
             lastErrorCode = PaygineXml.child(doc, "code");
             lastError = PaygineXml.child(doc, "description");
+            noteInsufficientFunds(lastErrorCode, lastError);
             log.warn("Paygine saved-card pay-in error order {} code={} err={}",
                     orderId, lastErrorCode, lastError);
             return Optional.empty();
@@ -1929,10 +2026,10 @@ public class PaygineKubyshkaClient {
             form.put("amount", Long.toString(kop));
             form.put("currency", currency);
             if (withFiscal && remainKop > 0) {
-                form.put("fiscaldata", platformFeeFiscalData(remainKop, customerContact, "NADOO"));
+                putFiscalDataField(form, platformFeeFiscalData(remainKop, customerContact, "NADOO"));
             } else if (withFiscal && remainKop == 0) {
                 // Часть секторов хочет fiscal даже на полный возврат.
-                form.put("fiscaldata", platformFeeFiscalData(kop, customerContact, "NADOO refund"));
+                putFiscalDataField(form, platformFeeFiscalData(kop, customerContact, "NADOO refund"));
             }
         }
         if (sdRef != null && !sdRef.isBlank()) {
@@ -2053,14 +2150,43 @@ public class PaygineKubyshkaClient {
         return paid;
     }
 
-    /** Anna: на SDPurchase — только fiscaldata (без fiscal_positions). */
+    /**
+     * Anna / B2P Fiscalization 2.4.2: на SDPurchase — fiscaldata = JSON в base64, без fiscal_positions.
+     * mode={@code positions}/{@code both} — legacy для теста.
+     */
     static void applySdPurchaseFiscal(Map<String, String> form, long kopecks, String customerContact,
                                       String itemText, String mode) {
         form.remove("fiscal_positions");
         form.remove("fiscaldata");
         String text = sanitizeFiscalName(itemText == null || itemText.isBlank() ? FISCAL_SERVICE_FEE_TEXT : itemText);
-        // mode ignored: Anna etalon = fiscaldata only (positions/both never sent on Purchase).
-        form.put("fiscaldata", platformFeeFiscalData(Math.max(0, kopecks), customerContact, text));
+        String m = mode == null ? "fiscaldata" : mode.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("positions".equals(m) || "fiscal_positions".equals(m)) {
+            form.put("fiscal_positions", fiscalPositions(Math.max(0, kopecks), text));
+            return;
+        }
+        String json = platformFeeFiscalData(Math.max(0, kopecks), customerContact, text);
+        if ("both".equals(m)) {
+            form.put("fiscal_positions", fiscalPositions(Math.max(0, kopecks), text));
+        }
+        putFiscalDataField(form, json);
+    }
+
+    /** B2P: fiscalData = JSON, кодированный в base64 (затем form-urlencoded). */
+    static String encodeFiscalDataJson(String json) {
+        if (json == null || json.isBlank()) {
+            return "";
+        }
+        return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void putFiscalDataField(Map<String, String> form, String json) {
+        if (form == null) {
+            return;
+        }
+        String encoded = encodeFiscalDataJson(json);
+        if (!encoded.isBlank()) {
+            form.put("fiscaldata", encoded);
+        }
     }
 
     /**
@@ -2516,6 +2642,9 @@ public class PaygineKubyshkaClient {
                             FALLBACK_CONNECT_MS, readMs);
                 }
             }
+            if (!backgroundBalance) {
+                dumpPaygineRaw(method, path, uri, formBody, body);
+            }
             clearTunnelCooldown();
             return parseResponse(path, body);
         } catch (InterruptedException ie) {
@@ -2531,6 +2660,10 @@ public class PaygineKubyshkaClient {
             // pay.best2pay.net отвечает на тестовый сектор 109. Это не запасной путь:
             // подпись тестового сектора он не принимает, а форма из такого ответа не открывается.
             log.warn("Paygine {} {} failed: {}", method, path, e.getMessage());
+            if (!backgroundBalance) {
+                dumpPaygineRaw(method, path, uri, formBody, "EXCEPTION: " + e.getClass().getSimpleName()
+                        + ": " + e.getMessage());
+            }
             boolean down = PaygineHttps.isConnectFailure(e) || PaygineHttps.isTlsFailure(e);
             // Read timed out на Debit/Order после ACS — туннель жив; 60с cooldown режет бронь.
             String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);
@@ -2638,6 +2771,123 @@ public class PaygineKubyshkaClient {
         return low.contains("неверная цифровая подпись")
                 || low.contains("invalid signature")
                 || low.contains("invalid digital signature");
+    }
+
+    private static final int PAYGINE_RAW_MAX = 8_000;
+    private static final Pattern PAYGINE_XML_SECRET = Pattern.compile(
+            "<(token|card_token|signature|pan|cvc|cvv)>([^<]*)</\\1>", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Сырой запрос и ответ Paygine для передачи Анне (PAYGINE_RAW в логах).
+     * Токен, подпись, PAN и CVC маскируются; пароль сектора в запрос не входит.
+     */
+    private void dumpPaygineRaw(String method, String path, URI uri, String formBody, String response) {
+        try {
+            String req = "GET".equalsIgnoreCase(method)
+                    ? (uri == null ? "" : String.valueOf(uri.getRawQuery()))
+                    : (formBody == null ? "" : formBody);
+            log.info("PAYGINE_RAW {} {} sector={} REQUEST: {}", method, path,
+                    properties.paygineSector(), maskPaygineForm(req));
+            log.info("PAYGINE_RAW {} {} RESPONSE: {}", method, path, maskPaygineXml(compactRaw(response)));
+        } catch (Exception e) {
+            log.warn("PAYGINE_RAW dump failed {} {}: {}", method, path, e.getMessage());
+        }
+    }
+
+    static String compactRaw(String body) {
+        if (body == null) {
+            return "";
+        }
+        String s = body.replaceAll(">\\s+<", "><").replaceAll("\\s*\\r?\\n\\s*", " ").trim();
+        if (s.length() > PAYGINE_RAW_MAX) {
+            s = s.substring(0, PAYGINE_RAW_MAX) + "...(обрезано, всего " + s.length() + " симв.)";
+        }
+        return s;
+    }
+
+    static String maskPaygineForm(String form) {
+        if (form == null || form.isBlank()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String part : form.split("&")) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            int eq = part.indexOf('=');
+            if (out.length() > 0) {
+                out.append('&');
+            }
+            if (eq < 0) {
+                out.append(part);
+                continue;
+            }
+            String k = URLDecoder.decode(part.substring(0, eq), StandardCharsets.UTF_8);
+            String v = URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
+            out.append(k).append('=').append(maskPaygineValue(k, v));
+        }
+        return out.toString();
+    }
+
+    static String maskPaygineValue(String key, String value) {
+        String k = key == null ? "" : key.toLowerCase(Locale.ROOT);
+        if ("signature".equals(k)) {
+            return "***(len=" + (value == null ? 0 : value.length()) + ")";
+        }
+        if (k.contains("token")) {
+            return maskTail(value);
+        }
+        if ("pan".equals(k) || "card".equals(k)) {
+            return maskPan(value);
+        }
+        if ("cvc".equals(k) || "cvv".equals(k)) {
+            return "***";
+        }
+        return value;
+    }
+
+    static String maskPaygineXml(String body) {
+        if (body == null || body.isEmpty()) {
+            return "";
+        }
+        Matcher m = PAYGINE_XML_SECRET.matcher(body);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String tag = m.group(1).toLowerCase(Locale.ROOT);
+            String val = m.group(2);
+            String masked;
+            if ("signature".equals(tag)) {
+                masked = "***(len=" + val.length() + ")";
+            } else if (tag.contains("token")) {
+                masked = maskTail(val);
+            } else if ("pan".equals(tag)) {
+                masked = maskPan(val);
+            } else {
+                masked = "***";
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(
+                    "<" + m.group(1) + ">" + masked + "</" + m.group(1) + ">"));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    static String maskTail(String v) {
+        if (v == null || v.length() <= 8) {
+            return "***";
+        }
+        return v.substring(0, 4) + "..." + v.substring(v.length() - 4);
+    }
+
+    static String maskPan(String v) {
+        if (v == null) {
+            return "";
+        }
+        String d = v.replaceAll("\\D", "");
+        if (d.length() < 10) {
+            return "***";
+        }
+        return d.substring(0, 6) + "******" + d.substring(d.length() - 4);
     }
 
     private Optional<Document> parseResponse(String path, String body) {

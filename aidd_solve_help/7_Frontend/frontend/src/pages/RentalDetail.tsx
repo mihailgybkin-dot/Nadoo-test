@@ -1,5 +1,15 @@
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from 'i18next'
 import { Text, Stack, Alert, Box, UnstyledButton, Radio } from '@mantine/core'
@@ -14,10 +24,16 @@ import { RentalHandoverPanel, type RentalHandoverDeal } from '../components/Rent
 import { DealHistoryPanel } from '../components/DealHistoryPanel'
 import { PublicUserAvatar, ProfileRatingInline, profileFullName } from '../components/PublicUserMini'
 import { Map2GIS } from '../components/map/Map2GIS'
-import { bookingCountdownRemainingMs, formatCountdownMs } from '../lib/rentalElapsed'
+import {
+  bookingCountdownRemainingMs,
+  formatCountdownMs,
+  rentalFreeCancelRemainingMs,
+  COUNTDOWN_TABULAR_CLASS,
+} from '../lib/rentalElapsed'
 import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
 import { rentalBankPartnerFee, rentalPayQuote } from '../lib/paygineEconomics'
 import { isCompletedRentalListing, userParticipatesInRentalDeal } from '../lib/rentalDealPick'
+import { DragScrubGallery } from '../components/DragScrubGallery'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 import { trackBookingStart, trackListingView } from '../lib/analytics'
@@ -26,6 +42,7 @@ import {
   payMethodFromPrimaryWallet,
   type WalletPrimaryCardDto,
 } from '../lib/walletPrimaryPayMethod'
+import { PaymentBrandIcon } from '../components/PaymentBrandIcon'
 type DepositMethod = 'platform' | 'cash'
 type PayMethod = 'card' | 'sbp'
 
@@ -311,7 +328,27 @@ function isUnpaidRentalBooking(status?: string) {
   return s === 'pending_escrow' || s === 'pending_payment'
 }
 
-function pickListingDeal(related: RentalHandoverDeal[]) {
+const BOOKING_IN_FLIGHT = new Set([
+  'draft',
+  'active',
+  'pending_confirmation',
+  'return_requested',
+  'pending_escrow',
+  'pending_payment',
+])
+
+/** Текущая бронь для UI. На open-объявлении игнорируем completed/cancelled — иначе нельзя заново арендовать. */
+function pickListingDeal(related: RentalHandoverDeal[], listingStatus?: string | null) {
+  const ls = (listingStatus ?? '').trim().toLowerCase()
+  const listingOpen = !ls || ls === 'open'
+  const inFlight = related.filter((d) => BOOKING_IN_FLIGHT.has((d.status ?? '').trim().toLowerCase()))
+  if (listingOpen) {
+    if (inFlight.length === 0) return null
+    return inFlight.reduce<RentalHandoverDeal | null>(
+      (acc, curr) => (!acc || startedDealMs(curr) >= startedDealMs(acc) ? curr : acc),
+      null,
+    )
+  }
   const open = related.filter((d) => {
     const s = (d.status ?? '').trim().toLowerCase()
     return s !== 'cancelled'
@@ -323,6 +360,13 @@ function pickListingDeal(related: RentalHandoverDeal[]) {
     (acc, curr) => (!acc || statusWeight(curr.status) > statusWeight(acc.status) ? curr : acc),
     null,
   )
+}
+
+function startedDealMs(d: RentalHandoverDeal): number {
+  const s = d.started_at?.trim()
+  if (!s) return 0
+  const t = Date.parse(s)
+  return Number.isFinite(t) ? t : 0
 }
 
 function asFiniteNumber(v: unknown): number {
@@ -412,11 +456,11 @@ export default function RentalDetail() {
   const [rentalDeals, setRentalDeals] = useState<RentalHandoverDeal[]>([])
   const [bookingError, setBookingError] = useState('')
   const [bookingLoading, setBookingLoading] = useState(false)
+  const [sbpPayUrl, setSbpPayUrl] = useState<string | null>(null)
   const [bookModalOpened, { open: openBookModal, close: closeBookModal }] = useDisclosure(false)
   const [chatGateOpened, setChatGateOpened] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const [periodMode, setPeriodMode] = useState<PeriodMode>('daily')
   const [durationText, setDurationText] = useState('1')
   const [deliveryChoice, setDeliveryChoice] = useState<DeliveryChoice>('pickup')
@@ -424,6 +468,7 @@ export default function RentalDetail() {
   const [payMethod, setPayMethod] = useState<PayMethod>('card')
   const [paygineReady, setPaygineReady] = useState(false)
   const [primaryCardLast4, setPrimaryCardLast4] = useState<string | null>(null)
+  const [primaryCardBrand, setPrimaryCardBrand] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [loadSlow, setLoadSlow] = useState(false)
@@ -432,6 +477,16 @@ export default function RentalDetail() {
   const [viewCount, setViewCount] = useState<number | null>(null)
   const [verificationLevel, setVerificationLevel] = useState(1)
   const [bookingNeedsVerification, setBookingNeedsVerification] = useState(false)
+  const [bookSheetSnap, setBookSheetSnap] = useState<'expanded' | 'collapsed'>('expanded')
+  const [bookSheetPeekPx, setBookSheetPeekPx] = useState(0)
+  const [bookSheetDragAbs, setBookSheetDragAbs] = useState<number | null>(null)
+  const [bookSheetDragging, setBookSheetDragging] = useState(false)
+  const bookSheetRef = useRef<HTMLDivElement | null>(null)
+  const bookSheetHeaderRef = useRef<HTMLDivElement | null>(null)
+  const bookSheetDragOriginY = useRef(0)
+  const bookSheetDragStartAbs = useRef(0)
+  const bookSheetDraggingRef = useRef(false)
+  const bookSheetDragAbsRef = useRef(0)
   const [ownerProfileExtra, setOwnerProfileExtra] = useState<UserProfile | null>(null)
   const navigate = useNavigate()
   const { token } = useAuth()
@@ -530,9 +585,9 @@ export default function RentalDetail() {
     let cancelled = false
     const applyDeals = (related: RentalHandoverDeal[]) => {
       setRentalDeals(related)
-      setListingDeal(pickListingDeal(related))
+      setListingDeal(pickListingDeal(related, rental?.listing_status))
     }
-    const loadAndReleaseUnpaid = async () => {
+    const syncBooking = async () => {
       try {
         const deals = await api.get<RentalHandoverDeal[]>('/v1/deals')
         if (cancelled) return
@@ -544,27 +599,50 @@ export default function RentalDetail() {
         )
         if (unpaid) {
           try {
-            await api.post(`/v1/deals/${unpaid.id}/escrow/abandon`, {})
-            related = related.map((d) => (d.id === unpaid.id ? { ...d, status: 'cancelled' } : d))
+            await api.post(`/v1/deals/${unpaid.id}/deposit`, {})
           } catch {
-            /* повторная бронь снимет зависшую сделку на сервере */
+            /* банк ещё не подтвердил — следующий опрос */
           }
+          if (cancelled) return
+          const again = await api.get<RentalHandoverDeal[]>('/v1/deals')
+          if (cancelled) return
+          related = (again ?? []).filter(
+            (d) => d.deal_type === 'rental' && (d.rental_listing_id ?? '').trim() === id,
+          )
+        }
+        const active = related.find(
+          (d) => (d.status ?? '').trim().toLowerCase() === 'active' && eqUuid(d.tenant_id, meId),
+        )
+        if (active) {
+          navigate('/app/rentals?tab=active', { replace: true })
+          return
         }
         if (!cancelled) applyDeals(related)
       } catch {
         /* ignore */
       }
     }
-    void loadAndReleaseUnpaid()
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) void loadAndReleaseUnpaid()
+    void syncBooking()
+    const timer = window.setInterval(() => void syncBooking(), 4000)
+    const onPageShow = () => {
+      if (document.visibilityState === 'hidden') return
+      void syncBooking()
     }
     window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onPageShow)
     return () => {
       cancelled = true
+      window.clearInterval(timer)
       window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', onPageShow)
     }
-  }, [id, token, meId])
+  }, [id, token, meId, rental?.listing_status, navigate])
+
+  // Listing status may arrive after deals — re-pick so finished history doesn't stick as current booking.
+  useEffect(() => {
+    if (!rental?.listing_status) return
+    setListingDeal(pickListingDeal(rentalDeals, rental.listing_status))
+  }, [rental?.listing_status, rentalDeals])
 
   useEffect(() => {
     let cancelled = false
@@ -584,22 +662,25 @@ export default function RentalDetail() {
   const applyPrimaryWalletPayMethod = useCallback(async () => {
     if (!token) {
       setPrimaryCardLast4(null)
+      setPrimaryCardBrand(null)
       setPayMethod('sbp')
       return
     }
     try {
       const [c, cardsRes] = await Promise.all([
         api.get<WalletPrimaryCardDto>('/v1/wallet/card'),
-        api.get<{ cards?: Array<{ kind?: string; last4?: string; is_primary?: boolean }> }>('/v1/wallet/cards')
-          .catch(() => ({ cards: [] as Array<{ kind?: string; last4?: string; is_primary?: boolean }> })),
+        api.get<{ cards?: Array<{ kind?: string; last4?: string; card_type?: string; is_primary?: boolean }> }>('/v1/wallet/cards')
+          .catch(() => ({ cards: [] as Array<{ kind?: string; last4?: string; card_type?: string; is_primary?: boolean }> })),
       ])
       const cardRows = (cardsRes?.cards ?? []).filter((x) => (x.kind ?? 'card') !== 'sbp')
       const primaryCard = cardRows.find((x) => x.is_primary) ?? cardRows[0]
       const next = payMethodFromPrimaryWallet(c, primaryCard?.last4)
       setPrimaryCardLast4(next.cardLast4)
+      setPrimaryCardBrand(primaryCard?.card_type?.trim() || null)
       setPayMethod(next.payMethod)
     } catch {
       setPrimaryCardLast4(null)
+      setPrimaryCardBrand(null)
       setPayMethod('sbp')
     }
   }, [token])
@@ -623,14 +704,18 @@ export default function RentalDetail() {
         (d) => d.deal_type === 'rental' && (d.rental_listing_id ?? '').trim() === id,
       )
       setRentalDeals(related)
-      setListingDeal(pickListingDeal(related))
+      setListingDeal(pickListingDeal(related, rental?.listing_status))
     } catch {
       /* ignore */
     }
-  }, [token, id])
+  }, [token, id, rental?.listing_status])
 
   const isCompletedListing = useMemo(() => {
     if (!rental?.id) return false
+    const ls = (rental.listing_status ?? '').trim().toLowerCase()
+    // Снова в каталоге — можно бронировать (в т.ч. прежнему арендатору после отмены со штрафом).
+    if (!ls || ls === 'open') return false
+    if (ls === 'active') return false
     if ((listingDeal?.status ?? '').trim().toLowerCase() === 'completed') return true
     return isCompletedRentalListing(
       {
@@ -674,12 +759,25 @@ export default function RentalDetail() {
     }
   }, [id, rental?.owner_id, token])
 
-  const isPaid = listingDeal?.status === 'active' || listingDeal?.status === 'completed'
-  const isBooked = listingDeal?.status === 'draft' || isPaid
+  const listingDealStatus = (listingDeal?.status ?? '').trim().toLowerCase()
+  const isPaid = listingDealStatus === 'active'
+  // Неоплаченная попытка (pending_escrow/pending_payment, напр. нажали «Назад» на 3DS) не считается бронью.
+  const isBooked =
+    listingDealStatus === 'draft' ||
+    listingDealStatus === 'pending_confirmation' ||
+    isPaid
   const iAmOwnerEarly = !!(meId && rental?.owner_id && eqUuid(meId, rental.owner_id))
   const bookingLeft = listingDeal?.booking_free_until_at
     ? bookingCountdownRemainingMs(listingDeal.booking_free_until_at)
     : 0
+  const cancelLeft = listingDeal ? rentalFreeCancelRemainingMs(listingDeal) : 0
+  const bookingPhaseTitle = cancelLeft > 0
+    ? t('rental.freeCancelTitle')
+    : t('rental.arrivalTimer')
+  const bookingPhaseHint = cancelLeft > 0
+    ? t('rental.freeCancelHint')
+    : t('rental.bookingBeforePaidHint')
+  const bookingPhaseLeft = cancelLeft > 0 ? cancelLeft : bookingLeft
   const tenantAtHandoverLocation = !!(listingDeal?.tenant_reported_handover_arrival_at?.trim())
   const tenantReceiptOk = !!(listingDeal?.tenant_receipt_confirmed_at?.trim())
   const landlordHandoverDone = !!(listingDeal?.landlord_handover_confirmed_at?.trim())
@@ -752,6 +850,89 @@ export default function RentalDetail() {
     }
   }, [bookModalOpened])
 
+  useEffect(() => {
+    if (!bookModalOpened) {
+      setBookSheetSnap('expanded')
+      setBookSheetDragAbs(null)
+      setBookSheetDragging(false)
+      setBookSheetPeekPx(0)
+      bookSheetDraggingRef.current = false
+      bookSheetDragAbsRef.current = 0
+      return
+    }
+    setBookSheetSnap('expanded')
+    setBookSheetDragAbs(null)
+    setBookSheetDragging(false)
+    bookSheetDraggingRef.current = false
+    bookSheetDragAbsRef.current = 0
+  }, [bookModalOpened])
+
+  const measureBookSheetPeek = useCallback(() => {
+    const sheet = bookSheetRef.current
+    const header = bookSheetHeaderRef.current
+    if (!sheet || !header) return 0
+    return Math.max(0, Math.round(sheet.offsetHeight - header.offsetHeight))
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!bookModalOpened) return
+    const run = () => setBookSheetPeekPx(measureBookSheetPeek())
+    run()
+    window.addEventListener('resize', run)
+    return () => window.removeEventListener('resize', run)
+  }, [bookModalOpened, measureBookSheetPeek, paygineReady, periodMode, durationText, deliveryChoice, depositMethod, payMethod])
+
+  const bookSheetTranslateY =
+    bookSheetDragAbs != null
+      ? bookSheetDragAbs
+      : bookSheetSnap === 'collapsed'
+        ? bookSheetPeekPx
+        : 0
+
+  const onBookSheetHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    const peek = measureBookSheetPeek()
+    setBookSheetPeekPx(peek)
+    bookSheetDragOriginY.current = e.clientY
+    bookSheetDragStartAbs.current = bookSheetSnap === 'collapsed' ? peek : 0
+    bookSheetDragAbsRef.current = bookSheetDragStartAbs.current
+    bookSheetDraggingRef.current = true
+    setBookSheetDragAbs(bookSheetDragStartAbs.current)
+    setBookSheetDragging(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const onBookSheetHeaderPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!bookSheetDraggingRef.current) return
+    const peek = bookSheetPeekPx || measureBookSheetPeek()
+    const next = Math.max(-28, Math.min(peek + 140, bookSheetDragStartAbs.current + (e.clientY - bookSheetDragOriginY.current)))
+    bookSheetDragAbsRef.current = next
+    setBookSheetDragAbs(next)
+  }
+
+  const onBookSheetHeaderPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!bookSheetDraggingRef.current) return
+    bookSheetDraggingRef.current = false
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      /* already released */
+    }
+    const peek = bookSheetPeekPx || measureBookSheetPeek()
+    const y = bookSheetDragAbsRef.current
+    setBookSheetDragging(false)
+    setBookSheetDragAbs(null)
+    if (y > peek + 72) {
+      closeBookModal()
+      return
+    }
+    if (y > peek * 0.42) {
+      setBookSheetSnap('collapsed')
+      return
+    }
+    setBookSheetSnap('expanded')
+  }
+
   const submitBooking = async () => {
     if (!id || !requireAuth()) return
     if (meId && rental?.owner_id && eqUuid(meId, rental.owner_id)) {
@@ -772,6 +953,16 @@ export default function RentalDetail() {
     const bm = parseMeta(rental?.description, rental?.address, rentalMetaFlags(rental))
     setBookingLoading(true)
     try {
+      const staleUnpaid = rentalDeals.find(
+        (d) => isUnpaidRentalBooking(d.status) && eqUuid(d.tenant_id, meId),
+      )
+      if (staleUnpaid) {
+        try {
+          await api.post(`/v1/deals/${staleUnpaid.id}/escrow/abandon`, {})
+        } catch {
+          /* ignore */
+        }
+      }
       const canUseHourly = bm.hourlyRate !== null && bm.hourlyRate > 0
       const rental_period_mode = canUseHourly ? periodMode : 'daily'
       const days = parseDurationCount(durationText, rental_period_mode)
@@ -803,12 +994,12 @@ export default function RentalDetail() {
       trackBookingStart()
       closeBookModal()
       if (deal.charged) {
-        navigate(`/app/rentals/active/${deal.id}`)
+        navigate('/app/rentals?tab=active')
         return
       }
       // Тест СБП: бэкенд сам SBPTestCase — сразу активная бронь, без окна банков.
       if (deal.paygine_sbp_test) {
-        navigate(`/app/rentals/active/${deal.id}`)
+        navigate('/app/rentals?tab=active')
         return
       }
       if (submitPaygineAutoPost(deal.paygine_auto_post)) {
@@ -821,13 +1012,22 @@ export default function RentalDetail() {
         deal.confirmation_url ||
         deal.deposit_confirmation_url
       if (payUrl) {
+        const isSbp =
+          deal.payment_rail === 'paygine_sbp' ||
+          payMethod === 'sbp' ||
+          /nspk|sbp/i.test(payUrl)
+        if (isSbp) {
+          setSbpPayUrl(payUrl)
+          window.open(payUrl, '_blank', 'noopener,noreferrer')
+          return
+        }
         const { openPaygineDebitOnce } = await import('../lib/paygineDebitOnce')
         if (!openPaygineDebitOnce(deal.id, payUrl)) {
-          navigate(`/app/rentals/active/${deal.id}`)
+          navigate('/app/rentals?tab=active')
         }
         return
       }
-      navigate(`/app/rentals/active/${deal.id}`)
+      navigate('/app/rentals?tab=active')
     } catch (e) {
       const err = e as ApiRequestError
       const needsVerification =
@@ -1061,6 +1261,21 @@ export default function RentalDetail() {
     }
   }
 
+  const submitUnpublish = async () => {
+    if (!id) return
+    if (!window.confirm(t('rental.unpublishConfirm'))) return
+    setDeleteError(null)
+    setDeleteBusy(true)
+    try {
+      await api.post(`/v1/rental-listings/${id}/unpublish`, {})
+      navigate('/app/rentals')
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : t('rental.unpublishFail'))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
   return (
     <RentalDetailErrorBoundary
       pageBg={th.pageBg}
@@ -1069,81 +1284,28 @@ export default function RentalDetail() {
       onBack={() => navigate(-1)}
     >
       <div className={`bg-background text-on-background ${isCompletedListing ? 'pb-10' : 'pb-28'}`}>
-      {/* Hero / cover */}
-      <section
-        className="relative w-full h-[360px] bg-surface-container-low"
-        onTouchStart={(e) => {
-          const t = e.touches[0]
-          if (!t) return
-          touchStartRef.current = { x: t.clientX, y: t.clientY }
-        }}
-        onTouchEnd={(e) => {
-          if (heroUrls.length <= 1) return
-          const start = touchStartRef.current
-          touchStartRef.current = null
-          const t = e.changedTouches[0]
-          if (!start || !t) return
-          const dx = t.clientX - start.x
-          const dy = t.clientY - start.y
-          if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
-          if (dx < 0) setHeroIdx((i) => (i + 1) % heroUrls.length)
-          else setHeroIdx((i) => (i - 1 + heroUrls.length) % heroUrls.length)
-        }}
-      >
-        <div className="w-full h-full overflow-hidden relative">
-          {heroUrls.length > 0 ? (
-            <img alt="" className="w-full h-full object-cover object-center" src={heroUrls[Math.min(heroIdx, heroUrls.length - 1)]} />
-          ) : rentalThumb ? (
-            <img alt="" className="w-full h-full object-cover object-center" src={rentalThumb} />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-6xl">
-              {catInfo.emoji}
-            </div>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
-        </div>
-
-        {heroUrls.length > 1 && (
-          <>
-            <button
-              type="button"
-              aria-label={t('rental.prevPhoto')}
-              onClick={() => setHeroIdx((i) => (i - 1 + heroUrls.length) % heroUrls.length)}
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface flex items-center justify-center"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              aria-label={t('rental.nextPhoto')}
-              onClick={() => setHeroIdx((i) => (i + 1) % heroUrls.length)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface flex items-center justify-center"
-            >
-              ›
-            </button>
-            <div className="absolute bottom-3 left-0 right-0 z-10 flex justify-center gap-1.5">
-              {heroUrls.slice(0, 10).map((_u: string, i: number) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={t('rental.photoN', { n: i + 1 })}
-                  onClick={() => setHeroIdx(i)}
-                  className={`h-1.5 rounded-full transition-all ${i === heroIdx ? 'w-6 bg-white/90' : 'w-2 bg-white/35'}`}
-                />
-              ))}
-            </div>
-          </>
-        )}
-
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label={t('rental.back')}
-          className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
-        >
-          ←
-        </button>
-      </section>
+      {/* Hero / cover — перетаскивание пальцем/мышью «как в руке» */}
+      <DragScrubGallery
+        className="h-[360px]"
+        objectFit="cover"
+        items={(heroUrls.length > 0 ? heroUrls : rentalThumb ? [rentalThumb] : []).map((url) => ({ url }))}
+        index={heroIdx}
+        onIndexChange={setHeroIdx}
+        emptyFallback={<div className="text-6xl">{catInfo.emoji}</div>}
+        prevLabel={t('rental.prevPhoto')}
+        nextLabel={t('rental.nextPhoto')}
+        slideLabel={(n) => t('rental.photoN', { n })}
+        topOverlay={
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label={t('rental.back')}
+            className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
+          >
+            ←
+          </button>
+        }
+      />
 
       <div className="px-container-padding mt-[-20px] relative z-20 space-y-xl max-w-lg mx-auto">
         {/* Title + meta */}
@@ -1189,10 +1351,10 @@ export default function RentalDetail() {
                   <button
                     type="button"
                     disabled={deleteBusy}
-                    onClick={() => void submitDelete()}
-                    className="px-4 py-2 rounded-full bg-danger/15 border border-danger/30 text-danger text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
+                    onClick={() => void submitUnpublish()}
+                    className="px-4 py-2 rounded-full bg-warning/15 border border-warning/30 text-warning text-xs font-bold uppercase tracking-widest active:scale-[0.98] disabled:opacity-60"
                   >
-                    {deleteBusy ? '...' : t('common.delete')}
+                    {deleteBusy ? '...' : t('rental.unpublish')}
                   </button>
                 </>
               )}
@@ -1240,21 +1402,21 @@ export default function RentalDetail() {
           </section>
         )}
 
-        {/* Таймер бесплатной отмены (дублируем в объявление) */}
+        {/* Таймер брони: 10 мин без штрафа → затем время на прибытие */}
         {showBookingCountdown && (
           <section className="glass-panel rounded-card p-md glow-cyan border border-warning/30">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11px] uppercase tracking-widest text-on-surface-variant font-bold">
-{t('rental.freeCancelTitle')}
+                <div className="text-[11px] uppercase tracking-widest text-on-surface-variant font-bold min-h-[1.25rem]">
+                  {bookingPhaseTitle}
                 </div>
                 <div className="text-xs text-on-surface-variant mt-1">
-{t('rental.freeCancelHint')}
+                  {bookingPhaseHint}
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="headline text-h2 text-warning">
-                  {formatCountdownMs(bookingLeft)}
+                <div className={`headline text-h2 text-warning ${COUNTDOWN_TABULAR_CLASS}`}>
+                  {formatCountdownMs(bookingPhaseLeft)}
                 </div>
               </div>
             </div>
@@ -1404,7 +1566,7 @@ export default function RentalDetail() {
           <section className="space-y-3">
             <RentalCounterpartySection deal={listingDeal} meId={meId} listingId={id ?? undefined} variant="page" />
             <div className="glass-panel rounded-card p-md glow-cyan">
-              <RentalHandoverPanel deal={listingDeal} meId={meId} onRefresh={refreshListingDeal} variant="page" />
+              <RentalHandoverPanel deal={listingDeal} meId={meId} onRefresh={refreshListingDeal} variant="page" listingAddress={rental?.address} />
             </div>
           </section>
         )}
@@ -1533,24 +1695,49 @@ export default function RentalDetail() {
               onClick={closeBookModal}
               onKeyDown={(e) => e.key === 'Escape' && closeBookModal()}
             />
-            <div className="fixed left-0 right-0 z-[80] bottom-[calc(80px+env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-56px-80px-env(safe-area-inset-bottom,0px))] bg-surface/90 backdrop-blur-xl rounded-t-sheet shadow-[0_-8px_32px_rgba(0,0,0,0.5)] border-t border-white/5 flex flex-col overflow-hidden min-h-0">
-              <div className="w-full flex justify-center pt-sm pb-xs">
-                <div className="w-12 h-1.5 bg-outline-variant rounded-full" />
+            <div
+              ref={bookSheetRef}
+              className="fixed left-0 right-0 z-[80] bottom-[calc(80px+env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-56px-80px-env(safe-area-inset-bottom,0px))] bg-surface/90 backdrop-blur-xl rounded-t-sheet shadow-[0_-8px_32px_rgba(0,0,0,0.5)] border-t border-white/5 flex flex-col overflow-hidden min-h-0 will-change-transform"
+              style={{
+                transform: `translate3d(0, ${bookSheetTranslateY}px, 0)`,
+                transition: bookSheetDragging ? 'none' : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            >
+              <div
+                ref={bookSheetHeaderRef}
+                className={`select-none touch-none ${bookSheetDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+                onPointerDown={onBookSheetHeaderPointerDown}
+                onPointerMove={onBookSheetHeaderPointerMove}
+                onPointerUp={onBookSheetHeaderPointerUp}
+                onPointerCancel={onBookSheetHeaderPointerUp}
+                onDoubleClick={() =>
+                  setBookSheetSnap((s) => (s === 'collapsed' ? 'expanded' : 'collapsed'))
+                }
+              >
+                <div className="w-full flex justify-center pt-sm pb-xs">
+                  <div className="w-12 h-1.5 bg-outline-variant rounded-full" />
+                </div>
+
+                <div className="px-container-padding py-md border-b border-white/5 flex justify-between items-center">
+                  <h2 className="headline text-h2 text-on-surface">{t('rental.bookingTerms')}</h2>
+                  <button
+                    type="button"
+                    onClick={closeBookModal}
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    className="p-2 rounded-full hover:bg-white/5 transition-colors text-on-surface-variant"
+                    aria-label={t('rental.close')}
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
 
-              <div className="px-container-padding py-md border-b border-white/5 flex justify-between items-center">
-                <h2 className="headline text-h2 text-on-surface">{t('rental.bookingTerms')}</h2>
-                <button
-                  type="button"
-                  onClick={closeBookModal}
-                  className="p-2 rounded-full hover:bg-white/5 transition-colors text-on-surface-variant"
-                  aria-label={t('rental.close')}
-                >
-                  ×
-                </button>
-              </div>
-
-              <div className="overflow-y-auto overscroll-contain touch-pan-y min-h-0 px-container-padding py-lg flex-1 space-y-xl pb-6">
+              <div
+                className={`overflow-y-auto overscroll-contain touch-pan-y min-h-0 px-container-padding py-lg flex-1 space-y-xl pb-6 ${
+                  bookSheetSnap === 'collapsed' && bookSheetDragAbs == null ? 'pointer-events-none' : ''
+                }`}
+                aria-hidden={bookSheetSnap === 'collapsed' && bookSheetDragAbs == null}
+              >
                 <section>
                   <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.tariff')}</h3>
                   <div className="space-y-sm">
@@ -1719,22 +1906,11 @@ export default function RentalDetail() {
 
                   {totals.deposit > 0 && (
                     <div className="space-y-sm border-b border-white/5 pb-md">
-                      {totals.nadooOnlyDeposit ? (
-                        <Alert color="yellow" variant="light" title={t('rental.depositNadooOnlyTitle')}>
-                          <Text size="sm">
-                            {t('rental.depositNadooOnlyWarn', {
-                              deposit: totals.deposit.toLocaleString('ru-RU'),
-                              fee: totals.holdFee.toLocaleString('ru-RU'),
-                            })}
-                          </Text>
-                        </Alert>
-                      ) : (
-                        <p className="text-xs text-on-surface-variant leading-relaxed">
-                          {t('rental.depositAfterInspectHint', {
-                            deposit: totals.deposit.toLocaleString('ru-RU'),
-                          })}
-                        </p>
-                      )}
+                      <p className="text-xs text-on-surface-variant leading-relaxed">
+                        {t('rental.depositAfterInspectHint', {
+                          deposit: totals.deposit.toLocaleString('ru-RU'),
+                        })}
+                      </p>
                     </div>
                   )}
 
@@ -1758,52 +1934,34 @@ export default function RentalDetail() {
                 {paygineReady && (
                   <section>
                     <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.payMethodTitle')}</h3>
-                    <p className="text-xs text-on-surface-variant mb-md leading-relaxed">
-                      {payMethod === 'card' && primaryCardLast4
-                        ? t('rental.payMethodHintSaved', { last4: primaryCardLast4 })
-                        : payMethod === 'card'
-                          ? t('rental.payMethodHintForm')
-                          : t('rental.payMethodHint')}
-                    </p>
                     <div className="space-y-sm">
-                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
-                        <div className="flex items-center gap-md">
-                          <input
-                            checked={payMethod === 'card'}
-                            onChange={() => setPayMethod('card')}
-                            className="w-5 h-5"
-                            name="payMethod"
-                            type="radio"
-                          />
-                          <div>
-                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.payCard')} — {payByCard.toLocaleString('ru-RU')} ₽</div>
-                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
+                      {payMethod === 'card' ? (
+                        <div className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 glass-panel">
+                          <div className="flex items-center gap-md min-w-0">
+                            <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+                              <span className="w-2 h-2 rounded-full bg-secondary" />
+                            </span>
+                            <PaymentBrandIcon brand={primaryCardBrand || 'card'} size={28} className="shrink-0" />
+                            <div className="font-body text-body-md text-on-surface font-bold truncate">
                               {primaryCardLast4
-                                ? t('rental.payCardHintSaved', { last4: primaryCardLast4 })
-                                : t('rental.payCardHint')}
+                                ? `···· ${primaryCardLast4} — ${payByCard.toLocaleString('ru-RU')} ₽`
+                                : `${t('rental.payCard')} — ${payByCard.toLocaleString('ru-RU')} ₽`}
                             </div>
                           </div>
                         </div>
-                      </label>
-                      <label className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 cursor-pointer transition-all glass-panel">
-                        <div className="flex items-center gap-md">
-                          <input
-                            checked={payMethod === 'sbp'}
-                            onChange={() => setPayMethod('sbp')}
-                            className="w-5 h-5"
-                            name="payMethod"
-                            type="radio"
-                          />
-                          <div>
-                            <div className="font-body text-body-md text-on-surface font-bold">{t('rental.paySbp')} — {payBySbp.toLocaleString('ru-RU')} ₽</div>
-                            <div className="font-inter text-[10px] uppercase font-medium text-on-surface-variant mt-1 tracking-wider">
-                              {serviceFeeCard !== serviceFeeSbp
-                                ? t('rental.paySbpHintCheaper')
-                                : t('rental.paySbpHint')}
+                      ) : (
+                        <div className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 glass-panel">
+                          <div className="flex items-center gap-md min-w-0">
+                            <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+                              <span className="w-2 h-2 rounded-full bg-secondary" />
+                            </span>
+                            <PaymentBrandIcon brand="sbp" size={28} className="shrink-0" />
+                            <div className="font-body text-body-md text-on-surface font-bold truncate">
+                              {t('rental.paySbp')} — {payBySbp.toLocaleString('ru-RU')} ₽
                             </div>
                           </div>
                         </div>
-                      </label>
+                      )}
                     </div>
                   </section>
                 )}
@@ -1874,6 +2032,44 @@ export default function RentalDetail() {
           </>
         )
       })()}
+
+      {sbpPayUrl && (
+        <>
+          <div
+            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm"
+            role="button"
+            tabIndex={0}
+            onClick={() => setSbpPayUrl(null)}
+            onKeyDown={(e) => e.key === 'Escape' && setSbpPayUrl(null)}
+          />
+          <div className="fixed left-0 right-0 bottom-0 z-[60] rounded-t-sheet bg-surface/95 backdrop-blur-xl border-t border-white/10 shadow-[0_-10px_35px_rgba(0,0,0,0.6)] px-container-padding py-lg pb-[calc(20px+env(safe-area-inset-bottom))]">
+            <h3 className="headline text-h2 text-on-surface mb-2">Оплата по СБП</h3>
+            <p className="text-sm text-on-surface-variant leading-relaxed mb-5">
+              Завершите оплату в приложении банка. Как только платёж пройдёт, бронь активируется автоматически.
+            </p>
+            <div className="flex flex-col gap-3">
+              <a
+                href={sbpPayUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full text-center bg-gradient-emerald py-3.5 rounded-card font-bold uppercase tracking-wider text-background shadow-[0_0_20px_rgba(0,236,236,0.28)] active:scale-[0.98]"
+              >
+                Открыть оплату СБП
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setSbpPayUrl(null)
+                  navigate('/app/rentals?tab=active')
+                }}
+                className="w-full py-3.5 rounded-card border border-outline-variant/40 text-on-surface font-semibold bg-surface-container-highest/40 active:scale-[0.98]"
+              >
+                Вернуться в приложение
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {chatGateOpened && (
         <>

@@ -3,7 +3,10 @@ import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
 
-/** В dev модели комнаты читаются из game-room-demo, в бандл их не кладём. */
+/**
+ * Dev fallback: если public/models/room ещё пуст — отдаём из game-room-demo.
+ * На проде модели лежат в frontend/public/models/room/ и попадают в dist.
+ */
 function serveRoomModels(): Plugin {
   const root = path.resolve(__dirname, '../../../game-room-demo/public/models')
   return {
@@ -14,8 +17,12 @@ function serveRoomModels(): Plugin {
         if (!url.startsWith('/models/room/')) return next()
         const name = path.basename(url)
         if (!/^[\w.-]+$/.test(name)) return next()
-        const file = path.join(root, name)
-        if (path.dirname(file) !== root || !fs.existsSync(file)) return next()
+        const localPublic = path.resolve(__dirname, 'public/models/room', name)
+        const file = fs.existsSync(localPublic) ? localPublic : path.join(root, name)
+        const allowed = fs.existsSync(localPublic)
+          ? path.resolve(__dirname, 'public/models/room')
+          : root
+        if (path.dirname(file) !== allowed || !fs.existsSync(file)) return next()
         res.setHeader('Content-Type', 'model/gltf-binary')
         res.setHeader('Cache-Control', 'public, max-age=3600')
         fs.createReadStream(file).pipe(res)

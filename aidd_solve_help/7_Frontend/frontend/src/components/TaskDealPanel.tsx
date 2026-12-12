@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Checkbox, Modal, Text, Textarea } from '@mantine/core'
+import { Alert, Box, Checkbox, Modal, Text, Textarea } from '@mantine/core'
+import { DealActionButton } from './DealActionButton'
 import { api } from '../auth'
 import { submitPaygineAutoPost, type PaygineAutoPost } from '../lib/paygineAutoPost'
 import { useAppTheme } from '../hooks/useAppTheme'
@@ -76,12 +77,16 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     | 'travel'
     | 'arrival'
     | 'mismatch'
+    | 'custNoshow'
     | null
   >(null)
   const [nowTick, setNowTick] = useState(() => Date.now())
   const [mismatchOpen, setMismatchOpen] = useState(false)
   const [mismatchComment, setMismatchComment] = useState('')
   const [mismatchMediaUrls, setMismatchMediaUrls] = useState<string[]>([])
+  const [custNoshowOpen, setCustNoshowOpen] = useState(false)
+  const [custNoshowComment, setCustNoshowComment] = useState('')
+  const [okMsg, setOkMsg] = useState('')
   const [customerIdentityOpen, setCustomerIdentityOpen] = useState(false)
   const [executorIdentityOpen, setExecutorIdentityOpen] = useState(false)
   const [executorEarlyArrival, setExecutorEarlyArrival] = useState(false)
@@ -129,21 +134,6 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
   const iAmExecutor = sameUser(meId, deal.executor_id)
   const iAmCustomer = sameUser(meId, deal.customer_id)
 
-  const isCard = variant === 'card'
-  const wrapBtnLabels = variant === 'card' || variant === 'page'
-  const btnSize = isCard ? 'sm' : 'sm'
-  const cardBtnStyles = wrapBtnLabels
-    ? {
-        root: { height: 'auto' as const, minHeight: 36 },
-        label: {
-          whiteSpace: 'normal' as const,
-          textAlign: 'center' as const,
-          lineHeight: 1.25,
-          fontSize: 12,
-          fontWeight: 700,
-        },
-      }
-    : undefined
 
   const executorReportedArrival = !!(deal.task_executor_reported_arrival_at && String(deal.task_executor_reported_arrival_at).trim())
   const executionStarted = !!(deal.task_execution_started_at && String(deal.task_execution_started_at).trim())
@@ -340,7 +330,46 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     }
   }
 
-  const canCustomerCancel = iAmCustomer && inProgress && deal.status !== 'pending_confirmation' && deal.status !== 'pending_payment'
+  const canCustomerCancel =
+    iAmCustomer &&
+    (inProgress || deal.status === 'guaranteed') &&
+    deal.status !== 'pending_confirmation' &&
+    deal.status !== 'pending_payment'
+
+  const canReportCustomerNoshow =
+    iAmExecutor && awaitingCustomerArrivalConfirm
+
+  const doReportCustomerNoshow = async () => {
+    const comment = custNoshowComment.trim()
+    if (!comment) {
+      setErr(t('handover.custNoshowNeedComment'))
+      return
+    }
+    if (!window.confirm(t('handover.custNoshowConfirm'))) return
+    setErr('')
+    setOkMsg('')
+    setBusy('custNoshow')
+    try {
+      const res = await api.post<{
+        incident_created?: boolean
+        message?: string
+      }>(`/v1/deals/${deal.id}/task-report-customer-noshow`, { comment })
+      setCustNoshowOpen(false)
+      setCustNoshowComment('')
+      setOkMsg(
+        res?.incident_created === false
+          ? t('handover.custNoshowExists')
+          : res?.message?.trim()
+            ? res.message
+            : t('handover.custNoshowOk'),
+      )
+      await onRefresh()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t('handover.custNoshowFail'))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const doMismatchCancel = async () => {
     const comment = mismatchComment.trim()
@@ -463,28 +492,20 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
     }
   }
 
-  const doCustomerAck = async () => {
-    setErr('')
-    setBusy('ack')
-    try {
-      await api.post(`/v1/deals/${deal.id}/customer-acknowledge`, {})
-      await onRefresh()
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : t('handover.confirmDoneFail'))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const doPay = async () => {
+  /** Одна кнопка: принять работу и сразу оплатить (или только оплатить). */
+  const doAcceptAndPay = async () => {
     setErr('')
     setBusy('pay')
     try {
+      if (deal.status === 'pending_confirmation') {
+        await api.post(`/v1/deals/${deal.id}/customer-acknowledge`, {})
+      }
       await api.post(`/v1/deals/${deal.id}/complete`, {})
       await onRefresh()
       await promptReviewAfterTerminal()
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('handover.payFail'))
+      await onRefresh()
     } finally {
       setBusy(null)
     }
@@ -542,6 +563,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
 
   return (
     <Box
+      data-layout={variant}
       style={{
         background: panelBg,
         borderRadius: 14,
@@ -600,14 +622,12 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           placeholder={t('handover.mismatchPlaceholder')}
         />
         <Box mt="sm">
-          <Button
-            variant="light"
-            size="sm"
+          <DealActionButton tone="ghost"
             disabled={busy != null}
             onClick={() => mismatchMediaRef.current?.click()}
           >
             {t('handover.attachMedia')}
-          </Button>
+          </DealActionButton>
           {mismatchMediaUrls.length > 0 && (
             <Box mt={8} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {mismatchMediaUrls.map((u, i) => (
@@ -622,17 +642,48 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             </Box>
           )}
         </Box>
-        <Button
-          mt="md"
-          fullWidth
-          color="red"
+        <DealActionButton tone="danger"
           loading={busy === 'mismatch'}
           disabled={!mismatchComment.trim()}
           onClick={() => void doMismatchCancel()}
         >
           {t('handover.cancelNoPenaltyBtn')}
-        </Button>
+        </DealActionButton>
       </Modal>
+      <Modal
+        opened={custNoshowOpen}
+        onClose={() => {
+          if (busy === 'custNoshow') return
+          setCustNoshowOpen(false)
+        }}
+        title={t('handover.custNoshowTitle')}
+        centered
+        size="md"
+      >
+        <Text size="xs" style={{ color: th.textMuted, marginBottom: 10, lineHeight: 1.45 }}>
+          {t('handover.custNoshowHint')}
+        </Text>
+        <Textarea
+          label={t('handover.commentLabel')}
+          required
+          minRows={3}
+          value={custNoshowComment}
+          onChange={(e) => setCustNoshowComment(e.currentTarget.value)}
+          placeholder={t('handover.custNoshowPlaceholder')}
+        />
+        <DealActionButton tone="orange"
+          loading={busy === 'custNoshow'}
+          disabled={!custNoshowComment.trim()}
+          onClick={() => void doReportCustomerNoshow()}
+        >
+          {t('handover.custNoshowSend')}
+        </DealActionButton>
+      </Modal>
+      {okMsg ? (
+        <Alert color="teal" mb="sm" title={t('handover.custNoshowOk')} withCloseButton onClose={() => setOkMsg('')}>
+          {okMsg}
+        </Alert>
+      ) : null}
       {err ? (
         <Alert color="red" mb="sm" title={t('handover.errorTitle')}>
           {err}
@@ -688,11 +739,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
 
         {iAmExecutor && inGracePhase && (
           <>
-            <Button styles={cardBtnStyles}
-              variant="filled"
-              color="teal"
-              size={btnSize}
-              radius="md"
+            <DealActionButton tone="green"
               loading={busy === 'travel'}
               disabled={busy != null && busy !== 'travel'}
               onClick={(e) => {
@@ -702,12 +749,8 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               style={{ fontWeight: 800 }}
             >
               {t('handover.activateTravel')}
-            </Button>
-            <Button styles={cardBtnStyles}
-              variant="outline"
-              color="red"
-              size={btnSize}
-              radius="md"
+            </DealActionButton>
+            <DealActionButton tone="danger"
               loading={busy === 'cancel'}
               onClick={(e) => {
                 e.stopPropagation()
@@ -716,7 +759,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               style={{ fontWeight: 700 }}
             >
               {t('handover.cancelFreeBtn')}
-            </Button>
+            </DealActionButton>
           </>
         )}
 
@@ -725,10 +768,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             <Text size="sm" style={{ color: th.textMuted }}>
               {awaitTravelAfterGrace ? t('handover.waitAutoTravel') : t('handover.waitTravelStart')}
             </Text>
-            <Button styles={cardBtnStyles}
-              variant="light"
-              size={btnSize}
-              radius="md"
+            <DealActionButton tone="ghost"
               disabled={busy != null}
               onClick={(e) => {
                 e.stopPropagation()
@@ -737,16 +777,12 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               style={{ fontWeight: 700 }}
             >
               {t('handover.refreshStatus')}
-            </Button>
+            </DealActionButton>
           </>
         )}
 
         {iAmExecutor && awaitTravelAfterGrace && (
-          <Button styles={cardBtnStyles}
-            variant="outline"
-            color="red"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="danger"
             loading={busy === 'cancel'}
             onClick={(e) => {
               e.stopPropagation()
@@ -755,7 +791,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.cancelTaskBtn')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && canShowTravelCountdown && (
@@ -780,11 +816,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         )}
 
         {iAmExecutor && onRoadPhase && (
-          <Button styles={cardBtnStyles}
-            variant="light"
-            color="blue"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="ghost"
             disabled={busy != null || extRequested || extensionLimitReached}
             onClick={(e) => {
               e.stopPropagation()
@@ -797,7 +829,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               : extRequested
                 ? t('handover.extendSent')
                 : t('handover.askExtendTravel')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && onRoadPhase && extensionLimitReached && (
@@ -807,11 +839,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         )}
 
         {iAmExecutor && onRoadPhase && (
-          <Button styles={cardBtnStyles}
-            variant="outline"
-            color="red"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="danger"
             loading={busy === 'cancel'}
             onClick={(e) => {
               e.stopPropagation()
@@ -820,15 +848,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.cancelTaskBtn')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && canEarlyArrive && (
-          <Button styles={cardBtnStyles}
-            variant="light"
-            color="teal"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="green"
             loading={busy === 'start'}
             onClick={(e) => {
               e.stopPropagation()
@@ -837,14 +861,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.alreadyAtCustomer')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && onRoadPhase && travelTimerDone && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="green"
             loading={busy === 'start'}
             onClick={(e) => {
               e.stopPropagation()
@@ -853,7 +874,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 900 }}
           >
             {t('handover.startWork')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && awaitingCustomerArrivalConfirm && (
@@ -862,12 +883,22 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           </Text>
         )}
 
+        {canReportCustomerNoshow && (
+          <DealActionButton tone="orange"
+            disabled={busy != null && busy !== 'custNoshow'}
+            onClick={(e) => {
+              e.stopPropagation()
+              setOkMsg('')
+              setCustNoshowOpen(true)
+            }}
+            style={{ fontWeight: 700 }}
+          >
+            {t('handover.custNoshowTitle')}
+          </DealActionButton>
+        )}
+
         {iAmExecutor && awaitingCustomerArrivalConfirm && (
-          <Button styles={cardBtnStyles}
-            variant="outline"
-            color="red"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="danger"
             loading={busy === 'cancel'}
             onClick={(e) => {
               e.stopPropagation()
@@ -876,16 +907,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.cancelTaskBtn')}
-          </Button>
+          </DealActionButton>
         )}
 
         {canMismatchCancel && (
-          <Button
-            styles={cardBtnStyles}
-            variant="outline"
-            color="orange"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="orange"
             disabled={busy != null && busy !== 'mismatch'}
             onClick={(e) => {
               e.stopPropagation()
@@ -894,14 +920,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.mismatchTitle')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && workPhase && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="green"
             loading={busy === 'markDone'}
             onClick={(e) => {
               e.stopPropagation()
@@ -910,15 +933,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 800 }}
           >
             {t('deal.taskDone')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor && workPhase && (
-          <Button styles={cardBtnStyles}
-            variant="outline"
-            color="red"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="danger"
             loading={busy === 'cancel'}
             onClick={(e) => {
               e.stopPropagation()
@@ -927,16 +946,12 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.cancelTaskBtn')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmExecutor &&
           (workPhase || deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && (
-          <Button styles={cardBtnStyles}
-            variant="light"
-            color="blue"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="ghost"
             disabled={busy != null}
             onClick={(e) => {
               e.stopPropagation()
@@ -945,7 +960,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 700 }}
           >
             {t('handover.attachDonePhotos')}
-          </Button>
+          </DealActionButton>
         )}
 
         {(deal.task_completion_photo_urls ?? []).length > 0 && (
@@ -993,15 +1008,15 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
               {t('handover.extendRequestBody', { max: MAX_TRAVEL_EXTENSION_MINUTES })}
             </Alert>
             <Box style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 30} onClick={(e) => { e.stopPropagation(); void doGrant(30) }}>
+            <DealActionButton tone="warn" disabled={busy != null || remainingExt < 30} onClick={(e) => { e.stopPropagation(); void doGrant(30) }}>
               {t('handover.plus30min')}
-            </Button>
-            <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 60} onClick={(e) => { e.stopPropagation(); void doGrant(60) }}>
+            </DealActionButton>
+            <DealActionButton tone="warn" disabled={busy != null || remainingExt < 60} onClick={(e) => { e.stopPropagation(); void doGrant(60) }}>
               {t('handover.plus60min')}
-            </Button>
-            <Button styles={cardBtnStyles} size="xs" variant="light" disabled={busy != null || remainingExt < 90} onClick={(e) => { e.stopPropagation(); void doGrant(90) }}>
+            </DealActionButton>
+            <DealActionButton tone="warn" disabled={busy != null || remainingExt < 90} onClick={(e) => { e.stopPropagation(); void doGrant(90) }}>
               {t('handover.plus90min')}
-            </Button>
+            </DealActionButton>
             <Text size="xs" style={{ color: th.textMuted, width: '100%', marginTop: 2 }}>
               {t('handover.extendRemaining', { remaining: remainingExt, max: MAX_TRAVEL_EXTENSION_MINUTES })}
             </Text>
@@ -1010,10 +1025,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
         )}
 
         {iAmCustomer && awaitingCustomerArrivalConfirm && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="green"
             loading={busy === 'arrival'}
             disabled={busy != null && busy !== 'arrival'}
             onClick={(e) => {
@@ -1023,30 +1035,24 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 800 }}
           >
             {t('handover.confirmArrival')}
-          </Button>
+          </DealActionButton>
         )}
 
-        {iAmCustomer && deal.status === 'pending_confirmation' && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
-            loading={busy === 'ack'}
+        {iAmCustomer && (deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && (
+          <DealActionButton tone="green"
+            loading={busy === 'pay' || busy === 'ack'}
             onClick={(e) => {
               e.stopPropagation()
-              void doCustomerAck()
+              void doAcceptAndPay()
             }}
-            style={{ fontWeight: 800 }}
+            style={{ fontWeight: 900 }}
           >
-            {t('handover.acceptDone')}
-          </Button>
+            {deal.status === 'pending_confirmation' ? 'Принять и оплатить' : t('deal.payTask')}
+          </DealActionButton>
         )}
 
         {iAmCustomer && deal.status === 'pending_escrow' && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="green"
             loading={busy === 'pay'}
             onClick={(e) => {
               e.stopPropagation()
@@ -1055,32 +1061,11 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             style={{ fontWeight: 900 }}
           >
             {t('deal.payYooKassa')}
-          </Button>
-        )}
-
-        {iAmCustomer && deal.status === 'pending_payment' && (
-          <Button styles={cardBtnStyles}
-            color="green"
-            size={btnSize}
-            radius="md"
-            loading={busy === 'pay'}
-            onClick={(e) => {
-              e.stopPropagation()
-              void doPay()
-            }}
-            style={{ fontWeight: 900 }}
-          >
-            {t('deal.payTask')}
-          </Button>
+          </DealActionButton>
         )}
 
         {canCustomerCancel && (
-          <Button
-            styles={cardBtnStyles}
-            variant="outline"
-            color="red"
-            size={btnSize}
-            radius="md"
+          <DealActionButton tone="danger"
             loading={busy === 'custCancel'}
             disabled={busy != null && busy !== 'custCancel'}
             onClick={(e) => {
@@ -1092,7 +1077,7 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
             {travelStarted || onRoadPhase
               ? t('handover.cancelWithPenalty')
               : t('handover.cancelTaskBtn')}
-          </Button>
+          </DealActionButton>
         )}
 
         {iAmCustomer && (deal.status === 'draft' || deal.status === 'active') && (
@@ -1121,15 +1106,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           label={t('handover.identityCustomerAck')}
           mb="md"
         />
-        <Button
-          fullWidth
-          color="green"
+        <DealActionButton tone="green"
           disabled={!customerIdentityOk}
           loading={busy === 'arrival'}
           onClick={() => void doCustomerConfirmArrival()}
         >
           {t('handover.confirmArrival')}
-        </Button>
+        </DealActionButton>
       </Modal>
 
       <Modal opened={executorIdentityOpen} onClose={() => setExecutorIdentityOpen(false)} title={t('handover.identityExecutorTitle')} centered>
@@ -1139,15 +1122,13 @@ export function TaskDealPanel({ deal, meId, onRefresh, variant = 'card', onDealC
           label={t('handover.identityExecutorAck')}
           mb="md"
         />
-        <Button
-          fullWidth
-          color="green"
+        <DealActionButton tone="green"
           disabled={!executorIdentityOk}
           loading={busy === 'start'}
           onClick={() => void doBeginExecution(executorEarlyArrival)}
         >
           {executorEarlyArrival ? t('handover.confirmAtCustomer') : t('handover.startWork')}
-        </Button>
+        </DealActionButton>
       </Modal>
     </Box>
   )

@@ -99,6 +99,18 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
             + "AND d.tenantReceiptConfirmedAt IS NOT NULL")
     List<Deal> findRentalActiveAwaitingFirstPeriod();
 
+    /**
+     * Свежие закрытые Paygine-сделки с leftover — дожим SDPurchase комиссий/чеков (не старше 2 суток).
+     */
+    @Query("SELECT d FROM Deal d, DealEscrow e WHERE e.dealId = d.id "
+            + "AND d.dealType = 'rental' AND d.status = 'completed' "
+            + "AND d.firstPeriodPaidToLandlord = true "
+            + "AND d.completedAt IS NOT NULL AND d.completedAt >= :since "
+            + "AND (d.paymentRail = 'paygine' OR d.paymentRail = 'paygine_sbp') "
+            + "AND (COALESCE(e.amountRub, 0) - COALESCE(e.settledGrossRub, 0) - COALESCE(e.refundedGrossRub, 0)) >= 0.01 "
+            + "ORDER BY d.completedAt DESC")
+    List<Deal> findCompletedPaygineWithEscrowLeftover(@Param("since") Instant since);
+
     long countByStatus(String status);
 
     List<Deal> findByStatus(String status);
@@ -113,6 +125,15 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
     @Query("SELECT d FROM Deal d WHERE d.dealType = 'rental' AND d.status = 'pending_escrow' "
             + "AND d.startedAt IS NOT NULL AND d.startedAt <= :cutoff")
     List<Deal> findAbandonedPendingEscrow(@Param("cutoff") Instant cutoff);
+
+    /**
+     * Неоплаченная публикация задания: холд так и не прошёл, исполнитель ещё не выбран.
+     * Такие сделки иначе вечно висят в «Активных» с listing_status=pending_payment.
+     */
+    @Query("SELECT d FROM Deal d WHERE d.dealType = 'task' AND d.status = 'pending_escrow' "
+            + "AND d.executorId IS NULL AND d.taskListingId IS NOT NULL "
+            + "AND d.startedAt IS NOT NULL AND d.startedAt <= :cutoff")
+    List<Deal> findAbandonedTaskPublishPendingEscrow(@Param("cutoff") Instant cutoff);
 
     /**
      * Card-hold deals with pending rent or deposit-hold-fee payment older than cutoff (startedAt).

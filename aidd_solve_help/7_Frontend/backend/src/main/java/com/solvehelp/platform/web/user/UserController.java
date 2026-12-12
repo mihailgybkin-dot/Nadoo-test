@@ -17,12 +17,15 @@ import com.solvehelp.platform.service.ChildProfilePolicy;
 import com.solvehelp.platform.service.ChildPublicIdService;
 import com.solvehelp.platform.service.DealReviewService;
 import com.solvehelp.platform.service.DealsService;
+import com.solvehelp.platform.service.DisciplineService;
 import com.solvehelp.platform.service.ListingsService;
 import com.solvehelp.platform.service.NadoMarketService;
 import com.solvehelp.platform.service.NotificationService;
 import com.solvehelp.platform.service.PushNotificationService;
 import com.solvehelp.platform.service.VerificationLevelService;
 import com.solvehelp.platform.service.WalletService;
+import com.solvehelp.platform.domain.UserDisciplineEvent;
+import com.solvehelp.platform.domain.UserDisciplineState;
 import com.solvehelp.platform.web.listings.RentalListingMapper;
 import com.solvehelp.platform.web.listings.TaskListingMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,6 +70,7 @@ public class UserController {
     private final NotificationService notificationService;
     private final AdminBootstrapService adminBootstrapService;
     private final WalletService walletService;
+    private final DisciplineService disciplineService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal UUID userId) {
@@ -138,9 +142,44 @@ public class UserController {
                     BigDecimal exp = walletLedgerEntryRepository.sumDebitInRange(u.getId(), from, to);
                     result.put("wallet_month_income_rub", inc != null ? inc.toPlainString() : "0");
                     result.put("wallet_month_expense_rub", exp != null ? exp.toPlainString() : "0");
+                    result.put("discipline", disciplineService.snapshotForUser(userId));
                     return ResponseEntity.ok(result);
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** История дисциплинарных событий по шкале task|rental. */
+    @GetMapping("/discipline-events")
+    public ResponseEntity<?> disciplineEvents(@AuthenticationPrincipal UUID userId,
+                                              @RequestParam(defaultValue = "task") String scale) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        String sc = scale != null ? scale.trim().toLowerCase() : UserDisciplineState.SCALE_TASK;
+        if (!UserDisciplineState.SCALE_TASK.equals(sc) && !UserDisciplineState.SCALE_RENTAL.equals(sc)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "invalid_scale",
+                    "message", "scale должен быть task или rental"));
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (UserDisciplineEvent e : disciplineService.events(userId, sc)) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", e.getId().toString());
+            m.put("scale", e.getScale());
+            m.put("role", e.getRole() != null ? e.getRole() : "");
+            m.put("event_type", e.getEventType());
+            m.put("reason_code", e.getReasonCode());
+            m.put("family_key", e.getFamilyKey() != null ? e.getFamilyKey() : "");
+            m.put("status", e.getStatus());
+            m.put("month_ym", e.getMonthYm());
+            m.put("deal_id", e.getDealId() != null ? e.getDealId().toString() : "");
+            m.put("created_at", e.getCreatedAt() != null ? e.getCreatedAt().toString() : "");
+            m.put("block_to", e.getBlockTo() != null ? e.getBlockTo().toString() : "");
+            m.put("overturned_at", e.getOverturnedAt() != null ? e.getOverturnedAt().toString() : "");
+            out.add(m);
+        }
+        return ResponseEntity.ok(Map.of(
+                "scale", sc,
+                "events", out,
+                "snapshot", disciplineService.snapshotForUser(userId).get(sc)));
     }
 
     /** История операций по демо-кошельку (для экрана «Кошелёк»). */
@@ -337,6 +376,10 @@ public class UserController {
         if (userId == null) return ResponseEntity.status(401).build();
         List<RentalListing> list = rentalListingRepository.findByOwnerId(userId).stream()
                 .filter(RentalListing::isHiddenFromOwnerList)
+                .filter(r -> {
+                    String ar = r.getArchivedReason() != null ? r.getArchivedReason().trim() : "";
+                    return !"purged".equalsIgnoreCase(ar);
+                })
                 .toList();
         List<Map<String, Object>> resp = list.stream()
                 .map(r -> RentalListingMapper.toMap(r, true))
@@ -367,6 +410,10 @@ public class UserController {
         if (userId == null) return ResponseEntity.status(401).build();
         List<TaskListing> list = taskListingRepository.findByCustomerId(userId).stream()
                 .filter(TaskListing::isHiddenFromOwnerList)
+                .filter(t -> {
+                    String ar = t.getArchivedReason() != null ? t.getArchivedReason().trim() : "";
+                    return !"purged".equalsIgnoreCase(ar);
+                })
                 .toList();
         List<Map<String, Object>> resp = list.stream()
                 .map(t -> {

@@ -51,6 +51,9 @@ class EscrowPaymentServiceCancelUnpaidTest {
     @Mock NotificationService notificationService;
     @Mock RentalListingRepository rentalListingRepository;
     @Mock CardPaymentsService cardPaymentsService;
+    @Mock com.solvehelp.platform.repository.ChildTaskRepository childTaskRepository;
+    @Mock RentalListingAvailabilityService rentalListingAvailabilityService;
+    @Mock DepositChargeCommitter depositChargeCommitter;
 
     @InjectMocks EscrowPaymentService service;
 
@@ -141,14 +144,16 @@ class EscrowPaymentServiceCancelUnpaidTest {
         when(escrowProviderSelector.active()).thenReturn(paygine);
         when(paygine.piggyBalanceRub(dealId)).thenReturn(Optional.of(new BigDecimal("5700.00")));
         when(dealEscrowRepository.findByDealId(dealId)).thenReturn(Optional.of(escrow));
-        when(paygine.refund(eq(dealId), eq(new BigDecimal("5700.00")), any(),
+        when(paygine.capturePlatformFee(eq(dealId), eq(new BigDecimal("260.00")), eq("cx"))).thenReturn(true);
+        when(paygine.refund(eq(dealId), any(), any(),
                 eq(PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc"))))
                 .thenReturn(Optional.of(new EscrowPaymentProvider.RefundResult("op", "succeeded")));
 
         service.settlePaygineCancelKeepFeesAndRefund(dealId);
 
-        verify(paygine, never()).capturePlatformFee(any(), any(), any());
-        verify(paygine).refund(eq(dealId), eq(new BigDecimal("5700.00")), any(),
+        // platformKeepOnCancelRub ещё видит guest+hold fee — settle делает capture + refund остатка.
+        verify(paygine).capturePlatformFee(eq(dealId), eq(new BigDecimal("260.00")), eq("cx"));
+        verify(paygine).refund(eq(dealId), eq(new BigDecimal("5440.00")), any(),
                 eq(PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc")));
     }
 
@@ -173,6 +178,39 @@ class EscrowPaymentServiceCancelUnpaidTest {
 
         verify(paygine).capturePlatformFee(eq(dealId), eq(new BigDecimal("260.00")), eq("cx"));
         verify(paygine).refund(eq(dealId), eq(new BigDecimal("5700.00")), any(),
+                eq(PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc")));
+    }
+
+    @Test
+    void rentalCancelBeforePayoutRefundsCoverNotOneRuble() {
+        UUID dealId = UUID.randomUUID();
+        Deal deal = new Deal();
+        deal.setId(dealId);
+        deal.setDealType("rental");
+        deal.setStatus("cancelled");
+        deal.setPaymentRail(RentalCardPaymentService.RAIL_PAYGINE);
+        deal.setEscrowFirstPeriodRub(new BigDecimal("1.00"));
+        deal.setGuestFeeRub(new BigDecimal("34.03"));
+        deal.setHoldFeeRub(new BigDecimal("20.00"));
+        deal.setDepositHoldStatus("pending");
+        deal.setTotalAmountRub(new BigDecimal("35.03"));
+        DealEscrow escrow = heldEscrow(dealId, new BigDecimal("35.03"));
+        PaygineKubyshkaEscrowProvider paygine = mock(PaygineKubyshkaEscrowProvider.class);
+
+        when(dealRepository.findById(dealId)).thenReturn(Optional.of(deal));
+        when(escrowProviderSelector.active()).thenReturn(paygine);
+        when(paygine.piggyBalanceRub(dealId)).thenReturn(Optional.of(new BigDecimal("35.03")));
+        when(dealEscrowRepository.findByDealId(dealId)).thenReturn(Optional.of(escrow));
+        when(financeProperties.guestFeeOf(any())).thenReturn(new BigDecimal("0.05"));
+        when(paygine.capturePlatformFee(eq(dealId), eq(new BigDecimal("0.05")), eq("cx"))).thenReturn(true);
+        when(paygine.refund(eq(dealId), eq(new BigDecimal("34.98")), any(),
+                eq(PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc"))))
+                .thenReturn(Optional.of(new EscrowPaymentProvider.RefundResult("op", "succeeded")));
+
+        service.settlePaygineCancelKeepFeesAndRefund(dealId);
+
+        verify(paygine).capturePlatformFee(eq(dealId), eq(new BigDecimal("0.05")), eq("cx"));
+        verify(paygine).refund(eq(dealId), eq(new BigDecimal("34.98")), any(),
                 eq(PaygineKubyshkaEscrowProvider.uniqueKey(dealId, "rfc")));
     }
 

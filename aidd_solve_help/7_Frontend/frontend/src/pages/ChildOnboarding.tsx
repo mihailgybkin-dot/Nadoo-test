@@ -6,6 +6,7 @@ import { useMeProfile } from '../hooks/useMeProfile'
 import { usePoll } from '../hooks/usePoll'
 import { pollIntervals } from '../lib/pollIntervals'
 import { isChildOnboardingStepsDone, type MeProfile } from '../lib/childProfile'
+import { warmupHeroBase } from '../lib/heroAssetPreloader'
 import { GradientButton } from '../ui/GradientButton'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
@@ -23,6 +24,7 @@ export default function ChildOnboarding() {
   const [cabinetBusy, setCabinetBusy] = useState(false)
   const [cabinetErr, setCabinetErr] = useState('')
   const initialLoad = useRef(true)
+  const autoEntered = useRef(false)
 
   const loadInvites = useCallback(() => {
     api
@@ -54,6 +56,19 @@ export default function ChildOnboarding() {
     }
   }, [loading])
 
+  // Уже настроен — сразу в кабинет, без экрана «давай настроим».
+  useEffect(() => {
+    if (loading || !profile || autoEntered.current) return
+    if (!isChildOnboardingStepsDone(profile) && !profile.child_onboarding_complete) return
+    autoEntered.current = true
+    if (profile.child_mascot) warmupHeroBase(profile.child_mascot)
+    navigate('/app/child', { replace: true })
+  }, [loading, profile, navigate])
+
+  useEffect(() => {
+    if (profile?.child_mascot) warmupHeroBase(profile.child_mascot)
+  }, [profile?.child_mascot])
+
   const acceptInvite = async (id: string) => {
     setInviteBusy(id)
     try {
@@ -73,31 +88,8 @@ export default function ChildOnboarding() {
   const hasParent = !!profile?.parent_id?.trim()
   const hasHero = !!profile?.child_mascot?.trim()
   const hasCoin = !!profile?.preferred_coin?.trim()
-  const hasCard = !!(profile?.wallet_card_last4?.trim() || profile?.child_payout_bound)
-  const [cardBusy, setCardBusy] = useState(false)
-  const [cardErr, setCardErr] = useState('')
-  const step = !hasParent ? 0 : !hasHero ? 1 : !hasCoin ? 2 : !hasCard ? 3 : 4
-
-  const bindPayoutCard = async () => {
-    setCardBusy(true)
-    setCardErr('')
-    try {
-      const res = await api.post<{ confirmation_url?: string; attached?: boolean }>('/v1/wallet/card/bind', {})
-      if (res?.confirmation_url) {
-        window.location.href = res.confirmation_url
-        return
-      }
-      if (res?.attached) {
-        await reloadSilent()
-        return
-      }
-      setCardErr('Не удалось открыть привязку карты')
-    } catch (e) {
-      setCardErr(e instanceof Error ? e.message : 'Не удалось открыть привязку карты')
-    } finally {
-      setCardBusy(false)
-    }
-  }
+  // Карта банковская не обязательна для входа в кабинет.
+  const step = !hasParent ? 0 : !hasHero ? 1 : !hasCoin ? 2 : 3
 
   const goToCabinet = async () => {
     setCabinetBusy(true)
@@ -105,10 +97,11 @@ export default function ChildOnboarding() {
     try {
       const fresh = await api.get<MeProfile>('/v1/users/me')
       setProfile(fresh)
-      if (!isChildOnboardingStepsDone(fresh)) {
+      if (!isChildOnboardingStepsDone(fresh) && !fresh.child_onboarding_complete) {
         setCabinetErr(t('child.onboarding.errIncomplete'))
         return
       }
+      if (fresh.child_mascot) warmupHeroBase(fresh.child_mascot)
       navigate('/app/child', { replace: true })
     } catch {
       setCabinetErr(t('child.onboarding.errOpenCabinet'))
@@ -118,6 +111,14 @@ export default function ChildOnboarding() {
   }
 
   if (loading && !profile) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    )
+  }
+
+  if (isChildOnboardingStepsDone(profile) || profile?.child_onboarding_complete) {
     return (
       <div className="flex justify-center py-20">
         <Spinner />
@@ -160,7 +161,7 @@ export default function ChildOnboarding() {
       </div>
 
       <div className="flex justify-center gap-2">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1, 2].map((i) => (
           <div
             key={i}
             className={`h-2 rounded-full transition-all duration-300 ${
@@ -239,26 +240,15 @@ export default function ChildOnboarding() {
       )}
 
       {step === 3 && (
-        <section className="glass-panel rounded-card p-md space-y-4">
-          <h2 className="headline text-lg font-bold text-on-surface">Шаг 4 — карта для награды</h2>
-          <p className="text-sm text-on-surface-variant leading-snug">
-            Привяжи детскую карту или любую другую, в том числе карту родителя. Награда за поручения придёт на неё.
-            Отдельного кошелька в кабинете нет: оплата идёт с карты и возвращается на карту.
-          </p>
-          <GradientButton variant="cta" fullWidth disabled={cardBusy} onClick={() => void bindPayoutCard()}>
-            {cardBusy ? 'Открываем…' : 'Привязать карту'}
-          </GradientButton>
-          {cardErr && <p className="text-sm text-red-300">{cardErr}</p>}
-        </section>
-      )}
-
-      {step === 4 && (
         <section className="glass-panel rounded-card p-md text-center space-y-4">
           <Icon name="celebration" size={48} className="text-secondary mx-auto" />
           <p className="text-on-surface font-bold">{t('child.onboarding.allReady')}</p>
           <GradientButton variant="cta" fullWidth disabled={cabinetBusy} onClick={() => void goToCabinet()}>
             {cabinetBusy ? t('child.onboarding.opening') : t('child.onboarding.toCabinet')}
           </GradientButton>
+          <p className="text-xs text-on-surface-variant leading-snug">
+            Карту для наград можно привязать позже в кошельке — для входа в кабинет она не нужна.
+          </p>
           {cabinetErr && <p className="text-sm text-red-300">{cabinetErr}</p>}
         </section>
       )}

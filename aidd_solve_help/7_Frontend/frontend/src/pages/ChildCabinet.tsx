@@ -7,6 +7,9 @@ import { useMeProfile } from '../hooks/useMeProfile'
 import { mediaSrcForDisplay } from '../lib/rentalPreviewUrl'
 import { ChildHero3DScene } from '../components/hero3d/ChildHero3DScene'
 import { useNadoMarketEquipped } from '../hooks/useNadoMarketEquipped'
+import { warmupHeroBase } from '../lib/heroAssetPreloader'
+import { hydrateHeroGlbCache, preloadHeroGlbs } from '../lib/heroGlbLoader'
+import { getHeroLoadPaths } from '../lib/hero3d'
 import { Coin3DIcon } from '../components/coin3d/Coin3DIcon'
 import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
@@ -99,6 +102,16 @@ export default function ChildCabinet() {
     void reloadMe().catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при входе в кабинет
   }, [])
+
+  useEffect(() => {
+    const mascot = (profile?.child_mascot ?? 'fox').trim().toLowerCase()
+    warmupHeroBase(mascot)
+    const paths = getHeroLoadPaths(mascot, equipped)
+    if (paths.length) {
+      hydrateHeroGlbCache(paths)
+      preloadHeroGlbs(paths, 'high')
+    }
+  }, [profile?.child_mascot, equipped])
 
   const meId = profile?.id?.trim()
   const parentId = profile?.parent_id?.trim()
@@ -375,8 +388,12 @@ export default function ChildCabinet() {
             {parentId ? t('child.noTasksWithParent') : t('child.noTasksNoParent')}
           </div>
         ) : (
-          <div className="space-y-3">
-            {myTasks.map((task) => {
+          (() => {
+            const isFinished = (task: (typeof myTasks)[number]) =>
+              task.status === 'completed' || task.status === 'declined' || task.status === 'cancelled'
+            const activeMyTasks = myTasks.filter((task) => !isFinished(task))
+            const finishedMyTasks = myTasks.filter((task) => isFinished(task))
+            const renderChildTask = (task: (typeof myTasks)[number]) => {
               const taskMedia = parseMedia(task.task_media_json)
               const respMedia = parseMedia(task.response_media_json)
               const hasResp = !!(
@@ -522,13 +539,37 @@ export default function ChildCabinet() {
                   {task.status === 'completed' && (
                     <p className="text-xs font-bold text-green-400">{t('child.completed')}</p>
                   )}
-                  {task.status === 'declined' && (
+                  {(task.status === 'declined' || task.status === 'cancelled') && (
                     <p className="text-xs font-bold text-red-300">{t('child.declined')}</p>
                   )}
                 </article>
               )
-            })}
-          </div>
+            }
+            return (
+              <div className="space-y-4">
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
+                    {t('status.activePlural')}
+                  </h3>
+                  {activeMyTasks.length === 0 ? (
+                    <div className="glass-panel rounded-card p-md text-center text-sm text-on-surface-variant">
+                      {parentId ? t('child.noTasksWithParent') : t('child.noTasksNoParent')}
+                    </div>
+                  ) : (
+                    activeMyTasks.map(renderChildTask)
+                  )}
+                </div>
+                {finishedMyTasks.length > 0 && (
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
+                      {t('status.completed')}
+                    </h3>
+                    {finishedMyTasks.map(renderChildTask)}
+                  </div>
+                )}
+              </div>
+            )
+          })()
         )}
       </section>
 

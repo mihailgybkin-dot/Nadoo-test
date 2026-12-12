@@ -5,7 +5,6 @@ import {
   Text,
   Paper,
   Stack,
-  Button,
   Center,
   Loader,
   Alert,
@@ -24,7 +23,9 @@ import { NADOO } from '../theme/nadooTokens'
 import { Map2GIS } from '../components/map/Map2GIS'
 import { fetchUserProfile, type UserProfile } from '../lib/userProfile'
 import { TaskSupportLinks } from '../lib/taskSupport'
+import { parseTaskCategory } from '../lib/taskMeta'
 import { DepositClaimPanel, type DepositReturnMode } from '../components/DepositClaimPanel'
+import { DealActionButton } from '../components/DealActionButton'
 import {
   bookingCountdownRemainingMs,
   formatCountdownMs,
@@ -281,10 +282,6 @@ function parseRentalCategory(description?: string): string {
   return match?.[1] ?? 'other'
 }
 
-function parseTaskCategory(description: string): string {
-  const match = description.match(/\nКатегория: (\w+)/)
-  return match?.[1] ?? 'other'
-}
 
 function cleanDescription(description: string): string {
   return description
@@ -371,15 +368,14 @@ function PhotoUploader({
         </Box>
       )}
       <Group gap="sm">
-        <Button
-          variant="light"
-          size="xs"
+        <DealActionButton
+          tone="ghost"
           loading={uploading || loading}
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
         >
           {t('deal.choosePhoto')}
-        </Button>
+        </DealActionButton>
       </Group>
       <input
         ref={inputRef}
@@ -785,34 +781,6 @@ export default function DealDetail() {
     setTaskActLoading(true)
     try {
       await api.post(`/v1/deals/${dealId}/mark-done`, {})
-      await reloadDeal()
-    } catch (e) {
-      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
-    } finally {
-      setTaskActLoading(false)
-    }
-  }
-
-  const doCustomerAcknowledge = async () => {
-    if (!dealId) return
-    setTaskActError('')
-    setTaskActLoading(true)
-    try {
-      await api.post(`/v1/deals/${dealId}/customer-acknowledge`, {})
-      await reloadDeal()
-    } catch (e) {
-      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
-    } finally {
-      setTaskActLoading(false)
-    }
-  }
-
-  const doConfirmTask = async () => {
-    if (!dealId) return
-    setTaskActError('')
-    setTaskActLoading(true)
-    try {
-      await api.post(`/v1/deals/${dealId}/complete`, {})
       await reloadDeal()
     } catch (e) {
       setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
@@ -1290,9 +1258,9 @@ export default function DealDetail() {
             <Text size="xs" c="dimmed">
               {t('deal.buyoutHint')}
             </Text>
-            <Button color="green" loading={buyoutLoading} onClick={doBuyout}>
+            <DealActionButton tone="green" loading={buyoutLoading} onClick={doBuyout}>
               {t('deal.buyoutBtn', { amount: parseBuyoutRub(rentalListing?.description).toLocaleString('ru-RU') })}
-            </Button>
+            </DealActionButton>
           </Stack>
         </Paper>
       )}
@@ -1310,34 +1278,33 @@ export default function DealDetail() {
               {t('deal.taskPayHint')}
             </Text>
             <Stack gap="xs">
-              <Button
-                color="green"
-                variant={deal.status === 'pending_payment' ? 'light' : 'filled'}
-                disabled={deal.status === 'active' || deal.status === 'pending_payment'}
-                loading={taskActLoading && deal.status === 'pending_confirmation'}
-                onClick={doCustomerAcknowledge}
-              >
-                {deal.status === 'pending_payment' ? t('deal.taskDoneAccepted') : t('deal.taskDone')}
-              </Button>
-              <Text size="xs" fw={600} c="dimmed">
-                {t('deal.payExecutor')}
-              </Text>
-              <Button
-                color="blue"
-                variant={deal.status === 'pending_payment' ? 'filled' : 'light'}
-                disabled={deal.status !== 'pending_payment'}
-                loading={taskActLoading && deal.status === 'pending_payment'}
-                onClick={doConfirmTask}
-                style={{
-                  fontWeight: 800,
-                  borderWidth: deal.status === 'pending_payment' ? undefined : 1,
-                  borderStyle: 'solid',
-                  borderColor: '#dee2e6',
-                }}
-              >
-                {t('deal.payTask')}
-              </Button>
-              {deal.status !== 'pending_payment' && (
+              {(deal.status === 'pending_confirmation' || deal.status === 'pending_payment') && (
+                <DealActionButton
+                  tone="green"
+                  loading={taskActLoading}
+                  onClick={async () => {
+                    if (!dealId) return
+                    setTaskActError('')
+                    setTaskActLoading(true)
+                    try {
+                      if (deal.status === 'pending_confirmation') {
+                        await api.post(`/v1/deals/${dealId}/customer-acknowledge`, {})
+                      }
+                      await api.post(`/v1/deals/${dealId}/complete`, {})
+                      await reloadDeal()
+                    } catch (e) {
+                      setTaskActError(e instanceof Error ? e.message : t('deal.genericError'))
+                      await reloadDeal()
+                    } finally {
+                      setTaskActLoading(false)
+                    }
+                  }}
+                  style={{ fontWeight: 800 }}
+                >
+                  {deal.status === 'pending_confirmation' ? 'Принять и оплатить' : t('deal.payTask')}
+                </DealActionButton>
+              )}
+              {deal.status === 'active' && (
                 <Text size="xs" c="dimmed" style={{ lineHeight: 1.45 }}>
                   {t('deal.payTaskHint')}
                 </Text>
@@ -1361,9 +1328,9 @@ export default function DealDetail() {
             <Text size="xs" c="dimmed">
               {t('deal.executorDoneHint')}
             </Text>
-            <Button color="blue" loading={taskActLoading} onClick={doMarkDone}>
+            <DealActionButton tone="blue" loading={taskActLoading} onClick={doMarkDone}>
               {t('deal.taskDone')}
-            </Button>
+            </DealActionButton>
           </Stack>
         </Paper>
       )}
@@ -1469,7 +1436,7 @@ export default function DealDetail() {
                   <Text size="xs" c="dimmed">{t('rental.ownerOfListing')}</Text>
                 </Box>
                 {!iAmL && (
-                  <Button size="xs" variant="light" onClick={openChat}>{t('deal.write')}</Button>
+                  <DealActionButton tone="ghost" className="deal-action-inline" onClick={openChat}>{t('deal.write')}</DealActionButton>
                 )}
               </Group>
               <Group gap="md" wrap="nowrap" align="flex-start">
@@ -1500,7 +1467,7 @@ export default function DealDetail() {
                   <Text size="xs" c="dimmed">{t('deal.tenantBooks')}</Text>
                 </Box>
                 {!iAmT && (
-                  <Button size="xs" variant="light" onClick={openChat}>{t('deal.write')}</Button>
+                  <DealActionButton tone="ghost" className="deal-action-inline" onClick={openChat}>{t('deal.write')}</DealActionButton>
                 )}
               </Group>
             </Stack>
@@ -1545,7 +1512,7 @@ export default function DealDetail() {
                 )}
                 <Text size="xs" c="dimmed">{roleLabel}</Text>
               </Box>
-              <Button size="sm" variant="light" onClick={openChat}>{t('deal.write')}</Button>
+              <DealActionButton tone="ghost" className="deal-action-inline" onClick={openChat}>{t('deal.write')}</DealActionButton>
             </Group>
           </Paper>
         )
@@ -1603,27 +1570,23 @@ export default function DealDetail() {
         <Alert color="gray" icon={<span>🎉</span>}>{t('deal.dealCompleted')}</Alert>
       )}
       {deal.status === 'completed' && !isRental && isCustomer && deal.task_listing_id && (
-        <Button
-          variant="light"
-          color="green"
-          fullWidth
+        <DealActionButton
+          tone="green"
           onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(deal.task_listing_id!)}`)}
         >
           {t('deal.repeatTask')}
-        </Button>
+        </DealActionButton>
       )}
       {deal.status === 'completed' && isRental && isLandlord && deal.rental_listing_id && (
         <Group grow>
-          <Button
-            variant="light"
-            color="green"
+          <DealActionButton
+            tone="green"
             onClick={() => navigate(`/app/listings/rental/create?republish=${encodeURIComponent(deal.rental_listing_id!)}`)}
           >
             {t('create.republishBtn')}
-          </Button>
-          <Button
-            variant="light"
-            color="red"
+          </DealActionButton>
+          <DealActionButton
+            tone="danger"
             loading={rentalListingArchiveBusy}
             onClick={async () => {
               if (!deal.rental_listing_id) return
@@ -1647,7 +1610,7 @@ export default function DealDetail() {
             }}
           >
             {t('deal.deleteListing')}
-          </Button>
+          </DealActionButton>
         </Group>
       )}
       {deal.status === 'return_requested' && (
@@ -1679,9 +1642,9 @@ export default function DealDetail() {
                 <Text size="sm" c="dimmed">
                   {t('deal.problemHint')}
                 </Text>
-                <Button variant="light" color="red" onClick={() => setDisputeFormOpen(true)}>
+                <DealActionButton tone="danger" onClick={() => setDisputeFormOpen(true)}>
                   {t('deal.openDispute')}
-                </Button>
+                </DealActionButton>
               </>
             ) : (
               <>
@@ -1694,17 +1657,17 @@ export default function DealDetail() {
                 />
                 {disputeError && <Alert color="red">{disputeError}</Alert>}
                 <Group grow>
-                  <Button variant="default" onClick={() => { setDisputeFormOpen(false); setDisputeError('') }}>
+                  <DealActionButton tone="ghost" onClick={() => { setDisputeFormOpen(false); setDisputeError('') }}>
                     {t('deal.cancel')}
-                  </Button>
-                  <Button
-                    color="red"
+                  </DealActionButton>
+                  <DealActionButton
+                    tone="danger"
                     loading={disputeBusy}
                     disabled={!disputeReason.trim()}
                     onClick={openDispute}
                   >
                     {t('deal.sendDispute')}
-                  </Button>
+                  </DealActionButton>
                 </Group>
               </>
             )}
@@ -1724,9 +1687,9 @@ export default function DealDetail() {
               Оплата обрабатывается автоматически. Не закрывайте страницу.
             </Text>
             <Group>
-              <Button type="button" variant="default" color="red" onClick={() => void abandonUnpaidBooking()} loading={abandonBusy}>
+              <DealActionButton type="button" tone="danger" onClick={() => void abandonUnpaidBooking()} loading={abandonBusy}>
                 {t('deal.cancelUnpaidBooking')}
-              </Button>
+              </DealActionButton>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
@@ -1742,9 +1705,9 @@ export default function DealDetail() {
               {t('deal.amountToPay', { amount: Number(deal.total_amount || 0).toLocaleString('ru-RU') })}
             </Text>
             <Group>
-              <Button onClick={payWithYooKassa} loading={yookassaLoading} disabled={isPaid}>
+              <DealActionButton tone="cta" onClick={payWithYooKassa} loading={yookassaLoading} disabled={isPaid}>
                 {t('deal.goToPay')}
-              </Button>
+              </DealActionButton>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
             <Text size="xs" c="dimmed">
@@ -1763,9 +1726,9 @@ export default function DealDetail() {
               Оплата обрабатывается автоматически.
             </Text>
             <Group>
-              <Button onClick={payEscrow} loading={yookassaLoading}>
+              <DealActionButton tone="cta" onClick={payEscrow} loading={yookassaLoading}>
                 {t('deal.payYooKassa')}
-              </Button>
+              </DealActionButton>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
@@ -1781,9 +1744,9 @@ export default function DealDetail() {
               {t('deal.activateAfterPayShort')}
             </Text>
             <Group>
-              <Button onClick={payWithYooKassa} loading={yookassaLoading}>
+              <DealActionButton tone="cta" onClick={payWithYooKassa} loading={yookassaLoading}>
                 {t('deal.goToPay')}
-              </Button>
+              </DealActionButton>
             </Group>
             {paymentError && <Alert color="red" title={t('deal.errorTitle')}>{paymentError}</Alert>}
           </Stack>
@@ -1813,14 +1776,13 @@ export default function DealDetail() {
                   </Text>
                 )}
                 {(!isPickupRental || !!deal.tenant_receipt_confirmed_at?.trim()) && (
-                  <Button
+                  <DealActionButton
+                    tone="green"
                     loading={rentalActLoading}
-                    color="green"
-                    size="md"
                     onClick={landlordConfirmHandoverTransfer}
                   >
                     {isPickupRental ? t('deal.confirmHandoverAct') : t('handover.confirmSendAct')}
-                  </Button>
+                  </DealActionButton>
                 )}
               </>
             ) : (
@@ -1846,9 +1808,9 @@ export default function DealDetail() {
               <>
                 <PhotoGrid urls={pendingLandlordPickupUrls} label={t('deal.willBeSaved')} />
                 {landlordHandoverConfirmed ? (
-                  <Button variant="light" loading={rentalActLoading} onClick={submitLandlordPickupPhotos}>
+                  <DealActionButton tone="ghost" loading={rentalActLoading} onClick={submitLandlordPickupPhotos}>
                     {t('deal.savePhotos')}
-                  </Button>
+                  </DealActionButton>
                 ) : (
                   <Text size="xs" c="dimmed">
                     {t('deal.photosAttachBeforeAct')}
@@ -1857,9 +1819,9 @@ export default function DealDetail() {
               </>
             )}
             {canLandlordCancelDelivery(deal, me?.id) && (
-              <Button variant="outline" color="red" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
+              <DealActionButton tone="danger" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
                 {t('handover.cancelDealBtn')}
-              </Button>
+              </DealActionButton>
             )}
           </Stack>
         </Paper>
@@ -1872,18 +1834,18 @@ export default function DealDetail() {
             {canTenantCancelPickup(deal, me?.id) && (
               <Alert color="gray" icon={<span>🚫</span>}>
                 <Text size="sm">{tenantCancelPickupFeeHint(deal, t)}</Text>
-                <Button mt="sm" variant="outline" color="red" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
+                <DealActionButton tone="danger" loading={rentalActLoading} onClick={() => void cancelRentalDeal()}>
                   {t('deal.cancelBooking')}
-                </Button>
+                </DealActionButton>
               </Alert>
             )}
             {!isRentalHandoverPayoutComplete(deal) && (
               <>
                 <Text fw={700} size="sm">{t('deal.receiveTitle')}</Text>
                 {isPickupRental && !tenantAtHandoverLocation && !landlordHandoverConfirmed && (
-                  <Button loading={rentalActLoading} color="teal" onClick={reportHandoverArrival}>
+                  <DealActionButton tone="cta" loading={rentalActLoading} onClick={reportHandoverArrival}>
                     {t('handover.atLocationStart')}
-                  </Button>
+                  </DealActionButton>
                 )}
                 {!isPickupRental && !landlordHandoverConfirmed && !deal.tenant_receipt_confirmed_at?.trim() && (
                   <Text size="xs" c="dimmed">{t('handover.waitLandlordSend')}</Text>
@@ -1915,16 +1877,16 @@ export default function DealDetail() {
                       onUploaded={(url) => setPendingInspectionUrls((p) => [...p, url])}
                     />
                     {pendingInspectionUrls.length > 0 && (
-                      <Button variant="light" loading={rentalActLoading} onClick={() => void submitInspectionPhotos()}>
+                      <DealActionButton tone="ghost" loading={rentalActLoading} onClick={() => void submitInspectionPhotos()}>
                         {t('deal.saveInspection')}
-                      </Button>
+                      </DealActionButton>
                     )}
                     {(deal.inspection_photo_urls?.length ?? 0) > 0 && (
                       <PhotoGrid urls={deal.inspection_photo_urls!} label={t('deal.inspectionPhotos')} />
                     )}
-                    <Button loading={rentalActLoading} onClick={confirmHandover} color="blue">
+                    <DealActionButton tone="blue" loading={rentalActLoading} onClick={confirmHandover}>
                       {t('deal.confirmReceiveAct')}
-                    </Button>
+                    </DealActionButton>
                   </>
                 )}
                 {!!deal.tenant_receipt_confirmed_at?.trim() && !landlordHandoverConfirmed && (
@@ -1946,9 +1908,9 @@ export default function DealDetail() {
                     {pendingHandoverUrls.length > 0 && (
                       <>
                         <PhotoGrid urls={pendingHandoverUrls} label={t('deal.willBeSent')} />
-                        <Button loading={rentalActLoading} onClick={submitHandoverPhotos}>
+                        <DealActionButton tone="ghost" loading={rentalActLoading} onClick={submitHandoverPhotos}>
                           {t('deal.savePhotos')}
-                        </Button>
+                        </DealActionButton>
                       </>
                     )}
                     {(deal.tenant_handover_photo_urls?.length ?? 0) > 0 && (
@@ -1960,19 +1922,21 @@ export default function DealDetail() {
               </>
             )}
 
-            {isRentalHandoverPayoutComplete(deal) && (
+            {isRentalHandoverPayoutComplete(deal)
+              && deal.status === 'active'
+              && !deal.return_requested_at && (
               <>
                 <Text fw={700} size="sm">{t('deal.finishRentalTitle')}</Text>
                 <Text size="xs" c="dimmed">
                   {t('deal.finishRentalHint')}
                 </Text>
-                <Button
+                <DealActionButton
+                  tone="orange"
                   loading={rentalActLoading}
                   onClick={() => void submitReturn()}
-                  color="orange"
                 >
                   {t('deal.finishRental')}
-                </Button>
+                </DealActionButton>
                 <PhotoUploader
                   label={t('deal.returnPhotosOptional')}
                   hint={t('deal.returnPhotosHint')}
@@ -1990,14 +1954,13 @@ export default function DealDetail() {
                   minRows={2}
                 />
                 {pendingReturnUrls.length > 0 ? (
-                  <Button
+                  <DealActionButton
+                    tone="orange"
                     loading={rentalActLoading}
-                    variant="light"
                     onClick={() => void submitReturn()}
-                    color="orange"
                   >
                     {t('deal.finishWithPhotos')}
-                  </Button>
+                  </DealActionButton>
                 ) : null}
               </>
             )}
@@ -2049,8 +2012,8 @@ export default function DealDetail() {
               <Text size="xs" c="dimmed">
                 {t('deal.acceptReturnHint')}
               </Text>
-              <Button
-                color="green"
+              <DealActionButton
+                tone="green"
                 loading={rentalActLoading}
                 disabled={
                   Number(deal.escrow_deposit_rub ?? 0) > 0 &&
@@ -2061,7 +2024,7 @@ export default function DealDetail() {
                 onClick={submitAcceptReturn}
               >
                 {t('deal.acceptReturn')}
-              </Button>
+              </DealActionButton>
             </Stack>
           )}
           {isTenant && (
@@ -2112,10 +2075,10 @@ export default function DealDetail() {
             minRows={3}
           />
           <Group justify="flex-end" gap="sm">
-            <Button variant="subtle" onClick={() => setReviewOpen(false)}>{t('deal.reviewLater')}</Button>
-            <Button loading={reviewBusy} onClick={() => void submitDealReview()}>
+            <DealActionButton tone="ghost" className="deal-action-inline" onClick={() => setReviewOpen(false)}>{t('deal.reviewLater')}</DealActionButton>
+            <DealActionButton tone="cta" className="deal-action-inline" loading={reviewBusy} onClick={() => void submitDealReview()}>
               {t('deal.reviewSubmit')}
-            </Button>
+            </DealActionButton>
           </Group>
         </Stack>
       </Modal>

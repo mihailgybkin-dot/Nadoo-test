@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Text, Stack, Button, Center, Loader, Alert, Box, UnstyledButton } from '@mantine/core'
 import { api, useAuth, type ApiRequestError } from '../auth'
@@ -9,7 +9,13 @@ import {
   PublicUserAvatar,
   profileFullName,
 } from '../components/PublicUserMini'
-import { formatExecutorSelectionCountdown, shouldShowCustomerExecutorChoice } from '../lib/taskMeta'
+import {
+  cleanTaskUserDescription,
+  formatExecutorSelectionCountdown,
+  parseTaskCategory,
+  shouldShowCustomerExecutorChoice,
+  taskListingTitle,
+} from '../lib/taskMeta'
 import {
   eqUuid,
   pickDealForTaskListing,
@@ -26,6 +32,7 @@ import { ExecutorChoiceTimerStrip } from '../components/ExecutorChoiceTimerStrip
 import { TaskCounterpartySection } from '../components/TaskCounterpartySection'
 import { TaskDealPanel, type TaskDeal as TaskDealPanelDeal } from '../components/TaskDealPanel'
 import { DealReviewModal } from '../components/DealReviewModal'
+import { DragScrubGallery } from '../components/DragScrubGallery'
 
 type Task = {
   id: string
@@ -78,31 +85,16 @@ const TASK_CATEGORY_KEYS: Record<string, string> = {
   cleaning: 'task.catCleaning',
   moving: 'task.catMoving',
   it: 'task.catIT',
-  elderly: 'task.catHelp',
+  elderly: 'categories.elderly',
   garden: 'task.catGarden',
   other: 'task.catOther',
 }
 
-function parseTaskCategory(description: string) {
-  return description.match(/\nКатегория: (\w+)/)?.[1] ?? 'other'
-}
 function parseScheduledDate(description: string) {
-  return description.match(/\nКогда: (.+)/)?.[1]?.trim() ?? null
+  return description.match(/(?:^|\n)Когда:\s*(.+)/)?.[1]?.trim() ?? null
 }
 function parseFullAddress(description: string) {
-  return description.match(/\nАдрес: (.+)/)?.[1]?.trim() ?? null
-}
-function cleanDescription(description: string) {
-  return description
-    .replace(/\nКатегория: \w+/g, '')
-    .replace(/\nРежим: \w+/g, '')
-    .replace(/\nКогда: .+/g, '')
-    .replace(/\nАдрес: .+/g, '')
-    .replace(/\nПодъезд: .+/g, '')
-    .replace(/\nКвартира: .+/g, '')
-    .replace(/\nДомофон: .+/g, '')
-    .replace(/\nКомментарий к адресу: .+/g, '')
-    .trim()
+  return description.match(/(?:^|\n)Адрес:\s*(.+)/)?.[1]?.trim() ?? null
 }
 
 function formatTaskDueAt(iso: string | null | undefined): string | null {
@@ -178,7 +170,6 @@ export default function TaskDetail() {
   /** Пока грузим /v1/deals, не показываем карточку объявления — сразу уводим на сделку. */
   const [dealsFetchDone, setDealsFetchDone] = useState(true)
   const [heroIdx, setHeroIdx] = useState(0)
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const navigate = useNavigate()
   const { token } = useAuth()
 
@@ -529,7 +520,12 @@ export default function TaskDetail() {
   }
 
   const handleRespond = async () => {
-    if (!id || !requireAuth()) return
+    if (!id || !requireAuth() || !task) return
+    const net = Math.round(Number(task.reward_amount || 0) * 0.9)
+    const feeOk = window.confirm(
+      `С вознаграждения удерживается сервисный сбор площадки. Вы получите около ${net.toLocaleString('ru-RU')} ₽ из ${Number(task.reward_amount || 0).toLocaleString('ru-RU')} ₽. Продолжить?`,
+    )
+    if (!feeOk) return
     setBookingLoading(true)
     setBookingError('')
     try {
@@ -546,9 +542,7 @@ export default function TaskDetail() {
         navigate('/app/family')
         return
       }
-      const useChooseFlow = task
-        ? shouldShowCustomerExecutorChoice(task.description, task.listing_status)
-        : false
+      const useChooseFlow = shouldShowCustomerExecutorChoice(task.description, task.listing_status)
 
       // Режим choose / pending_selection: только «отклик» (чат), заказчик выберет исполнителя позже.
       if (useChooseFlow) {
@@ -621,7 +615,8 @@ export default function TaskDetail() {
   const isChooseMode = shouldShowCustomerExecutorChoice(task.description, task.listing_status)
   const scheduledDate = parseScheduledDate(task.description)
   const dueAtLabel = formatTaskDueAt(task.due_at)
-  const displayDesc = cleanDescription(task.description)
+  const displayDesc = cleanTaskUserDescription(task.description)
+  const displayTitle = taskListingTitle(task.description, t('task.fallbackTitle'))
   const fullAddress = parseFullAddress(task.description)
   const panelBg = th.isDark ? 'rgba(255,255,255,0.04)' : '#ffffff'
   const panelBorder = th.isDark ? 'rgba(255,255,255,0.08)' : '#e9ecef'
@@ -673,6 +668,7 @@ export default function TaskDetail() {
       else statusBadge = { label: t('task.statusDeal'), color: '#868e96', bg: '#f1f3f5' }
     } else if (isOwner) {
       if (dealStatus === 'draft') statusBadge = { label: t('task.statusAwaitPayment'), color: '#e67700', bg: '#fff9db' }
+      else if (dealStatus === 'guaranteed') statusBadge = { label: t('status.open'), color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
       else if (dealStatus === 'active') statusBadge = { label: t('task.statusInProgress'), color: NADOO.mint, bg: 'rgba(7,251,180,0.14)' }
       else if (dealStatus === 'pending_confirmation') statusBadge = { label: t('task.statusCheckWork'), color: NADOO.violet, bg: 'rgba(121,80,242,0.18)' }
       else if (dealStatus === 'pending_payment') statusBadge = { label: t('task.statusConfirmPay'), color: '#0d9488', bg: '#e6fffa' }
@@ -692,95 +688,30 @@ export default function TaskDetail() {
         : { label: t('task.statusOpen'), color: th.isDark ? '#e9ecef' : '#343a40', bg: th.isDark ? 'rgba(255,255,255,0.08)' : '#f1f3f5' }
   }
 
-  const activeHero = heroItems[Math.min(heroIdx, Math.max(0, heroItems.length - 1))] ?? null
-
-  const onHeroTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0]
-    if (!t) return
-    touchStartRef.current = { x: t.clientX, y: t.clientY }
-  }
-
-  const onHeroTouchEnd = (e: React.TouchEvent) => {
-    if (heroItems.length <= 1) return
-    const start = touchStartRef.current
-    touchStartRef.current = null
-    const t = e.changedTouches[0]
-    if (!start || !t) return
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    // Не мешаем вертикальному скроллу
-    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
-    if (dx < 0) setHeroIdx((x) => (x + 1) % heroItems.length)
-    else setHeroIdx((x) => (x - 1 + heroItems.length) % heroItems.length)
-  }
-
   return (
     <div className={`bg-background text-on-background ${pageBottomPadClass}`}>
-      {/* Hero / cover */}
-      <section
-        className="relative w-full h-[360px] bg-surface-container-low"
-        onTouchStart={onHeroTouchStart}
-        onTouchEnd={onHeroTouchEnd}
-      >
-        <div className="w-full h-full overflow-hidden relative">
-          {activeHero ? (
-            activeHero.isVideo ? (
-              <video
-                src={activeHero.url}
-                controls
-                playsInline
-                className="w-full h-full object-cover object-center"
-              />
-            ) : (
-              <img alt="" className="w-full h-full object-cover object-center" src={activeHero.url} />
-            )
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-6xl">
-              {catInfo.emoji}
-            </div>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label={t('task.back')}
-          className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
-        >
-          ←
-        </button>
-        {heroItems.length > 1 && (
-          <>
-            <button
-              type="button"
-              aria-label={t('task.prevPhoto')}
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-10 px-3 py-2 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface"
-              onClick={() => setHeroIdx((x) => (x - 1 + heroItems.length) % heroItems.length)}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              aria-label={t('task.nextPhoto')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-10 px-3 py-2 rounded-full bg-surface/55 backdrop-blur border border-white/10 text-on-surface"
-              onClick={() => setHeroIdx((x) => (x + 1) % heroItems.length)}
-            >
-              ›
-            </button>
-            <div className="absolute bottom-3 left-0 right-0 z-10 flex items-center justify-center gap-2">
-              {heroItems.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={t('task.slideN', { n: i + 1 })}
-                  onClick={() => setHeroIdx(i)}
-                  className={`w-2.5 h-2.5 rounded-full border border-white/30 ${i === heroIdx ? 'bg-white/90' : 'bg-white/30'}`}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+      {/* Hero / cover — перетаскивание пальцем/мышью «как в руке» */}
+      <DragScrubGallery
+        className="h-[360px]"
+        objectFit="contain"
+        items={heroItems}
+        index={heroIdx}
+        onIndexChange={setHeroIdx}
+        emptyFallback={<div className="text-6xl">{catInfo.emoji}</div>}
+        prevLabel={t('task.prevPhoto')}
+        nextLabel={t('task.nextPhoto')}
+        slideLabel={(n) => t('task.slideN', { n })}
+        topOverlay={
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label={t('task.back')}
+            className="absolute top-3 left-3 z-10 text-secondary hover:opacity-80 active:scale-95 duration-150 flex items-center justify-center p-2 rounded-full bg-surface/55 backdrop-blur border border-white/10"
+          >
+            ←
+          </button>
+        }
+      />
 
       <div className="px-container-padding mt-[-20px] relative z-20 space-y-xl max-w-lg mx-auto">
         {/* Title + meta */}
@@ -809,8 +740,8 @@ export default function TaskDetail() {
                   {catLabel}
                 </span>
               </div>
-              <h1 className="font-h1 text-h1 text-on-surface leading-tight line-clamp-2">
-                {displayDesc.split('\n')[0] || t('task.fallbackTitle')}
+              <h1 className="font-h1 text-h1 text-on-surface leading-tight break-words">
+                {displayTitle}
               </h1>
             </div>
             <div className="text-right shrink-0">
@@ -820,8 +751,11 @@ export default function TaskDetail() {
               </span>
             </div>
           </div>
-          {isOwner && (
-            <div className="flex gap-2 pt-1 flex-wrap">
+        </section>
+
+        {isOwner && (
+          <section className="mt-3 mx-5 mb-4 glass-panel rounded-card p-3 border border-outline-variant/30">
+            <div className="flex gap-2 flex-wrap">
               {isOwnerCompletedListing ? (
                 <>
                   <button
@@ -829,7 +763,7 @@ export default function TaskDetail() {
                     onClick={() => navigate(`/app/listings/task/create?republish=${encodeURIComponent(id!)}`)}
                     className="px-4 py-2 rounded-full bg-primary/20 border border-primary/35 text-primary text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-{t('create.republishBtn')}
+                    {t('create.republishBtn')}
                   </button>
                   <button
                     type="button"
@@ -847,7 +781,7 @@ export default function TaskDetail() {
                     onClick={() => navigate(`/app/listings/task/${id}/edit`)}
                     className="px-4 py-2 rounded-full bg-surface-container-highest/40 border border-outline-variant/30 text-on-surface text-xs font-bold uppercase tracking-widest active:scale-[0.98]"
                   >
-{t('task.edit')}
+                    {t('task.edit')}
                   </button>
                   <button
                     type="button"
@@ -868,11 +802,11 @@ export default function TaskDetail() {
                 </>
               )}
             </div>
-          )}
-          {isOwner && deleteError && (
-            <Alert color="red" title={t('deal.errorTitle')}>{deleteError}</Alert>
-          )}
-        </section>
+            {deleteError && (
+              <Alert color="red" title={t('deal.errorTitle')} mt="sm">{deleteError}</Alert>
+            )}
+          </section>
+        )}
 
         {isOwnerCompletedListing && (
           <section className="glass-panel rounded-card p-md glow-purple border border-outline-variant/30 mx-5 mb-4">

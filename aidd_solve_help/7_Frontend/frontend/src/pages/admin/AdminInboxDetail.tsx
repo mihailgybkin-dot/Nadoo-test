@@ -50,6 +50,17 @@ type PlaybookAction =
   | 'force_payout_landlord'
   | 'force_refund_tenant'
   | 'message_template'
+  | 'confirm_exec_noshow'
+  | 'confirm_exec_cancel_after_travel'
+  | 'confirm_cust_noshow'
+  | 'confirm_cust_cancel_after_travel'
+  | 'confirm_mismatch'
+  | 'reject_mismatch'
+  | 'confirm_rental_damage_cash'
+  | 'needs_info'
+  | 'overturn_discipline'
+  | 'set_money_status'
+  | 'reconcile_money_status'
   | null
 
 const MESSAGE_TEMPLATE_OPTIONS = [
@@ -78,6 +89,16 @@ const FINANCIAL_ACTIONS = new Set<string>([
   'suspend_user',
   'force_payout_landlord',
   'force_refund_tenant',
+  'confirm_exec_noshow',
+  'confirm_exec_cancel_after_travel',
+  'confirm_cust_noshow',
+  'confirm_cust_cancel_after_travel',
+  'confirm_mismatch',
+  'reject_mismatch',
+  'confirm_rental_damage_cash',
+  'needs_info',
+  'overturn_discipline',
+  'set_money_status',
 ])
 
 function asString(v: unknown): string {
@@ -214,6 +235,28 @@ function actionTitle(action: PlaybookAction): string {
       return 'Приоритет: остаток аренды арендатору'
     case 'message_template':
       return 'Шаблонное сообщение'
+    case 'confirm_exec_noshow':
+      return 'Подтвердить неявку исполнителя'
+    case 'confirm_exec_cancel_after_travel':
+      return 'Подтвердить вину исполнителя (отмена после дороги)'
+    case 'confirm_cust_noshow':
+      return 'Подтвердить: заказчик не встретил'
+    case 'confirm_cust_cancel_after_travel':
+      return 'Подтвердить вину заказчика (отмена после дороги)'
+    case 'confirm_mismatch':
+      return 'Подтвердить несоответствие описания'
+    case 'reject_mismatch':
+      return 'Отклонить обращение о несоответствии'
+    case 'confirm_rental_damage_cash':
+      return 'Подтвердить повреждение (наличный залог)'
+    case 'needs_info':
+      return 'Запросить дополнительные сведения'
+    case 'overturn_discipline':
+      return 'Отменить подтверждённое нарушение'
+    case 'set_money_status':
+      return 'Вручную обновить статус денег'
+    case 'reconcile_money_status':
+      return 'Сверить статус денег с escrow'
     default:
       return 'Действие'
   }
@@ -233,6 +276,8 @@ export default function AdminInboxDetail() {
   const [suspendUserId, setSuspendUserId] = useState('')
   const [templateKey, setTemplateKey] = useState('greeting')
   const [templateBody, setTemplateBody] = useState('')
+  const [overturnEventId, setOverturnEventId] = useState('')
+  const [moneyStatusDraft, setMoneyStatusDraft] = useState('succeeded')
 
   const reload = () => {
     if (!incidentId) return
@@ -269,6 +314,15 @@ export default function AdminInboxDetail() {
       const open = claims.find((c) => c.status === 'open' || c.status === 'countered')
       if (open?.claimed_amount_rub) setAmount(open.claimed_amount_rub)
     }
+    if (action === 'overturn_discipline') {
+      const inc = asRecord(data?.incident)
+      const fromInc = asString(inc?.discipline_event_id)
+      const events = (data?.discipline_events as Array<{ id?: string; status?: string }> | undefined) ?? []
+      const confirmed = events.find((e) => e.status === 'confirmed')
+      setOverturnEventId(fromInc || confirmed?.id || '')
+    } else {
+      setOverturnEventId('')
+    }
   }
 
   const runAction = async () => {
@@ -290,6 +344,10 @@ export default function AdminInboxDetail() {
       setMessage('Выберите шаблон или введите текст')
       return
     }
+    if (confirm === 'overturn_discipline' && !overturnEventId.trim()) {
+      setMessage('Укажите event_id страйка для отмены')
+      return
+    }
 
     setBusy(true)
     setMessage('')
@@ -308,6 +366,12 @@ export default function AdminInboxDetail() {
       if (confirm === 'message_template') {
         payload.template_key = templateKey
         if (!templateKey) payload.body = templateBody.trim()
+      }
+      if (confirm === 'overturn_discipline') {
+        payload.event_id = overturnEventId.trim()
+      }
+      if (confirm === 'set_money_status') {
+        payload.money_status = moneyStatusDraft
       }
       const res = await adminApi.inboxAction(incidentId, payload)
       setMessage(asString(res.summary) || asString(res.message) || 'Готово')
@@ -697,10 +761,112 @@ export default function AdminInboxDetail() {
         </div>
       </div>
 
+      {/* Discipline / money status */}
+      {(asString(incident.subject_role)
+        || asString(incident.money_status)
+        || asString(incident.reason_code)
+        || ((data.discipline_events as unknown[]) ?? []).length > 0) && (
+        <div className="glass-panel rounded-xl p-md space-y-2 text-sm">
+          <p className="font-bold text-on-surface">Дисциплина и деньги</p>
+          {asString(incident.subject_role) && (
+            <p>
+              <span className="text-on-surface-variant">Роль субъекта: </span>
+              {asString(incident.subject_role)}
+            </p>
+          )}
+          {asString(incident.reason_code) && (
+            <p>
+              <span className="text-on-surface-variant">Код причины: </span>
+              {asString(incident.reason_code)}
+            </p>
+          )}
+          {asString(incident.money_status) && (
+            <p>
+              <span className="text-on-surface-variant">Деньги: </span>
+              <span className="font-semibold">{asString(incident.money_status)}</span>
+              {asString(incident.money_detail) ? ` — ${asString(incident.money_detail)}` : ''}
+            </p>
+          )}
+          {asString(incident.money_status) === 'blocked_hold_state' && (
+            <p className="text-amber-300 text-xs leading-relaxed">
+              Частичная компенсация 50% из текущего холда недоступна. Сделка остаётся в споре; авто-SDReverse
+              не запускался. Используйте существующие действия спора/отмены или вручную обновите статус денег
+              после проверки.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-lg border border-outline-variant/40 text-xs"
+              onClick={() => openAction('reconcile_money_status')}
+            >
+              Сверить с escrow
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-lg border border-primary/40 text-primary text-xs"
+              onClick={() => {
+                setMoneyStatusDraft(asString(incident.money_status) || 'succeeded')
+                openAction('set_money_status')
+              }}
+            >
+              Вручную статус денег
+            </button>
+          </div>
+          {asString(incident.evidence_json) && (
+            <p className="text-xs text-on-surface-variant break-all">
+              Доказательства: {asString(incident.evidence_json)}
+            </p>
+          )}
+          {((data.discipline_events as Array<Record<string, unknown>> | undefined) ?? []).map((ev) => (
+            <p key={asString(ev.id)} className="text-xs text-on-surface-variant">
+              {asString(ev.event_type)} · {asString(ev.reason_code)} · {asString(ev.status)}
+              {asString(ev.id) ? ` · ${asString(ev.id)}` : ''}
+            </p>
+          ))}
+        </div>
+      )}
+
       {/* Playbook */}
       <details className="glass-panel rounded-xl p-md space-y-3">
         <summary className="text-sm font-bold text-on-surface cursor-pointer">Действия поддержки</summary>
         <div className="pt-3 space-y-3">
+
+        <div className="space-y-1">
+          <p className="text-xs text-on-surface-variant">Дисциплина / задания</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm" onClick={() => openAction('confirm_exec_noshow')}>
+              Неявка исполнителя
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm" onClick={() => openAction('confirm_exec_cancel_after_travel')}>
+              Отмена исполнителя после дороги
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm" onClick={() => openAction('confirm_cust_noshow')}>
+              Заказчик не встретил
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm" onClick={() => openAction('confirm_cust_cancel_after_travel')}>
+              Отмена заказчика после дороги
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm" onClick={() => openAction('confirm_mismatch')}>
+              Подтвердить mismatch
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm" onClick={() => openAction('reject_mismatch')}>
+              Отклонить mismatch
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm" onClick={() => openAction('needs_info')}>
+              Нужны сведения
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm" onClick={() => openAction('overturn_discipline')}>
+              Отменить отметку
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm" onClick={() => openAction('reconcile_money_status')}>
+              Сверить деньги
+            </button>
+            <button type="button" className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm" onClick={() => openAction('set_money_status')}>
+              Статус денег вручную
+            </button>
+          </div>
+        </div>
 
         <div className="space-y-1">
           <p className="text-xs text-on-surface-variant">Спор</p>
@@ -745,6 +911,13 @@ export default function AdminInboxDetail() {
               onClick={() => openAction('deposit_full_return')}
             >
               Полный возврат залога
+            </button>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl border border-warning/40 text-warning text-sm"
+              onClick={() => openAction('confirm_rental_damage_cash')}
+            >
+              Повреждение (наличный залог)
             </button>
           </div>
         </div>
@@ -835,6 +1008,34 @@ export default function AdminInboxDetail() {
           </div>
         )}
 
+        {confirm === 'overturn_discipline' && (
+          <div className="mb-3 space-y-1">
+            <p className="text-sm text-on-surface-variant">event_id страйка</p>
+            <input
+              value={overturnEventId}
+              onChange={(e) => setOverturnEventId(e.target.value)}
+              className="w-full rounded-lg bg-surface-container-high border border-outline-variant/40 px-3 py-2 text-sm"
+              placeholder="UUID события"
+            />
+          </div>
+        )}
+        {confirm === 'set_money_status' && (
+          <div className="mb-3 space-y-1">
+            <p className="text-sm text-on-surface-variant">money_status</p>
+            <select
+              value={moneyStatusDraft}
+              onChange={(e) => setMoneyStatusDraft(e.target.value)}
+              className="w-full rounded-lg bg-surface-container-high border border-outline-variant/40 px-3 py-2 text-sm"
+            >
+              <option value="pending">pending</option>
+              <option value="succeeded">succeeded</option>
+              <option value="failed">failed</option>
+              <option value="blocked_hold_state">blocked_hold_state</option>
+              <option value="not_applicable">not_applicable</option>
+              <option value="none">none</option>
+            </select>
+          </div>
+        )}
         {confirm === 'message_template' && (
           <div className="mb-3 space-y-2">
             <select

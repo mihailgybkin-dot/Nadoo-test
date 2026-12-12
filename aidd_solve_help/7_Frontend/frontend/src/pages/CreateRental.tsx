@@ -567,6 +567,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             longitude,
             price_per_period: price,
             deposit_amount: deposit || 0,
+            ...(republishId ? { supersedes_listing_id: republishId } : {}),
             ...(mediaOrdered.length ? { media_urls: mediaOrdered, primary_image_url: primaryOut } : {}),
           }),
         30_000,
@@ -607,7 +608,7 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
       ) : null}
 
       <form onSubmit={submit} className={`space-y-md ${templateId && !loadedTemplate ? 'hidden' : ''}`} noValidate>
-        {!editId && <ListingPublishGuard />}
+        {!editId && <ListingPublishGuard scale="rental" />}
         <div className="space-y-2">
           <label className="block text-xs font-bold uppercase tracking-widest text-on-surface-variant">{t('create.title')}</label>
           <input
@@ -887,7 +888,6 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
                   onChange={(e) => setDeliveryCityFeeStr(e.currentTarget.value)}
                   className={fieldClass}
                 />
-                <p className="text-[11px] text-on-surface-variant">{t('create.deliveryCityFreeHint')}</p>
               </div>
               <label className="flex items-center gap-3 cursor-pointer">
                 <input

@@ -106,15 +106,40 @@ try {
         // Fallback: PHP mail() (хуже для Yandex/Mail.ru без корректного SPF/DKIM)
         $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
         $encodedFrom = '=?UTF-8?B?' . base64_encode($fromName) . '?= <' . $from . '>';
-        $headers = implode("\r\n", [
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: 8bit',
-            'From: ' . $encodedFrom,
-            'Reply-To: ' . $from,
-            'X-Mailer: Nadoo-Relay',
-        ]);
-        $ok = @mail($to, $encodedSubject, $body, $headers);
+        $hasAttachment = $attachmentBytes !== null && $attachmentBytes !== '' && $attachmentName !== '';
+        if ($hasAttachment) {
+            // mail() + вложение PDF: multipart/mixed (иначе акт уходит без файла)
+            $boundary = 'nadoo-' . bin2hex(random_bytes(12));
+            $safeMime = preg_match('/^[A-Za-z0-9.+\/-]+$/', $attachmentMime) ? $attachmentMime : 'application/pdf';
+            $mailHeaders = implode("\r\n", [
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/mixed; boundary="' . $boundary . '"',
+                'From: ' . $encodedFrom,
+                'Reply-To: ' . $from,
+                'X-Mailer: Nadoo-Relay',
+            ]);
+            $mailBody = "--{$boundary}\r\n"
+                . "Content-Type: text/plain; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", str_replace("\r\n", "\n", $body)) . "\r\n"
+                . "--{$boundary}\r\n"
+                . "Content-Type: {$safeMime}; name=\"" . $attachmentName . "\"\r\n"
+                . "Content-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: attachment; filename=\"" . $attachmentName . "\"\r\n\r\n"
+                . chunk_split(base64_encode($attachmentBytes), 76, "\r\n")
+                . "--{$boundary}--\r\n";
+            $ok = @mail($to, $encodedSubject, $mailBody, $mailHeaders);
+        } else {
+            $headers = implode("\r\n", [
+                'MIME-Version: 1.0',
+                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Transfer-Encoding: 8bit',
+                'From: ' . $encodedFrom,
+                'Reply-To: ' . $from,
+                'X-Mailer: Nadoo-Relay',
+            ]);
+            $ok = @mail($to, $encodedSubject, $body, $headers);
+        }
         if (!$ok) {
             throw new RuntimeException('mail() failed');
         }

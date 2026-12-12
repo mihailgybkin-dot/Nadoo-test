@@ -5,6 +5,8 @@ import com.solvehelp.platform.domain.DealChat;
 import com.solvehelp.platform.domain.DepositPenaltyClaim;
 import com.solvehelp.platform.domain.RentalListing;
 import com.solvehelp.platform.domain.SupportIncident;
+import com.solvehelp.platform.domain.UserDisciplineEvent;
+import com.solvehelp.platform.domain.UserDisciplineState;
 import com.solvehelp.platform.payment.PaygineFeeMath;
 import com.solvehelp.platform.payment.PaygineKubyshkaEscrowProvider;
 import com.solvehelp.platform.payment.SberNominalAccountClient;
@@ -43,6 +45,7 @@ public class DepositPenaltyService {
     private final ChatService chatService;
     private final RentalListingRepository rentalListingRepository;
     private final ClientErrorReportService clientErrorReportService;
+    private final DisciplineService disciplineService;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listForDeal(UUID dealId, UUID userId) {
@@ -342,7 +345,34 @@ public class DepositPenaltyService {
         m.put("refund_rub", refund.toPlainString());
         m.put("message", "Залог раскрыт: удержание " + penalty.toPlainString()
                 + " ₽ арендодателю, возврат " + refund.toPlainString() + " ₽ арендатору.");
+        if (penalty.compareTo(BigDecimal.ZERO) > 0) {
+            applyTenantDamageConsequences(d, resolverId, claim.getId(), comment);
+            m.put("discipline_scale", UserDisciplineState.SCALE_RENTAL);
+        }
         return Optional.of(m);
+    }
+
+    /**
+     * Подтверждённое удержание из залога → страйк шкалы RENTAL (надёжность).
+     * Вызывается только после успешного executeDepositSplit. Peer DealReview не трогаем.
+     */
+    private void applyTenantDamageConsequences(Deal d, UUID actorId, UUID claimId, String comment) {
+        if (d == null || d.getTenantId() == null || d.getId() == null) {
+            return;
+        }
+        String family = DisciplineService.familyKeyDepositDamage(d.getId());
+        String idem = "deposit-damage:" + d.getId() + ":" + (claimId != null ? claimId : "none");
+        disciplineService.recordConfirmedStrike(
+                d.getTenantId(),
+                UserDisciplineState.SCALE_RENTAL,
+                UserDisciplineEvent.ROLE_TENANT,
+                UserDisciplineEvent.REASON_DEPOSIT_DAMAGE_CONFIRMED,
+                family,
+                d.getId(),
+                d.getRentalListingId(),
+                actorId,
+                comment != null ? comment : "Удержание из залога",
+                idem);
     }
 
     /**
@@ -481,6 +511,11 @@ public class DepositPenaltyService {
             accepted.setResolvedAt(Instant.now());
             accepted.setUpdatedAt(Instant.now());
             claimRepository.save(accepted);
+        }
+        if (penalty.compareTo(BigDecimal.ZERO) > 0) {
+            applyTenantDamageConsequences(d, d.getLandlordId(),
+                    accepted != null ? accepted.getId() : null,
+                    "Частичный возврат залога при акте возврата");
         }
         return Optional.empty();
     }
@@ -621,23 +656,8 @@ public class DepositPenaltyService {
             return Optional.empty();
         }
 
-        if (penalty.compareTo(BigDecimal.ZERO) > 0) {
-            boolean ok = walletService.payDepositCompensationToLandlord(
-                    d.getTenantId(), d.getLandlordId(), penalty,
-                    d.getId(), d.getRentalListingId(), "Удержание из залога", claimId);
-            if (!ok) {
-                return Optional.of("Не удалось удержать сумму из замороженного залога.");
-            }
-        }
-        if (refund.compareTo(BigDecimal.ZERO) > 0) {
-            walletService.releaseRentalDepositToTenant(
-                    d.getTenantId(), refund, d.getId(), d.getRentalListingId(),
-                    "Возврат залога после приёмки");
-            if (!escrowPaymentService.refundHeldEscrow(d.getId(), refund, "Возврат залога", backKey)) {
-                return Optional.of("Не удалось вернуть остаток залога арендатору.");
-            }
-        }
-        return Optional.empty();
+        // Legacy Wallet-split отключён: без Paygine/card-hold денег не двигаем.
+        return Optional.of("Залог не на Paygine/card-hold: операционный Wallet отключён. Нужна сверка.");
     }
 
     /**

@@ -5,6 +5,7 @@ import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.ChatService;
 import com.solvehelp.platform.service.DealsService;
+import com.solvehelp.platform.service.DisciplineService;
 import com.solvehelp.platform.service.EscrowPaymentService;
 import com.solvehelp.platform.service.ListingsService;
 import com.solvehelp.platform.service.VerificationLevelService;
@@ -26,6 +27,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -40,6 +42,7 @@ public class ListingsController {
     private final EscrowPaymentService escrowPaymentService;
     private final UserRepository userRepository;
     private final VerificationLevelService verificationLevelService;
+    private final DisciplineService disciplineService;
 
     /** Каталог в bbox — доступен без авторизации (карта, поиск). */
     @GetMapping("/rental-listings")
@@ -105,6 +108,18 @@ public class ListingsController {
         return listingsService.deleteOrHideRentalListingForOwner(id, userId)
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.status(409).build();
+    }
+
+    /** Снять активное объявление аренды с публикации (без живой сделки/холда). */
+    @PostMapping("/rental-listings/{id}/unpublish")
+    public ResponseEntity<?> unpublishActiveRentalListing(@PathVariable UUID id,
+                                                          @AuthenticationPrincipal UUID userId) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return listingsService.unpublishRentalListingByOwner(id, userId)
+                ? ResponseEntity.ok().build()
+                : ResponseEntity.badRequest().body(Map.of(
+                        "error", "cannot_unpublish",
+                        "message", "Не удалось снять объявление с публикации (проверьте статус и активные сделки)."));
     }
 
     @PatchMapping("/rental-listings/{id}")
@@ -198,7 +213,25 @@ public class ListingsController {
                     "error", block.code() != null ? block.code() : "verification_required",
                     "message", block.message() != null ? block.message() : "Публикация недоступна"));
         }
-        return listingsService.createRental(userId, title, description, address, primaryImage, mediaJson, lat, lon, price)
+        Optional<String> rentalDiscipline = disciplineService.rentalBlockReason(userId);
+        if (rentalDiscipline.isPresent()) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "error", DisciplineService.ERR_DISCIPLINE_BLOCKED,
+                    "message", rentalDiscipline.get()));
+        }
+        UUID supersedes = null;
+        Object rawSupersedes = body.get("supersedes_listing_id");
+        if (rawSupersedes == null) {
+            rawSupersedes = body.get("republish_of");
+        }
+        if (rawSupersedes != null && !rawSupersedes.toString().isBlank()) {
+            try {
+                supersedes = UUID.fromString(rawSupersedes.toString().trim());
+            } catch (IllegalArgumentException ignored) {
+                supersedes = null;
+            }
+        }
+        return listingsService.createRental(userId, title, description, address, primaryImage, mediaJson, lat, lon, price, supersedes)
                 .map(r -> ResponseEntity.status(201).body(RentalListingMapper.toMap(r, true)))
                 .orElseGet(() -> ResponseEntity.status(500).body(Map.of(
                         "error", "create_failed",
@@ -266,9 +299,15 @@ public class ListingsController {
     public ResponseEntity<Void> deleteTaskListing(@PathVariable UUID id,
                                                   @AuthenticationPrincipal UUID userId) {
         if (userId == null) return ResponseEntity.status(401).build();
-        return listingsService.deleteOrHideTaskListingForOwner(id, userId)
-                ? ResponseEntity.noContent().build()
-                : ResponseEntity.status(409).build();
+        if (listingsService.deleteOrHideTaskListingForOwner(id, userId)) {
+            return ResponseEntity.noContent().build();
+        }
+        // Активное объявление с живым холдом: сначала снять с публикации (возврат холда), затем скрыть.
+        if (dealsService.customerUnpublishTaskListing(id, userId)
+                && listingsService.deleteOrHideTaskListingForOwner(id, userId)) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.status(409).build();
     }
 
     /** Снять активное задание с публикации (с возможным штрафом, если исполнитель уже в пути). */
@@ -381,6 +420,12 @@ public class ListingsController {
             return ResponseEntity.status(403).body(Map.of(
                     "error", block.code() != null ? block.code() : "verification_required",
                     "message", block.message() != null ? block.message() : "Публикация недоступна"));
+        }
+        Optional<String> taskDiscipline = disciplineService.taskBlockReason(userId);
+        if (taskDiscipline.isPresent()) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "error", DisciplineService.ERR_DISCIPLINE_BLOCKED,
+                    "message", taskDiscipline.get()));
         }
         String payMethod = body.get("pay_method") != null ? body.get("pay_method").toString() : "sbp";
         return listingsService.createTask(userId, description, lat, lon, rewardScaled, childFriendly, minAge, dueAt, primaryImage, mediaJson, payMethod)

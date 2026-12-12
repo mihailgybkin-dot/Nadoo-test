@@ -111,6 +111,47 @@ public class WalletController {
         return ResponseEntity.ok(result);
     }
 
+    /** Привязка СБП через форму Best2Pay SDPayInSBP (1 ₽ с возвратом). */
+    @PostMapping("/sbp/bind")
+    public ResponseEntity<?> bindSbp(@AuthenticationPrincipal UUID userId) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        if (!cardPaymentsService.walletBindAvailable()) {
+            return ResponseEntity.status(503).body(Map.of(
+                    "error", "payments_unavailable",
+                    "message", "Платёжный сервис не подключён."));
+        }
+        return cardPaymentsService.startBindSbp(userId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> {
+                    String hint = cardPaymentsService.lastBindError();
+                    return ResponseEntity.status(503).body(Map.of(
+                            "error", "bind_failed",
+                            "message", hint != null && !hint.isBlank()
+                                    ? hint
+                                    : "Не удалось открыть форму СБП Best2Pay."));
+                });
+    }
+
+    /** После возврата с формы СБП Best2Pay: сохранить СБП по order id. */
+    @PostMapping("/sbp/bind/complete")
+    public ResponseEntity<?> completeBindSbp(@AuthenticationPrincipal UUID userId,
+                                             @RequestBody(required = false) Map<String, Object> body) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        Object raw = body != null ? body.get("order_id") : null;
+        if (raw == null && body != null) {
+            raw = body.get("id");
+        }
+        if (raw == null && body != null) {
+            raw = body.get("paygine_order");
+        }
+        String orderId = raw == null ? "" : raw.toString().trim();
+        Map<String, Object> result = cardPaymentsService.completePaygineSbpBind(userId, orderId);
+        if (result.get("error") != null) {
+            return ResponseEntity.badRequest().body(result);
+        }
+        return ResponseEntity.ok(result);
+    }
+
     @PostMapping("/cards/{id}/primary")
     public ResponseEntity<?> setPrimary(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
         if (userId == null) return ResponseEntity.status(401).build();
@@ -191,9 +232,7 @@ public class WalletController {
         out.put("card_payment_min_rub", walletPaymentsService.cardPaymentMinRub().toPlainString());
         out.put("card_payout_min_rub", walletPaymentsService.cardPayoutMinRub().toPlainString());
         out.put("hint", hasDest
-                ? "Заработок по сделкам уходит сразу на ваши реквизиты. На счёте Nadoo остаётся только комиссия. "
-                        + "Вывод на карту — от " + walletPaymentsService.cardPayoutMinRub().toPlainString()
-                        + " ₽; меньше — укажите СБП или накопите сумму."
+                ? ""
                 : "Укажите карту или СБП в реквизитах выплат — иначе заработок встанет в очередь до заполнения реквизитов.");
         return ResponseEntity.ok(out);
     }

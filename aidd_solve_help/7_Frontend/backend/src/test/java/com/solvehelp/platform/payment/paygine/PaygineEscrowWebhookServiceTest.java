@@ -69,7 +69,33 @@ class PaygineEscrowWebhookServiceTest {
         when(dealEscrowRepository.findByDealId(dealId)).thenReturn(Optional.of(escrow));
 
         assertEquals(PaygineEscrowWebhookService.Result.OK, service.handleRaw(xml));
-        verify(escrowPaymentService).onHoldSucceeded(eq(dealId), eq("449420"));
+        verify(escrowPaymentService).onHoldSucceeded(eq(dealId), eq("449420"), eq("held"));
+    }
+
+    @Test
+    void authorizeOperationMarksAuthorizedNotHeld() {
+        UUID dealId = UUID.fromString("fd9910c2-d105-48fc-9443-9214ddd73946");
+        String xml = """
+                <operation>
+                <order_id>4499741626</order_id>
+                <order_state>AUTHORIZED</order_state>
+                <reference>fd9910c2-d105-48fc-9443-9214ddd73946</reference>
+                <id>5243675794</id>
+                <type>AUTHORIZE</type>
+                <state>APPROVED</state>
+                <reason_code>1</reason_code>
+                <signature>PLACEHOLDER</signature>
+                </operation>
+                """;
+        xml = withValidSignature(xml, "test");
+        DealEscrow escrow = new DealEscrow();
+        escrow.setDealId(dealId);
+        escrow.setProviderId("paygine");
+        escrow.setExternalPaymentId("4499741626");
+        when(dealEscrowRepository.findByDealId(dealId)).thenReturn(Optional.of(escrow));
+
+        assertEquals(PaygineEscrowWebhookService.Result.OK, service.handleRaw(xml));
+        verify(escrowPaymentService).onHoldSucceeded(eq(dealId), eq("4499741626"), eq("authorized"));
     }
 
     @Test

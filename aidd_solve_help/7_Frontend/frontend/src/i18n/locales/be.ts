@@ -130,6 +130,8 @@ const be: TranslationSchema = {
     emptyDeleted: 'Няма выдаленых аб’яў.',
     deleteConfirm: 'Выдаліць са спісу? Картка знікне з «Завершаных».',
     deleteFail: 'Не ўдалося выдаліць аб’яву',
+    unpublishConfirm: 'Зняць аб’яву арэнды з публікацыі? Яна знікне з каталога.',
+    unpublishFail: 'Не ўдалося зняць з публікацыі',
     dealTitle: 'Арэнда па здзелцы',
   },
   chats: {
@@ -153,6 +155,10 @@ const be: TranslationSchema = {
   },
   profile: {
     loadFail: 'Не ўдалося загрузіць профіль. Праверце інтэрнэт і паспрабуйце зноў.',
+    publicInfoTitle: 'Профіль удзельніка',
+    publicReviewsTitle: 'Водгукі',
+    tapForReviews: 'Націсніце, каб паглядзець водгукі',
+    userFallback: 'Удзельнік',
     loadingShort: 'Загружаем…',
     changeAvatar: 'Змяніць аватар',
     balance: 'Баланс',
@@ -169,6 +175,13 @@ const be: TranslationSchema = {
     dobHint:
       'Укажыце дату — для карыстальнікаў маладзей за 18 гадоў даступны персанаж і крама «Надо маркет».',
     accountSettings: 'Налады акаўнта',
+    disciplineTitle: 'Дысцыпліна',
+    disciplineTasks: 'Заданні',
+    disciplineRentals: 'Арэнда',
+    disciplineOk: 'Абмежаванняў няма',
+    disciplineBlockedUntil: 'Абмежаванне да {{date}}',
+    disciplineHint:
+      'Пацверджаныя парушэнні за каляндарны месяц (МСК). Пасля 3 — блок на 7 сутак. Арэнда: шкала гатова, налічэнні пакуль не вядуцца.',
     mySettings: 'Мае налады',
     settingsHint: 'Імя і пароль. Персанажа і манету мяняй у блоку «Гульня і персанаж».',
     settingsFirstName: 'Імя',

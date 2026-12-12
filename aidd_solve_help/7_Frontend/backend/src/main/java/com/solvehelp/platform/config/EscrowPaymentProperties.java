@@ -182,7 +182,7 @@ public class EscrowPaymentProperties {
     private String paygineRefundMode;
 
     /** Если SDReverse не прошёл — отдать через SDPayOut/SBP (legacy). */
-    @Value("${app.escrow.paygine.refund-piggy-fallback:true}")
+    @Value("${app.escrow.paygine.refund-piggy-fallback:false}")
     private boolean paygineRefundPiggyFallback;
 
     public boolean enabled() {
@@ -387,14 +387,21 @@ public class EscrowPaymentProperties {
         return paygineTestCardHoldSimulate && isPaygineProvider() && paygineTestApi();
     }
 
-    /** 20-значный р/с для SDPurchase в ЮЛ площадки; иначе SBER_IP_ACCOUNT_NUMBER. */
+    /**
+     * {@code acc_number} для fee Register/SDPurchase.
+     * Прод Anna: короткий номер счёта Paygine (например {@code 86650}); тест — часто 20-значный р/с.
+     * Раньше требовали ровно 20 цифр → {@code 86650} обнулялся и SDPurchase/чеки не шли.
+     */
     public String payginePlatformAccount() {
         String a = payginePlatformAccount == null ? "" : payginePlatformAccount.replaceAll("\\D", "");
-        if (a.length() == 20) {
+        if (!a.isBlank() && a.length() >= 4 && a.length() <= 20) {
             return a;
         }
         String sber = sberIpAccountNumber == null ? "" : sberIpAccountNumber.replaceAll("\\D", "");
-        return sber.length() == 20 ? sber : "";
+        if (!sber.isBlank() && sber.length() >= 4 && sber.length() <= 20) {
+            return sber;
+        }
+        return "";
     }
 
     /** fiscaldata (Anna) | both (legacy) | positions. */

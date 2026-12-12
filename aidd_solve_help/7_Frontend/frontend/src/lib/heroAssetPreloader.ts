@@ -1,10 +1,10 @@
 import { heroCombinedPathForMascot, heroGlbPath } from './hero3d'
 import { hydrateHeroGlbCache, loadHeroGlb, preloadHeroGlbs, type HeroGlbPriority } from './heroGlbLoader'
 
-export function warmupHeroBase(mascot: string): void {
+export function warmupHeroBase(mascot: string, priority: HeroGlbPriority = 'high'): void {
   const path = heroGlbPath(mascot.trim().toLowerCase())
   hydrateHeroGlbCache([path])
-  preloadHeroGlbs([path], 'low')
+  preloadHeroGlbs([path], priority)
 }
 
 export function warmupHeroAssets(mascot: string, itemCodes: string[] = [], priority: HeroGlbPriority = 'low'): void {

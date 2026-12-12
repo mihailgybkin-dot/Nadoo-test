@@ -601,7 +601,13 @@ public class RentalCardPaymentService {
                 return;
             }
         }
-        if ("active".equals(deal.getStatus())) {
+        String st = deal.getStatus() != null ? deal.getStatus() : "";
+        if ("active".equals(st)) {
+            return;
+        }
+        // Не откатывать return_requested / completed обратно в active (гонка с завершением аренды).
+        if (!"pending_payment".equals(st) && !"pending_escrow".equals(st)
+                && !"draft".equals(st) && !"pending_confirmation".equals(st)) {
             return;
         }
         deal.setStatus("active");

@@ -184,13 +184,13 @@ export function isWaitingForTenant(
   return !active
 }
 
-/** Вкладка «Активные»: сделка в работе или опубликованное объявление без арендатора. */
+/** Вкладка «Активные»: сделка в работе или опубликованное объявление без арендатора.
+ * Не режем по «есть cancelled/completed в истории» — иначе после отмены и reopen карточка пропадает из Активных. */
 export function isActiveTabRentalListing(
   t: RentalListingLike,
   meId: string,
   deals: RentalDealLike[],
 ): boolean {
-  if (isCompletedRentalListing(t, meId, deals)) return false
   return isActiveRentalParticipation(t, meId, deals) || isWaitingForTenant(t, meId, deals)
 }
 
@@ -203,6 +203,11 @@ export function isActiveRentalParticipation(
   const ownerId = (t.owner_id ?? '').trim()
   const active = pickActiveRentalDealForListing(deals, t.id, ownerId, meId)
   return !!(active && userParticipatesInRentalDeal(active, meId))
+}
+
+function isFinishedVisibleStatus(status: string | undefined | null): boolean {
+  const st = normStatus(status)
+  return st === 'completed' || st === 'cancelled'
 }
 
 export function isCompletedRentalListing(
@@ -218,17 +223,17 @@ export function isCompletedRentalListing(
         isRentalDealRow(d) &&
         eqUuid(d.rental_listing_id, t.id) &&
         userParticipatesInRentalDeal(d, meId) &&
-        normStatus(d.status) === 'completed',
+        isFinishedVisibleStatus(d.status),
     )
     if (related.some((d) => !dealHiddenForUser(d, meId))) return true
     if (related.length > 0) return false
   } else {
     const latest = pickLatestRentalDealForListing(deals, t.id, ownerId, meId)
-    if (latest && normStatus(latest.status) === 'completed') return true
+    if (latest && isFinishedVisibleStatus(latest.status)) return true
   }
   const st = (t.listing_status ?? '').trim().toLowerCase()
   const ar = (t.archived_reason ?? '').trim().toLowerCase()
-  return st === 'archived' && ar === 'completed'
+  return st === 'archived' && (ar === 'completed' || ar === 'cancelled')
 }
 
 export function userParticipatesInRentalDeal(d: RentalDealLike, meId: string): boolean {

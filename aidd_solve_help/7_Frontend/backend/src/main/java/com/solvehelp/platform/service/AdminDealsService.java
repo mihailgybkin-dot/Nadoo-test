@@ -3,11 +3,13 @@ package com.solvehelp.platform.service;
 import com.solvehelp.platform.config.PlatformFinanceProperties;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.RentalListing;
+import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.payment.PaygineKubyshkaEscrowProvider;
 import com.solvehelp.platform.repository.DealRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
+import com.solvehelp.platform.repository.SupportIncidentRepository;
 import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.web.admin.AdminDealMapper;
@@ -40,6 +42,20 @@ public class AdminDealsService {
     private final PlatformFinanceProperties financeProperties;
     private final UserRepository userRepository;
     private final CardPaymentsService cardPaymentsService;
+    private final SupportIncidentRepository supportIncidentRepository;
+
+    public static final String ERR_PAYGINE_TASK_WALLET_FORBIDDEN = "paygine_task_wallet_forbidden";
+    public static final String ERR_LEGACY_WALLET_RETIRED = "legacy_wallet_retired";
+
+    private static final String MSG_PAYGINE_TASK_WALLET_FORBIDDEN =
+            "Paygine-сделка задания: legacy Wallet (unfreeze/payExecutor) запрещён при открытом "
+                    + "escrow/piggy или money_status pending/blocked_hold_state. "
+                    + "Требуется финансовая сверка с холдом. Статус сделки и dispute не изменены. "
+                    + "Новый Paygine-закрывающий механизм здесь не запускается.";
+
+    private static final String MSG_LEGACY_WALLET_RETIRED =
+            "Операционный legacy Wallet отключён. Деньги TASK/RENTAL только через Paygine Кубышку. "
+                    + "Статус сделки не изменён; новый обходной механизм не запускается.";
 
     public Map<String, Object> list(String status, String dealType, int page, int size) {
         return list(status, dealType, null, page, size);
@@ -494,32 +510,26 @@ public class AdminDealsService {
                         return out;
                     }
                 } else {
-                    BigDecimal frozenRemaining = rentalFrozenRemaining(d);
-                    BigDecimal deposit = nz(d.getEscrowDepositRub()).min(frozenRemaining);
-                    if ("deposit_only".equals(refundMode)) {
-                        if (d.getTenantId() != null && deposit.compareTo(BigDecimal.ZERO) > 0) {
-                            walletService.releaseRentalDepositToTenant(
-                                    d.getTenantId(), deposit, d.getId(), d.getRentalListingId(),
-                                    "Админ: возврат залога — " + reason);
-                            amountMoved = deposit;
-                        }
-                    } else if (d.getTenantId() != null && frozenRemaining.compareTo(BigDecimal.ZERO) > 0) {
-                        walletService.releaseRentalEscrowFullRefundToTenant(
-                                d.getTenantId(), frozenRemaining, d.getId(), d.getRentalListingId(),
-                                "Админ: возврат остатка заморозки — " + reason);
-                        amountMoved = frozenRemaining;
-                    }
+                    out.put("ok", false);
+                    out.put("error", ERR_LEGACY_WALLET_RETIRED);
+                    out.put("message", MSG_LEGACY_WALLET_RETIRED);
+                    out.put("deal_status", d.getStatus());
+                    return out;
                 }
             }
         } else if ("task".equals(d.getDealType()) && d.getCustomerId() != null && d.getTaskListingId() != null) {
             if (!"none".equals(refundMode)) {
-                TaskListing t = taskListingRepository.findById(d.getTaskListingId()).orElse(null);
-                BigDecimal reward = t != null ? nz(t.getRewardAmount()) : BigDecimal.ZERO;
-                if (reward.compareTo(BigDecimal.ZERO) > 0) {
-                    walletService.unfreezeTaskEscrow(d.getCustomerId(),
-                            financeProperties.customerChargeOf(reward), d.getTaskListingId(),
-                            "Админ: возврат эскроу — " + reason);
-                    amountMoved = financeProperties.customerChargeOf(reward);
+                if (RentalCardPaymentService.isPaygineRail(d.getPaymentRail())) {
+                    // Существующий settle Кубышки (не Wallet): полный возврат с удержанием сборов при штрафе.
+                    d.setTaskCancelPenaltyRub(nz(d.getTaskCancelPenaltyRub()));
+                    dealRepository.save(d);
+                    escrowPaymentService.settlePaygineCancelKeepFeesAndRefund(d.getId());
+                } else {
+                    out.put("ok", false);
+                    out.put("error", ERR_LEGACY_WALLET_RETIRED);
+                    out.put("message", MSG_LEGACY_WALLET_RETIRED);
+                    out.put("deal_status", d.getStatus());
+                    return out;
                 }
             }
         }
@@ -703,8 +713,34 @@ public class AdminDealsService {
      *                   включая компенсацию из залога) |
      *                   rejected (спор отклонён, сделка возвращается в прежний статус)
      */
+    /**
+     * Результат решения спора с явным ok/error (для inbox). {@link #resolveDispute} — совместимая обёртка.
+     */
+    @Transactional
+    public Map<String, Object> resolveDisputeResult(UUID adminId, UUID dealId, String resolution, String comment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Optional<Deal> saved = resolveDispute(adminId, dealId, resolution, comment, out);
+        if (saved.isPresent()) {
+            out.put("ok", true);
+            out.put("deal_id", saved.get().getId().toString());
+            out.put("deal_status", saved.get().getStatus());
+        } else if (!out.containsKey("ok")) {
+            out.put("ok", false);
+            out.put("error", out.getOrDefault("error", "dispute_resolve_failed"));
+            if (!out.containsKey("message")) {
+                out.put("message", "Не удалось решить спор. Проверьте статус сделки.");
+            }
+        }
+        return out;
+    }
+
     @Transactional
     public Optional<Deal> resolveDispute(UUID adminId, UUID dealId, String resolution, String comment) {
+        return resolveDispute(adminId, dealId, resolution, comment, null);
+    }
+
+    private Optional<Deal> resolveDispute(UUID adminId, UUID dealId, String resolution, String comment,
+                                          Map<String, Object> errOut) {
         if (resolution == null || resolution.isBlank()) {
             return Optional.empty();
         }
@@ -773,30 +809,18 @@ public class AdminDealsService {
             d.setCompletedAt(Instant.now());
             d.setRentalNextChargeAt(null);
         } else if ("task".equals(d.getDealType())) {
-            TaskListing t = d.getTaskListingId() != null
-                    ? taskListingRepository.findById(d.getTaskListingId()).orElse(null) : null;
-            BigDecimal reward = t != null ? nz(t.getRewardAmount()) : BigDecimal.ZERO;
-            if ("refund_initiator".equals(res)) {
-                // В пользу заказчика: возврат эскроу.
-                if (d.getCustomerId() != null && reward.compareTo(BigDecimal.ZERO) > 0) {
-                    walletService.unfreezeTaskEscrow(d.getCustomerId(),
-                            financeProperties.customerChargeOf(reward), d.getTaskListingId(),
-                            "Решение спора: возврат эскроу заказчику" + (cmt.isEmpty() ? "" : " — " + cmt));
+            // refund/payout через legacy Wallet запрещены для всех task-сделок.
+            Optional<String> blocked = legacyWalletBlockedReasonForTask(d);
+            if (blocked.isPresent()) {
+                if (errOut != null) {
+                    errOut.put("ok", false);
+                    errOut.put("error", errorCodeForWalletBlock(blocked.get()));
+                    errOut.put("message", blocked.get());
+                    errOut.put("deal_status", d.getStatus());
                 }
-                d.setStatus("cancelled");
-            } else {
-                // В пользу исполнителя: выплата вознаграждения (с комиссией платформы).
-                if (d.getCustomerId() != null && d.getExecutorId() != null
-                        && reward.compareTo(BigDecimal.ZERO) > 0) {
-                    walletService.payExecutorFromTaskEscrow(
-                            d.getCustomerId(), d.getExecutorId(), reward,
-                            d.getId(), d.getTaskListingId(),
-                            "Решение спора: оплата исполнителю",
-                            "Решение спора: вознаграждение");
-                }
-                d.setStatus("completed");
+                return Optional.empty();
             }
-            d.setCompletedAt(Instant.now());
+            return Optional.empty();
         } else {
             return Optional.empty();
         }
@@ -823,5 +847,49 @@ public class AdminDealsService {
 
     private static BigDecimal nz(BigDecimal b) {
         return b != null ? b : BigDecimal.ZERO;
+    }
+
+    /**
+     * Любая task-сделка: закрытие через legacy Wallet запрещено.
+     * Paygine с открытым escrow/pending money — отдельное сообщение для сверки.
+     * Не создаёт новых Paygine-операций.
+     */
+    Optional<String> legacyWalletBlockedReasonForTask(Deal d) {
+        if (d == null || !"task".equals(d.getDealType())) {
+            return Optional.empty();
+        }
+        boolean paygine = RentalCardPaymentService.isPaygineRail(d.getPaymentRail());
+        if (paygine) {
+            boolean open = escrowPaymentService.dealHasOpenFinancialObligation(d.getId())
+                    || escrowPaymentService.isEscrowHeld(d.getId());
+            boolean moneyPendingOrBlocked = taskIncidentMoneyPendingOrBlocked(d.getId());
+            if (open || moneyPendingOrBlocked) {
+                return Optional.of(MSG_PAYGINE_TASK_WALLET_FORBIDDEN
+                        + " (open_obligation=" + open
+                        + ", money_pending_or_blocked=" + moneyPendingOrBlocked + ")");
+            }
+            // Paygine без открытых обязательств: всё равно не через Wallet —
+            // закрытие уже должно было пройти settle; повторный Wallet-путь запрещён.
+            return Optional.of(MSG_LEGACY_WALLET_RETIRED);
+        }
+        return Optional.of(MSG_LEGACY_WALLET_RETIRED);
+    }
+
+    private boolean taskIncidentMoneyPendingOrBlocked(UUID dealId) {
+        if (dealId == null || supportIncidentRepository == null) {
+            return false;
+        }
+        return supportIncidentRepository.findByDealIdOrderByCreatedAtDesc(dealId).stream()
+                .map(SupportIncident::getMoneyStatus)
+                .filter(Objects::nonNull)
+                .anyMatch(ms -> SupportIncident.MONEY_PENDING.equals(ms)
+                        || SupportIncident.MONEY_BLOCKED_HOLD.equals(ms));
+    }
+
+    private static String errorCodeForWalletBlock(String message) {
+        if (message != null && message.startsWith("Операционный legacy Wallet")) {
+            return ERR_LEGACY_WALLET_RETIRED;
+        }
+        return ERR_PAYGINE_TASK_WALLET_FORBIDDEN;
     }
 }

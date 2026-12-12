@@ -33,4 +33,6 @@ public interface SupportIncidentRepository extends JpaRepository<SupportIncident
 
     @Query("SELECT COUNT(i) FROM SupportIncident i WHERE i.status IN :statuses")
     long countByStatusIn(@Param("statuses") List<String> statuses);
+
+    List<SupportIncident> findByDealIdOrderByCreatedAtDesc(UUID dealId);
 }

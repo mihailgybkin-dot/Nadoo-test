@@ -45,9 +45,12 @@ public class SmtpEmailSender {
             helper.setFrom(emailProperties.getFrom(), "Nadoo");
             helper.setTo(toEmail);
             helper.setSubject(subject);
-            helper.setText(text == null ? "" : text, layoutHtml(toHtml(text)));
             if (attachment) {
+                // Плоский текст + PDF. HTML внутри multipart прятал вложение у части почтовых клиентов.
+                helper.setText(text == null ? "" : text);
                 helper.addAttachment(filename, new org.springframework.core.io.ByteArrayResource(pdfBytes), "application/pdf");
+            } else {
+                helper.setText(text == null ? "" : text, layoutHtml(toHtml(text)));
             }
             mailSender.send(message);
             log.info("Email '{}' sent via SMTP to {}", subject, maskEmail(toEmail));

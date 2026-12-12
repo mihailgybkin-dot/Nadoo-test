@@ -130,6 +130,8 @@ const ky: TranslationSchema = {
     emptyDeleted: 'Өчүрүлгөн жарыялар жок.',
     deleteConfirm: 'Тизмеден өчүрөсүзбү? Карточка «Аяктагандардан» жоголот.',
     deleteFail: 'Жарыяны өчүрүү мүмкүн болбоду',
+    unpublishConfirm: 'Ижара жарыясын жарыялоодон аласызбы? Ал каталогдон жоголот.',
+    unpublishFail: 'Жарыялоодон алуу мүмкүн болбоду',
     dealTitle: 'Келишим боюнча ижара',
   },
   chats: {
@@ -153,6 +155,10 @@ const ky: TranslationSchema = {
   },
   profile: {
     loadFail: 'Профилди жүктөө мүмкүн болбоду. Интернетти текшерип, кайра аракет кылыңыз.',
+    publicInfoTitle: 'Катышуучунун профили',
+    publicReviewsTitle: 'Пикирлер',
+    tapForReviews: 'Пикирлерди көрүү үчүн басыңыз',
+    userFallback: 'Катышуучу',
     loadingShort: 'Жүктөлүүдө…',
     changeAvatar: 'Аватарды өзгөртүү',
     balance: 'Баланс',
@@ -169,6 +175,13 @@ const ky: TranslationSchema = {
     dobHint:
       'Күнүн көрсөтүңүз — 18 жашка чейинки колдонуучуларга каарман жана «Надо маркет» дүкөнү жеткиликтүү.',
     accountSettings: 'Аккаунт жөндөөлөрү',
+    disciplineTitle: 'Тартиптик',
+    disciplineTasks: 'Тапшырмалар',
+    disciplineRentals: 'Ижара',
+    disciplineOk: 'Чектөө жок',
+    disciplineBlockedUntil: 'Чектөө {{date}} чейин',
+    disciplineHint:
+      'Ырасталган бузуулар календардык ай боюнча (МСК). 3төн кийин — 7 сутка блок. Ижара: шкала даяр, эсептөө азырынча жүргүзүлбөйт.',
     mySettings: 'Менин жөндөөлөрүм',
     settingsHint: 'Аты жана сырсөз. Каарман менен монетаны «Оюн жана каарман» бөлүмүнөн өзгөртүңүз.',
     settingsFirstName: 'Аты',

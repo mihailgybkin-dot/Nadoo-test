@@ -1,4 +1,4 @@
-import { Anchor, Button, Stack, Text } from '@mantine/core'
+import { Anchor } from '@mantine/core'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../auth'
 import { useState } from 'react'
@@ -23,7 +23,6 @@ type TaskSupportLinksProps = {
  * Кнопка «в поддержку» — чат на платформе; email только как крайний канал.
  */
 export function TaskSupportLinks({
-  hint,
   compact,
   fullWidthButton = true,
   chatId,
@@ -74,40 +73,22 @@ export function TaskSupportLinks({
   }
 
   return (
-    <Stack gap={compact ? 4 : 6}>
-      <Text fw={600} size={compact ? 'xs' : 'sm'} c="dimmed">
-        Нужна помощь?
-      </Text>
-      {hint ? (
-        <Text size="xs" c="dimmed" style={{ lineHeight: 1.45 }}>
-          {hint}
-        </Text>
-      ) : (
-        <Text size="xs" c="dimmed" style={{ lineHeight: 1.45 }}>
-          Споры и вопросы — только в чате на платформе. Поддержка подключается здесь.
-        </Text>
-      )}
-      <Button
-        variant="light"
-        color="gray"
-        size={compact ? 'xs' : 'sm'}
-        fullWidth={fullWidthButton}
-        loading={busy}
+    <div className={`flex flex-col ${compact ? 'gap-1' : 'gap-2'}`}>
+      <button
+        type="button"
+        disabled={busy}
+        className={`${fullWidthButton ? 'w-full ' : ''}rounded-card px-4 py-2.5 font-bold text-sm border border-secondary/50 text-secondary disabled:opacity-50`}
         onClick={() => void openSupport()}
       >
-        {dealId || chatId ? 'Позвать поддержку' : 'Написать в поддержку'}
-      </Button>
-      {err ? (
-        <Text size="xs" c="red">
-          {err}
-        </Text>
-      ) : null}
-      <Text size="xs" c="dimmed">
+        {busy ? '...' : dealId || chatId ? 'Позвать поддержку' : 'Написать в поддержку'}
+      </button>
+      {err ? <p className="text-xs text-red-300">{err}</p> : null}
+      <p className="text-xs text-on-surface-variant">
         Если чат недоступен:{' '}
         <Anchor href={SUPPORT_MAILTO} size="xs" fw={600}>
           {SUPPORT_EMAIL}
         </Anchor>
-      </Text>
-    </Stack>
+      </p>
+    </div>
   )
 }

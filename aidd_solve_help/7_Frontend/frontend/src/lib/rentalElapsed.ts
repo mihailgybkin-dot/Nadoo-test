@@ -84,8 +84,9 @@ export function formatCountdownMs(ms: number): string {
   return formatHms(ms)
 }
 
-/** Окно бесплатной брони: 60 минут. */
+/** Окно бесплатной брони / прибытия: 60 минут. */
 export const RENTAL_BOOKING_MS = 60 * 60 * 1000
+/** Бесплатная отмена: строго 10 минут от старта оплаты, не сдвигается при продлении брони. */
 export const RENTAL_FREE_CANCEL_MS = 10 * 60 * 1000
 
 /** Старт часов брони: оплата (booking_free_until − 60 мин) или started_at. */
@@ -98,3 +99,29 @@ export function rentalBookingStartMs(deal: {
   const started = deal.started_at ? Date.parse(deal.started_at) : NaN
   return Number.isFinite(started) ? started : NaN
 }
+
+/**
+ * Старт окна бесплатной отмены (10 мин) — только момент оплаты/старта сделки.
+ * Нельзя брать booking_free_until − 60: при продлении времени на дорогу «бесплатная отмена» снова оживает.
+ */
+export function rentalFreeCancelStartMs(deal: {
+  started_at?: string
+  booking_free_until_at?: string
+}): number {
+  const started = deal.started_at ? Date.parse(deal.started_at) : NaN
+  if (Number.isFinite(started)) return started
+  return rentalBookingStartMs(deal)
+}
+
+export function rentalFreeCancelRemainingMs(deal: {
+  started_at?: string
+  booking_free_until_at?: string
+}): number {
+  const start = rentalFreeCancelStartMs(deal)
+  if (!Number.isFinite(start)) return 0
+  return Math.max(0, start + RENTAL_FREE_CANCEL_MS - Date.now())
+}
+
+/** Стабильный слот под Ч:ММ:СС, чтобы блок не прыгал при смене цифр. */
+export const COUNTDOWN_TABULAR_CLASS =
+  'tabular-nums font-mono inline-block min-w-[8ch] text-left'

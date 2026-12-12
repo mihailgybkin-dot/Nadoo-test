@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
-import { Icon } from '../ui/Icon'
+import { PaymentBrandIcon } from './PaymentBrandIcon'
 import { isSbpWalletRow } from '../lib/sbpBanks'
 
 export type WalletPayoutRow = {
@@ -90,19 +90,6 @@ export function usePayoutMethodPicker({ required = true, onError }: Props = {}) 
     }
   }
 
-  const setPrimary = async (id: string) => {
-    setBusy(true)
-    onError?.(null)
-    try {
-      await api.post(`/v1/wallet/cards/${id}/primary`, {})
-      await load()
-    } catch (e) {
-      onError?.(e instanceof Error ? e.message : t('wallet.selectFail'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const bindCard = async () => {
     setBindLoading(true)
     onError?.(null)
@@ -136,79 +123,79 @@ export function usePayoutMethodPicker({ required = true, onError }: Props = {}) 
           <p className="text-xs text-on-surface-variant">{t('wallet.loading')}</p>
         ) : (
           <div className="space-y-2">
-            {methods.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                disabled={busy}
-                onClick={() => void setPrimary(m.id)}
-                className={`w-full glass-panel rounded-card p-md flex items-center gap-3 text-left border ${
-                  m.is_primary ? 'border-secondary/50' : 'border-transparent'
-                }`}
-              >
-                <WalletMethodIcon row={m} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-on-surface truncate">{walletMethodTitle(m, t)}</p>
-                  {m.is_primary ? (
-                    <p className="text-[11px] text-on-surface-variant">{t('wallet.primary')}</p>
-                  ) : (
-                    <p className="text-[11px] text-secondary">{t('wallet.makePrimary')}</p>
+            {(() => {
+              const primaryMethod = methods.find((m) => m.is_primary) || methods[0]
+              if (primaryMethod) {
+                return (
+                  <div className="w-full glass-panel rounded-card p-md flex items-center gap-3 text-left border border-secondary/50">
+                    <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-secondary" />
+                    </span>
+                    <WalletMethodIcon row={primaryMethod} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-on-surface truncate">{walletMethodTitle(primaryMethod, t)}</p>
+                      <p className="text-[11px] text-on-surface-variant">{t('wallet.primary')}</p>
+                    </div>
+                  </div>
+                )
+              }
+              return (
+                <>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMode('sbp')}
+                      className={`flex-1 rounded-card py-2 text-xs font-bold border ${
+                        mode === 'sbp' ? 'border-secondary text-secondary' : 'border-white/10 text-on-surface'
+                      }`}
+                    >
+                      {t('wallet.addSbp')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('card')
+                        void bindCard()
+                      }}
+                      disabled={bindLoading}
+                      className="flex-1 rounded-card py-2 text-xs font-bold border border-white/10 text-on-surface disabled:opacity-50"
+                    >
+                      {bindLoading ? '…' : t('wallet.addCard')}
+                    </button>
+                  </div>
+                  {mode === 'sbp' && (
+                    <div className="glass-panel rounded-card p-md space-y-2">
+                      <input
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder={t('wallet.sbpPhone')}
+                        inputMode="tel"
+                        className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+                      />
+                      <select
+                        value={bankId}
+                        onChange={(e) => setBankId(e.target.value)}
+                        className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
+                      >
+                        {banks.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void saveSbp()}
+                        className="w-full py-2 rounded-card bg-secondary/20 text-secondary text-xs font-bold disabled:opacity-50"
+                      >
+                        {t('wallet.saveSbpPrimary')}
+                      </button>
+                    </div>
                   )}
-                </div>
-              </button>
-            ))}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setMode('sbp')}
-                className={`flex-1 rounded-card py-2 text-xs font-bold border ${
-                  mode === 'sbp' ? 'border-secondary text-secondary' : 'border-white/10 text-on-surface'
-                }`}
-              >
-                {t('wallet.addSbp')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('card')
-                  void bindCard()
-                }}
-                disabled={bindLoading}
-                className="flex-1 rounded-card py-2 text-xs font-bold border border-white/10 text-on-surface disabled:opacity-50"
-              >
-                {bindLoading ? '…' : t('wallet.addCard')}
-              </button>
-            </div>
-            {mode === 'sbp' && (
-              <div className="glass-panel rounded-card p-md space-y-2">
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder={t('wallet.sbpPhone')}
-                  inputMode="tel"
-                  className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
-                />
-                <select
-                  value={bankId}
-                  onChange={(e) => setBankId(e.target.value)}
-                  className="w-full bg-surface-container-highest text-on-surface border border-outline-variant/40 rounded-card px-3 py-3 text-sm"
-                >
-                  {banks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void saveSbp()}
-                  className="w-full py-2 rounded-card bg-secondary/20 text-secondary text-xs font-bold disabled:opacity-50"
-                >
-                  {t('wallet.saveSbpPrimary')}
-                </button>
-              </div>
-            )}
+                </>
+              )
+            })()}
           </div>
         )}
       </section>
@@ -225,21 +212,10 @@ export function usePayoutMethodPicker({ required = true, onError }: Props = {}) 
 }
 
 export function WalletMethodIcon({ row }: { row: WalletPayoutRow }) {
-  if (isSbpWalletRow(row)) {
-    const color = row.bank_color || '#5B8DEF'
-    const letter = (row.bank_name || 'СБП').trim().charAt(0).toUpperCase()
-    return (
-      <span
-        className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-black shrink-0"
-        style={{ background: color }}
-      >
-        {letter}
-      </span>
-    )
-  }
+  const brand = isSbpWalletRow(row) ? 'sbp' : (row.card_type || 'card')
   return (
-    <span className="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center text-secondary shrink-0">
-      <Icon name="credit_card" size={24} />
+    <span className="w-12 h-12 rounded-xl bg-surface-container-highest/40 flex items-center justify-center shrink-0">
+      <PaymentBrandIcon brand={brand} size={28} className="shrink-0" />
     </span>
   )
 }
@@ -250,7 +226,10 @@ export function walletMethodTitle(
 ): string {
   if (isSbpWalletRow(row)) {
     const bank = (row.bank_name || row.title || '').trim()
-    return bank ? `СБП ${bank}` : t('wallet.sbpTitle')
+    if (!bank || bank.toLowerCase() === 'сбп' || bank.toLowerCase() === 'sbp') {
+      return t('wallet.sbpTitle')
+    }
+    return `СБП ${bank}`
   }
   return row.title || (row.last4 ? t('wallet.cardTitle', { last4: row.last4 }) : t('wallet.cardTitleFallback'))
 }

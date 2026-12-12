@@ -1,4 +1,4 @@
-﻿# Lightweight deploy: backend + frontend as tar.gz (POSIX paths).
+# Lightweight deploy: backend + frontend as tar.gz (POSIX paths).
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'vps-key-auth.ps1')
 Import-Module Posh-SSH
@@ -85,23 +85,36 @@ set_env() {
     echo "${k}=${v}" >> "$ENVF"
   fi
 }
-# Anna path: SDReverse + real holds, no piggy/sim bypass
+# Anna path: SDReverse + real holds. Симуляцию холда НЕ включать — иначе бронь «ок», а залог падает.
 set_env PAYGINE_REFUND_MODE sd_reverse
 set_env PAYGINE_REFUND_PIGGY_FALLBACK true
-set_env PAYGINE_TEST_CARD_HOLD_SIMULATE true
+set_env PAYGINE_TEST_CARD_HOLD_SIMULATE false
 set_env PAYGINE_PURCHASE_FISCAL_MODE fiscaldata
-set_env PAYGINE_SBP_BANK_ID 1crt88888881
-set_env PAYGINE_TEST_SBP_PHONE 70115110123
-set_env PAYGINE_SBP_TEST_CASE_ID 150
-set_env PAYGINE_SBP_SIMULATE_ENABLED true
-# Прямой доступ к test.best2pay.net — без reverse-tunnel с ПК
+set_env PAYGINE_PLATFORM_ACCOUNT 86650
+# Прод Anna: sector 28182 / pay.best2pay.net (без SBP-simulate и test-костылей)
+set_env PAYGINE_API_URL https://pay.best2pay.net
+set_env PAYGINE_SECTOR 28182
+set_env PAYGINE_SBP_SIMULATE_ENABLED false
 set_env PAYGINE_CONNECT_HOST ""
 set_env PAYGINE_CONNECT_PORT ""
+# 2GIS MapGL keys from deploy.env (Vite bake at frontend image build)
+set_env TWO_GIS_API_KEY "__VITE_2GIS_KEY__"
+set_env VITE_2GIS_KEY "__VITE_2GIS_KEY__"
+set_env VITE_2GIS_MAPS_API_KEY "__VITE_2GIS_KEY__"
 export COMPOSE_PARALLEL_LIMIT=1
 CACHEBUST=__CACHEBUST__
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build --build-arg CACHEBUST=$CACHEBUST backend
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build --build-arg CACHEBUST=$CACHEBUST frontend
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d backend frontend
+# lean-сборка без public/models — вернуть GLB героев/комнаты из persistent-копии на диске.
+if [ -d /opt/nadoo/frontend/public/models/heroes ]; then
+  docker exec infra-frontend-1 mkdir -p /usr/share/nginx/html/models/heroes /usr/share/nginx/html/models/room || true
+  docker cp /opt/nadoo/frontend/public/models/heroes/. infra-frontend-1:/usr/share/nginx/html/models/heroes/ || true
+  if [ -d /opt/nadoo/frontend/public/models/room ]; then
+    docker cp /opt/nadoo/frontend/public/models/room/. infra-frontend-1:/usr/share/nginx/html/models/room/ || true
+  fi
+  echo 'child models restored into frontend container'
+fi
 i=1
 while [ "$i" -le 48 ]; do
   if curl -sf http://127.0.0.1:8080/v1/actuator/health | grep -q UP; then
@@ -116,8 +129,10 @@ done
 docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 100 backend
 exit 1
 '@
+$vite2gis = if ($cfg['VITE_2GIS_KEY']) { $cfg['VITE_2GIS_KEY'] } elseif ($cfg['VITE_2GIS_MAPS_API_KEY']) { $cfg['VITE_2GIS_MAPS_API_KEY'] } else { '' }
 $remote = $remote.Replace('__TAR_NAME__', $remoteName)
 $remote = $remote.Replace('__CACHEBUST__', (Get-Date -Format 'yyyyMMddHHmmss'))
+$remote = $remote.Replace('__VITE_2GIS_KEY__', $vite2gis)
 $remote = $remote -replace "`r`n", "`n" -replace "`r", "`n"
 
 Write-Host '=== Build and restart on VPS ===' -ForegroundColor Cyan

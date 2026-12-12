@@ -15,7 +15,66 @@ import { APP_LANGUAGES } from '../i18n/languages'
 import { useMantineColorScheme } from '@mantine/core'
 import { NOTIF_PREF_KEYS, readBoolPref, writeBoolPref } from '../lib/notificationPrefs'
 import { registerPushIfEnabled, unregisterPushToken } from '../lib/pushNotifications'
-import { SUPPORT_EMAIL, SUPPORT_MAILTO, TaskSupportLinks } from '../lib/taskSupport'
+
+type DisciplineScale = {
+  month_ym?: string
+  month_count?: number
+  month_limit?: number
+  blocked_until?: string
+  blocked?: boolean
+}
+
+function DisciplineMeter({
+  label,
+  scale,
+  okText,
+  blockedText,
+}: {
+  label: string
+  scale?: DisciplineScale
+  okText: string
+  blockedText: (date: string) => string
+}) {
+  const limit = Math.max(1, scale?.month_limit ?? 3)
+  const count = Math.min(limit, Math.max(0, scale?.month_count ?? 0))
+  const pct = Math.round((count / limit) * 100)
+  const blocked = Boolean(scale?.blocked)
+  const until = scale?.blocked_until
+    ? new Date(scale.blocked_until).toLocaleString()
+    : '—'
+  const hot = count > 0 || blocked
+  return (
+    <div className="p-md space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-on-surface">{label}</span>
+        <span className={`text-xs font-bold tabular-nums ${hot ? 'text-red-400' : 'text-on-surface-variant'}`}>
+          {count}/{limit}
+        </span>
+      </div>
+      <div
+        className="h-2.5 rounded-full bg-red-950/40 overflow-hidden border border-red-500/20"
+        role="progressbar"
+        aria-valuenow={count}
+        aria-valuemin={0}
+        aria-valuemax={limit}
+      >
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${
+            count >= limit || blocked
+              ? 'bg-gradient-to-r from-red-600 to-red-400'
+              : count > 0
+                ? 'bg-gradient-to-r from-red-700/90 to-red-500'
+                : 'bg-transparent'
+          }`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className={`text-xs ${blocked ? 'text-red-300 font-semibold' : 'text-on-surface-variant'}`}>
+        {blocked ? blockedText(until) : okText}
+      </p>
+    </div>
+  )
+}
 
 type User = {
   id: string
@@ -41,14 +100,11 @@ type User = {
   balance_rub?: string | number
   frozen_balance_rub?: string | number
   earned_all_time_rub?: string | number
+  discipline?: {
+    task?: DisciplineScale
+    rental?: DisciplineScale
+  }
 }
-
-const PROFILE_CURRENCIES = [
-  { code: 'RUB', symbol: '₽', flag: '🇷🇺' },
-  { code: 'BYN', symbol: 'Br', flag: '🇧🇾' },
-  { code: 'KGS', symbol: 'с', flag: '🇰🇬' },
-  { code: 'KZT', symbol: '₸', flag: '🇰🇿' },
-] as const
 
 type ReviewsApiResponse = {
   received: Array<unknown>
@@ -159,9 +215,7 @@ export default function Profile() {
   const [user, setUser] = useState<User | null>(null)
   const [error, setError] = useState('')
   const [avatar, setAvatar] = useState<string | null>(null)
-  const [currency, setCurrency] = useState('RUB')
   const [langModal, setLangModal] = useState(false)
-  const [currModal, setCurrModal] = useState(false)
   const [deleteModal, setDeleteModal] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -173,11 +227,18 @@ export default function Profile() {
   const [settingsModal, setSettingsModal] = useState(false)
   const [editFirstName, setEditFirstName] = useState('')
   const [editLastName, setEditLastName] = useState('')
-  const [editPassword, setEditPassword] = useState('')
-  const [editPasswordConfirm, setEditPasswordConfirm] = useState('')
   const [settingsBusy, setSettingsBusy] = useState(false)
   const [settingsMsg, setSettingsMsg] = useState('')
   const [settingsError, setSettingsError] = useState('')
+  const [pwdModal, setPwdModal] = useState(false)
+  const [pwdStep, setPwdStep] = useState<'request' | 'confirm'>('request')
+  const [pwdCode, setPwdCode] = useState('')
+  const [pwdNew, setPwdNew] = useState('')
+  const [pwdConfirm, setPwdConfirm] = useState('')
+  const [pwdBusy, setPwdBusy] = useState(false)
+  const [pwdError, setPwdError] = useState('')
+  const [pwdMsg, setPwdMsg] = useState('')
+  const [supportChatBusy, setSupportChatBusy] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [receivedReviewCount, setReceivedReviewCount] = useState(0)
   const [reviewsLoading, setReviewsLoading] = useState(true)
@@ -214,10 +275,6 @@ export default function Profile() {
 
   useEffect(() => {
     void reloadUser()
-    const savedCurrency = localStorage.getItem('profile_currency')
-    if (savedCurrency) {
-      if (PROFILE_CURRENCIES.some((c) => c.code === savedCurrency)) setCurrency(savedCurrency)
-    }
     setNotifChat(readBoolPref(NOTIF_PREF_KEYS.chat, true))
     setNotifDeals(readBoolPref(NOTIF_PREF_KEYS.deals, true))
     setNotifSystem(readBoolPref(NOTIF_PREF_KEYS.system, true))
@@ -352,12 +409,6 @@ export default function Profile() {
     setLangModal(false)
   }
 
-  const selectCurrency = (code: string) => {
-    setCurrency(code)
-    localStorage.setItem('profile_currency', code)
-    setCurrModal(false)
-  }
-
   const handleLogout = () => {
     logout()
     navigate('/app')
@@ -405,8 +456,6 @@ export default function Profile() {
     if (!user) return
     setEditFirstName(user.first_name?.trim() ?? '')
     setEditLastName(user.last_name?.trim() ?? '')
-    setEditPassword('')
-    setEditPasswordConfirm('')
     setSettingsMsg('')
     setSettingsError('')
     setSettingsModal(true)
@@ -418,17 +467,6 @@ export default function Profile() {
       setSettingsError(t('profile.settingsNameRequired'))
       return
     }
-    const pwd = editPassword.trim()
-    if (pwd) {
-      if (pwd.length < 8) {
-        setSettingsError(t('auth.passwordMinLength'))
-        return
-      }
-      if (pwd !== editPasswordConfirm.trim()) {
-        setSettingsError(t('auth.passwordsMismatch'))
-        return
-      }
-    }
     setSettingsBusy(true)
     setSettingsError('')
     setSettingsMsg('')
@@ -437,18 +475,95 @@ export default function Profile() {
         first_name: fn,
         last_name: editLastName.trim() || null,
       })
-      if (pwd) {
-        await api.post('/v1/auth/set-password', { password: pwd })
-      }
       const u = await api.get<User>('/v1/users/me')
       setUser(u)
-      setEditPassword('')
-      setEditPasswordConfirm('')
       setSettingsMsg(t('common.saved'))
     } catch (e) {
       setSettingsError(e instanceof Error ? e.message : t('common.error'))
     } finally {
       setSettingsBusy(false)
+    }
+  }
+
+  const openPasswordChange = async () => {
+    const email = user?.email?.trim()
+    setPwdCode('')
+    setPwdNew('')
+    setPwdConfirm('')
+    setPwdError('')
+    setPwdMsg('')
+    setPwdStep('request')
+    setPwdModal(true)
+    if (!email) {
+      setPwdError('Укажите и подтвердите email в профиле для смены пароля.')
+      return
+    }
+    setPwdBusy(true)
+    try {
+      await api.post('/v1/auth/forgot-password-request', { email })
+      setPwdStep('confirm')
+      setPwdMsg(`Код подтверждения отправлен на ${email}`)
+    } catch (e) {
+      setPwdError(e instanceof Error ? e.message : 'Не удалось отправить код на email')
+    } finally {
+      setPwdBusy(false)
+    }
+  }
+
+  const confirmPasswordChange = async () => {
+    const email = user?.email?.trim()
+    if (!email) {
+      setPwdError('Email не найден.')
+      return
+    }
+    if (!pwdCode.trim()) {
+      setPwdError('Введите код из письма.')
+      return
+    }
+    const pwd = pwdNew.trim()
+    if (pwd.length < 8) {
+      setPwdError(t('auth.passwordMinLength'))
+      return
+    }
+    if (pwd !== pwdConfirm.trim()) {
+      setPwdError(t('auth.passwordsMismatch'))
+      return
+    }
+    setPwdBusy(true)
+    setPwdError('')
+    setPwdMsg('')
+    try {
+      const res = await api.post<{ access_token?: string; refresh_token?: string }>(
+        '/v1/auth/forgot-password-confirm',
+        { email, code: pwdCode.trim() },
+      )
+      if (res?.access_token) {
+        setAuth(res.access_token, res.refresh_token)
+      }
+      await api.post('/v1/auth/set-password', { password: pwd })
+      setPwdMsg('Пароль успешно изменён.')
+      setPwdCode('')
+      setPwdNew('')
+      setPwdConfirm('')
+      window.setTimeout(() => setPwdModal(false), 900)
+    } catch (e) {
+      setPwdError(e instanceof Error ? e.message : 'Не удалось изменить пароль')
+    } finally {
+      setPwdBusy(false)
+    }
+  }
+
+  const openSupportChat = async () => {
+    if (supportChatBusy) return
+    setSupportChatBusy(true)
+    try {
+      const res = await api.post<{ id?: string; chat_id?: string }>('/v1/chats/support', {})
+      const id = res?.id ?? res?.chat_id
+      if (id) navigate(`/app/chats/${id}`)
+    } catch {
+      /* ignore */
+    } finally {
+      setSupportChatBusy(false)
     }
   }
 
@@ -500,10 +615,6 @@ export default function Profile() {
     : '?'
 
   const currentLang = APP_LANGUAGES.find((l) => l.code === language)
-  const currentCurr = PROFILE_CURRENCIES.find((c) => c.code === currency)
-  const currencyLabel = currentCurr
-    ? t(`currencies.${currentCurr.code}`)
-    : t('profile.currencyRubFallback')
 
   const openNotifModal = () => {
     setNotifChat(readBoolPref(NOTIF_PREF_KEYS.chat, true))
@@ -679,27 +790,6 @@ export default function Profile() {
             onClick={openSettingsModal}
           />
           <SettingRow
-            icon="call"
-            iconTone="secondary"
-            label={t('profile.phone')}
-            value={user?.phone?.trim() ? formatPhoneDisplay(user.phone) : t('common.notSpecified')}
-            onClick={openPhoneModal}
-          />
-          <SettingRow
-            icon="language"
-            iconTone="secondary"
-            label={t('profile.language')}
-            value={`${currentLang?.flag ?? ''} ${currentLang?.label ?? 'Русский'}`}
-            onClick={() => setLangModal(true)}
-          />
-          <SettingRow
-            icon="payments"
-            iconTone="secondary"
-            label={t('profile.currency')}
-            value={`${currentCurr?.flag ?? ''} ${currencyLabel}`}
-            onClick={() => setCurrModal(true)}
-          />
-          <SettingRow
             icon="credit_card"
             iconTone="secondary"
             label={t('profile.walletLabel')}
@@ -708,6 +798,28 @@ export default function Profile() {
           />
         </div>
       </section>
+
+      {!isChildAccount && user?.discipline && (
+        <section className="space-y-sm">
+          <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
+            {t('profile.disciplineTitle')}
+          </label>
+          <div className="glass-panel rounded-card overflow-hidden border border-red-500/20 divide-y divide-red-500/10">
+            <DisciplineMeter
+              label={t('profile.disciplineTasks')}
+              scale={user.discipline.task}
+              okText={t('profile.disciplineOk')}
+              blockedText={(date) => t('profile.disciplineBlockedUntil', { date })}
+            />
+            <DisciplineMeter
+              label={t('profile.disciplineRentals')}
+              scale={user.discipline.rental}
+              okText={t('profile.disciplineOk')}
+              blockedText={(date) => t('profile.disciplineBlockedUntil', { date })}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Герой и монетка — детский кабинет */}
       {user && isChildAccount && (
@@ -821,7 +933,7 @@ export default function Profile() {
             }
           />
           {!isChildAccount && (
-            <div className="p-md grid grid-cols-3 gap-2 border-t border-white/5 bg-black/10">
+            <div className="p-md grid grid-cols-2 gap-2 border-t border-white/5 bg-black/10">
               <div className="rounded-inner border border-white/10 p-2 text-center">
                 <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">{t('profile.tierBasic')}</p>
                 <Icon name="check_circle" size={18} className="text-secondary mx-auto mt-1" filled />
@@ -835,47 +947,24 @@ export default function Profile() {
                   className={`mx-auto mt-1 ${isVerified ? 'text-primary' : 'text-on-surface-variant/50'}`}
                   filled={isVerified}
                 />
-                <p className="text-[9px] text-on-surface-variant mt-1">{isVerified ? t('profile.hasIt') : t('profile.verificationShort')}</p>
-              </div>
-              <div className={`rounded-inner border border-white/10 p-2 text-center ${(user?.verification_level ?? 0) >= 3 ? '' : 'opacity-70'}`}>
-                <p className="text-[9px] font-bold uppercase text-on-surface-variant tracking-tight">{t('profile.tierPremium')}</p>
-                <Icon
-                  name={(user?.verification_level ?? 0) >= 3 ? 'stars' : 'lock'}
-                  size={18}
-                  className={`mx-auto mt-1 ${(user?.verification_level ?? 0) >= 3 ? 'text-tertiary' : 'text-on-surface-variant/50'}`}
-                  filled={(user?.verification_level ?? 0) >= 3}
-                />
-                <p className="text-[9px] text-on-surface-variant mt-1">
-                  {(user?.verification_level ?? 0) >= 3 ? t('profile.level3') : t('profile.premiumPrice')}
-                </p>
+                <p className="text-[9px] text-on-surface-variant mt-1">{isVerified ? t('profile.level3') : t('profile.verificationShort')}</p>
               </div>
             </div>
           )}
-          <SettingRow
-            icon="notifications_active"
-            label={t('profile.notifs')}
-            value={t('common.configure')}
-            onClick={openNotifModal}
-          />
         </div>
       </section>
 
       {!isChildAccount && (
-        <section className="space-y-sm">
-          <label className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant/60 ml-2">
-            Помощь
-          </label>
-          <div className="glass-panel rounded-card p-md space-y-3">
-            <TaskSupportLinks
-              hint="Споры и вопросы — только в чате на платформе. В крайних случаях — email."
-            />
-            <a
-              href={SUPPORT_MAILTO}
-              className="block text-center text-xs font-semibold text-primary"
-            >
-              {SUPPORT_EMAIL}
-            </a>
-          </div>
+        <section>
+          <button
+            type="button"
+            disabled={supportChatBusy}
+            onClick={() => void openSupportChat()}
+            className="w-full glass-panel rounded-card py-3.5 px-md flex items-center justify-center gap-2 border border-secondary/40 text-secondary font-bold text-sm hover:bg-secondary/10 active:scale-[0.98] transition-all disabled:opacity-50"
+          >
+            <Icon name="support_agent" size={20} />
+            <span>{supportChatBusy ? '...' : 'Чат с поддержкой'}</span>
+          </button>
         </section>
       )}
 
@@ -991,7 +1080,7 @@ export default function Profile() {
       </section>
       )}
 
-      {/* Logout & account deletion */}
+      {/* Logout */}
       <section className="mt-xl pb-lg space-y-3">
         <button
           type="button"
@@ -1001,24 +1090,6 @@ export default function Profile() {
           <Icon name="logout" size={20} className="group-hover:scale-110 transition-transform" />
           <span className="text-sm font-bold uppercase tracking-widest headline">{t('profile.logout')}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setDeleteConfirm('')
-            setDeleteError('')
-            setDeleteModal(true)
-          }}
-          className="w-full flex items-center justify-center gap-2 py-3 px-md rounded-card border border-outline-variant/30 text-on-surface-variant hover:text-red-400 hover:border-red-500/20 transition-all text-sm"
-        >
-          <Icon name="delete_forever" size={18} />
-          {t('profile.deleteAccount')}
-        </button>
-        <p className="text-[10px] text-center text-on-surface-variant px-2">
-          {t('profile.deleteHelp')}{' '}
-          <a href="mailto:nadoohelp@mail.ru" className="text-primary underline">
-            nadoohelp@mail.ru
-          </a>
-        </p>
       </section>
 
       <Modal
@@ -1087,70 +1158,180 @@ export default function Profile() {
         </GradientButton>
       </Modal>
 
-      {/* Мои настройки: имя и пароль (герой/монета — отдельно в «Игра и персонаж») */}
+      {/* Мои настройки */}
       <Modal
         open={settingsModal}
         onClose={() => !settingsBusy && setSettingsModal(false)}
         title={t('profile.mySettings')}
       >
-        <div className="space-y-3">
-          <p className="text-xs text-on-surface-variant">{t('profile.settingsHint')}</p>
-          <div>
-            <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsFirstName')}</label>
-            <input
-              type="text"
-              value={editFirstName}
-              onChange={(e) => setEditFirstName(e.target.value)}
-              placeholder={t('profile.settingsFirstNamePlaceholder')}
-              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-              autoComplete="given-name"
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsFirstName')}</label>
+              <input
+                type="text"
+                value={editFirstName}
+                onChange={(e) => setEditFirstName(e.target.value)}
+                placeholder={t('profile.settingsFirstNamePlaceholder')}
+                className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+                autoComplete="given-name"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsLastName')}</label>
+              <input
+                type="text"
+                value={editLastName}
+                onChange={(e) => setEditLastName(e.target.value)}
+                placeholder={t('common.notSpecified')}
+                className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+                autoComplete="family-name"
+              />
+            </div>
+            {settingsError && <p className="text-xs text-red-400">{settingsError}</p>}
+            {settingsMsg && <p className="text-xs text-secondary">{settingsMsg}</p>}
+            <GradientButton
+              variant="cta"
+              fullWidth
+              disabled={settingsBusy}
+              onClick={() => void saveMySettings()}
+            >
+              {settingsBusy ? t('common.saving') : t('common.save')}
+            </GradientButton>
+          </div>
+
+          <div className="border-t border-white/10 pt-3 divide-y divide-white/5 rounded-card bg-white/[0.02] overflow-hidden">
+            <SettingRow
+              icon="lock_reset"
+              iconTone="secondary"
+              label="Изменить пароль"
+              value="Через email"
+              onClick={() => {
+                setSettingsModal(false)
+                void openPasswordChange()
+              }}
+            />
+            <SettingRow
+              icon="call"
+              iconTone="secondary"
+              label={t('profile.phone')}
+              value={user?.phone?.trim() ? formatPhoneDisplay(user.phone) : t('common.notSpecified')}
+              onClick={() => {
+                setSettingsModal(false)
+                openPhoneModal()
+              }}
+            />
+            <SettingRow
+              icon="language"
+              iconTone="secondary"
+              label={t('profile.language')}
+              value={`${currentLang?.flag ?? ''} ${currentLang?.label ?? 'Русский'}`}
+              onClick={() => {
+                setSettingsModal(false)
+                setLangModal(true)
+              }}
+            />
+            <SettingRow
+              icon="notifications_active"
+              iconTone="secondary"
+              label={t('profile.notifs')}
+              value={t('common.configure')}
+              onClick={() => {
+                setSettingsModal(false)
+                openNotifModal()
+              }}
             />
           </div>
-          <div>
-            <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsLastName')}</label>
-            <input
-              type="text"
-              value={editLastName}
-              onChange={(e) => setEditLastName(e.target.value)}
-              placeholder={t('common.notSpecified')}
-              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-              autoComplete="family-name"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.newPassword')}</label>
-            <input
-              type="password"
-              value={editPassword}
-              onChange={(e) => setEditPassword(e.target.value)}
-              placeholder={t('profile.settingsPasswordOptional')}
-              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-              autoComplete="new-password"
-              minLength={8}
-            />
-          </div>
-          <div>
-            <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordConfirmLabel')}</label>
-            <input
-              type="password"
-              value={editPasswordConfirm}
-              onChange={(e) => setEditPasswordConfirm(e.target.value)}
-              placeholder={t('auth.placeholderPasswordAgain')}
-              className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-              autoComplete="new-password"
-              minLength={8}
-            />
-          </div>
-          {settingsError && <p className="text-xs text-red-400">{settingsError}</p>}
-          {settingsMsg && <p className="text-xs text-secondary">{settingsMsg}</p>}
-          <GradientButton
-            variant="cta"
-            fullWidth
-            disabled={settingsBusy}
-            onClick={() => void saveMySettings()}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsModal(false)
+              setDeleteConfirm('')
+              setDeleteError('')
+              setDeleteModal(true)
+            }}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-md rounded-card border border-red-500/25 text-red-400 hover:bg-red-500/10 transition-all text-sm font-semibold"
           >
-            {settingsBusy ? t('common.saving') : t('common.save')}
-          </GradientButton>
+            <Icon name="delete_forever" size={18} />
+            {t('profile.deleteAccount')}
+          </button>
+        </div>
+      </Modal>
+
+      {/* Password change via email confirmation */}
+      <Modal
+        open={pwdModal}
+        onClose={() => !pwdBusy && setPwdModal(false)}
+        title="Изменить пароль"
+      >
+        <div className="space-y-3">
+          {pwdStep === 'request' ? (
+            <p className="text-xs text-on-surface-variant">
+              {pwdBusy
+                ? 'Отправляем код подтверждения на ваш email...'
+                : 'Для смены пароля требуется подтверждение через email, указанный при регистрации.'}
+            </p>
+          ) : (
+            <>
+              <div>
+                <label className="text-xs text-on-surface-variant block mb-1">Код из письма</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={pwdCode}
+                  onChange={(e) => setPwdCode(e.target.value)}
+                  placeholder="Введите код"
+                  className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.newPassword')}</label>
+                <input
+                  type="password"
+                  value={pwdNew}
+                  onChange={(e) => setPwdNew(e.target.value)}
+                  placeholder="Минимум 8 символов"
+                  className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+                  autoComplete="new-password"
+                  minLength={8}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-on-surface-variant block mb-1">{t('auth.passwordConfirmLabel')}</label>
+                <input
+                  type="password"
+                  value={pwdConfirm}
+                  onChange={(e) => setPwdConfirm(e.target.value)}
+                  placeholder={t('auth.placeholderPasswordAgain')}
+                  className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
+                  autoComplete="new-password"
+                  minLength={8}
+                />
+              </div>
+            </>
+          )}
+          {pwdError && <p className="text-xs text-red-400">{pwdError}</p>}
+          {pwdMsg && <p className="text-xs text-secondary">{pwdMsg}</p>}
+          {pwdStep === 'confirm' ? (
+            <GradientButton
+              variant="cta"
+              fullWidth
+              disabled={pwdBusy}
+              onClick={() => void confirmPasswordChange()}
+            >
+              {pwdBusy ? t('common.saving') : 'Подтвердить и сохранить пароль'}
+            </GradientButton>
+          ) : (
+            <GradientButton
+              variant="cta"
+              fullWidth
+              disabled={pwdBusy}
+              onClick={() => void openPasswordChange()}
+            >
+              Отправить код повторно
+            </GradientButton>
+          )}
         </div>
       </Modal>
 
@@ -1171,31 +1352,6 @@ export default function Profile() {
               <span className="text-xl">{l.flag}</span>
               <span className="flex-1 text-left">{l.label}</span>
               {language === l.code && <Icon name="check" size={18} className="text-primary" />}
-            </button>
-          ))}
-        </div>
-      </Modal>
-
-      {/* Currency modal */}
-      <Modal open={currModal} onClose={() => setCurrModal(false)} title={t('profile.currModalTitle')}>
-        <div className="flex flex-col gap-1 max-h-[400px] overflow-y-auto no-scrollbar">
-          {PROFILE_CURRENCIES.map((c) => (
-            <button
-              key={c.code}
-              type="button"
-              onClick={() => selectCurrency(c.code)}
-              className={`flex items-center gap-3 p-2.5 rounded-lg text-sm transition-colors ${
-                currency === c.code
-                  ? 'bg-primary/15 text-primary font-bold'
-                  : 'text-on-surface hover:bg-white/5'
-              }`}
-            >
-              <span className="text-xl">{c.flag}</span>
-              <div className="flex-1 text-left">
-                <p className="text-sm">{t(`currencies.${c.code}`)}</p>
-                <p className="text-[10px] text-on-surface-variant">{c.symbol}</p>
-              </div>
-              {currency === c.code && <Icon name="check" size={18} className="text-primary" />}
             </button>
           ))}
         </div>

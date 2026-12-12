@@ -98,28 +98,10 @@ function makeIcon(color: string, size = 28): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-/** Маркер задания — логотип Надлика (без «лапок»/чужих торговых знаков). */
-function makeNadlikTaskIcon(size = 32): string {
-  const c = size / 2
-  const r = size / 2 - 1
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <defs>
-      <radialGradient id="nadlikPinY" cx="35%" cy="30%" r="65%">
-        <stop offset="0%" stop-color="#ffb8f8"/>
-        <stop offset="55%" stop-color="#ff51fa"/>
-        <stop offset="100%" stop-color="#a818c8"/>
-      </radialGradient>
-    </defs>
-    <circle cx="${c}" cy="${c}" r="${r}" fill="url(#nadlikPinY)" stroke="#fff" stroke-width="2.5"/>
-    <text x="${c}" y="${c + size * 0.12}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${Math.round(size * 0.42)}" font-weight="800" fill="#fff">N</text>
-  </svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
 const ICONS: Record<string, string> = {
-  rental: makeIcon('#7c3aed'),
-  task: makeNadlikTaskIcon(),
-  user: makeIcon('#ff51fa'),
+  rental: makeIcon('#07fbb4'),
+  task: makeIcon('#7950f2'),
+  user: makeIcon('#3e8465'),
 }
 const ICON_SIZE = 28
 const PHOTO_SIZE = 44

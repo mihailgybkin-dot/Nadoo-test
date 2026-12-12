@@ -90,6 +90,13 @@ public class HandoverActEmailService {
                         returnAct ? "Return" : "Handover", deal.getId(), e.getMessage());
             }
             String filename = (returnAct ? "akt-vozvrata-" : "akt-priema-peredachi-") + shortId(deal) + ".pdf";
+            if (pdf == null || pdf.length == 0) {
+                log.warn("{} act has no PDF bytes for deal {}, sending text only",
+                        returnAct ? "Return" : "Handover", deal.getId());
+            } else {
+                log.info("{} act PDF {} bytes for deal {}",
+                        returnAct ? "Return" : "Handover", pdf.length, deal.getId());
+            }
             sendSafe(landlord, subject, text, filename, pdf);
             sendSafe(tenant, subject, text, filename, pdf);
         } catch (Exception e) {

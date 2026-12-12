@@ -36,9 +36,9 @@ spring:
           starttls:
             enable: true
             required: true
-          connectiontimeout: 10000
-          timeout: 10000
-          writetimeout: 10000
+          connectiontimeout: 20000
+          timeout: 60000
+          writetimeout: 60000
 server:
   port: ${SERVER_PORT:8080}
   servlet:
@@ -145,7 +145,8 @@ app:
       # Возврат: sd_reverse (Anna) | piggy_payout. Откат: PAYGINE_REFUND_MODE=piggy_payout
       refund-mode: ${PAYGINE_REFUND_MODE:sd_reverse}
       # После SDReverse (с fiscaldata) — SDPayOut, если Reverse 217/296/туннель.
-      refund-piggy-fallback: ${PAYGINE_REFUND_PIGGY_FALLBACK:true}
+      # Anna: возвраты только SDReverse — piggy PayOut не подменять Reverse без явного env.
+      refund-piggy-fallback: ${PAYGINE_REFUND_PIGGY_FALLBACK:false}
   payment:
     enabled: ${PAYMENT_ENABLED:true}
     # Stub-режим платежей (имитация без провайдера) — ТОЛЬКО dev-профиль (application-dev.yml).
