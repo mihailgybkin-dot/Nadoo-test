@@ -1,0 +1,6 @@
+projectKey=nadoo-security-gate
+serverUrl=http://127.0.0.1:9000
+serverVersion=26.12.0.136340
+dashboardUrl=http://127.0.0.1:9000/dashboard?id=nadoo-security-gate
+ceTaskId=402cccb5-f535-4e2e-a51d-8bfb472a400c
+ceTaskUrl=http://127.0.0.1:9000/api/ce/task?id=402cccb5-f535-4e2e-a51d-8bfb472a400c

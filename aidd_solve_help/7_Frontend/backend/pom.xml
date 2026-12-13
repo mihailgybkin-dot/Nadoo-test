@@ -127,4 +127,66 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>quality</id>
+            <properties>
+                <!-- Publish quality metrics even when Surefire reports failed tests. -->
+                <maven.test.failure.ignore>true</maven.test.failure.ignore>
+                <sonar.projectKey>nadoo-backend</sonar.projectKey>
+                <sonar.externalIssuesReportPaths>target/quality/file-size.json</sonar.externalIssuesReportPaths>
+                <sonar.projectName>Nadoo Backend</sonar.projectName>
+                <sonar.host.url>http://127.0.0.1:9000</sonar.host.url>
+                <sonar.sources>src/main/java</sonar.sources>
+                <sonar.tests>src/test/java</sonar.tests>
+                <sonar.text.activate>false</sonar.text.activate>
+                <sonar.maven.scanAll>false</sonar.maven.scanAll>
+                <sonar.inclusions>**/*.java</sonar.inclusions>
+                <sonar.test.inclusions>src/test/java/**/*.java</sonar.test.inclusions>
+                <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>file-size-quality</id>
+                                <phase>validate</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <executable>node</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/../tools/file-size-quality.mjs</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>0.8.13</version>
+                        <executions>
+                            <execution>
+                                <goals><goal>prepare-agent</goal></goals>
+                            </execution>
+                            <execution>
+                                <id>coverage-report</id>
+                                <phase>verify</phase>
+                                <goals><goal>report</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonarsource.scanner.maven</groupId>
+                        <artifactId>sonar-maven-plugin</artifactId>
+                        <version>5.2.0.4988</version>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

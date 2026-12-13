@@ -36,3 +36,23 @@ jobs:
           cache-dependency-path: aidd_solve_help/7_Frontend/frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  semgrep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Semgrep
+        run: python -m pip install --upgrade pip semgrep
+      - name: SAST (backend + frontend)
+        shell: pwsh
+        run: ./scripts/semgrep-scan.ps1 -Scope all
+        working-directory: aidd_solve_help/7_Frontend
+      - name: Upload SARIF reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-reports
+          path: security_gate/semgrep/*.sarif

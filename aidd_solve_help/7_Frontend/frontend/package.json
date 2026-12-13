@@ -12,6 +12,7 @@
     "dev:hmr": "vite --host 0.0.0.0 --port 5174 --strictPort",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "quality": "node ../tools/file-size-quality.mjs && sonar-scanner-npm",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",
+    "@sonar/scan": "5.1.0",
     "@tailwindcss/forms": "^0.5.11",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

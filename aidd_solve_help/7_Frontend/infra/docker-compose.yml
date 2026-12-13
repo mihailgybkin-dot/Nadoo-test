@@ -162,7 +162,20 @@ services:
       backend:
         condition: service_healthy
 
+  sonarqube:
+    image: sonarqube:community
+    profiles: [quality]
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
+      - sonar_logs:/opt/sonarqube/logs
+
 volumes:
+  sonar_data: {}
+  sonar_extensions: {}
+  sonar_logs: {}
   postgres_data: {}
   uploads_data: {}
   pgadmin_data: {}

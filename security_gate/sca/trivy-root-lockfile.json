@@ -1,0 +1,311 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26ee6-ea0a-73c5-9e58-336552d9b748",
+  "CreatedAt": "2026-12-13T13:15:56.6822471+03:00",
+  "ArtifactName": "F:/inteligeIdea/Nadoo-test/aidd_solve_help/7_Frontend/package-lock.json",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "package-lock.json",
+      "Class": "lang-pkgs",
+      "Type": "npm",
+      "Packages": [
+        {
+          "ID": "@capacitor/android@6.2.1",
+          "Name": "@capacitor/android",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/android@6.2.1",
+            "UID": "e06b421010f00d95"
+          },
+          "Version": "6.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 22,
+              "EndLine": 30
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/app@6.0.3",
+          "Name": "@capacitor/app",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/app@6.0.3",
+            "UID": "10379cd8b9728d1e"
+          },
+          "Version": "6.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 31,
+              "EndLine": 39
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/core@6.2.1",
+          "Name": "@capacitor/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/core@6.2.1",
+            "UID": "74f709032490e19c"
+          },
+          "Version": "6.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 73,
+              "EndLine": 82
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/geolocation@6.1.1",
+          "Name": "@capacitor/geolocation",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/geolocation@6.1.1",
+            "UID": "a11b661054cd15bc"
+          },
+          "Version": "6.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 83,
+              "EndLine": 91
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/ios@6.2.1",
+          "Name": "@capacitor/ios",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/ios@6.2.1",
+            "UID": "903c5df650fa10fe"
+          },
+          "Version": "6.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 92,
+              "EndLine": 100
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/preferences@6.0.4",
+          "Name": "@capacitor/preferences",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/preferences@6.0.4",
+            "UID": "ae41e913e1aa6a2a"
+          },
+          "Version": "6.0.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 101,
+              "EndLine": 109
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/push-notifications@6.0.5",
+          "Name": "@capacitor/push-notifications",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/push-notifications@6.0.5",
+            "UID": "a43061bbeb17dea1"
+          },
+          "Version": "6.0.5",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 110,
+              "EndLine": 118
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "tslib@2.8.1",
+          "Name": "tslib",
+          "Identifier": {
+            "PURL": "pkg:npm/tslib@2.8.1",
+            "UID": "79c0ff3aadb9ac7d"
+          },
+          "Version": "2.8.1",
+          "Licenses": [
+            "0BSD"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1191,
+              "EndLine": 1196
+            }
+          ],
+          "AnalyzedBy": "npm"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-103922",
+          "VendorIDs": [
+            "GHSA-rvm3-566m-v7fv"
+          ],
+          "PkgID": "@capacitor/android@6.2.1",
+          "PkgName": "@capacitor/android",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/%40capacitor/android@6.2.1",
+            "UID": "e06b421010f00d95"
+          },
+          "InstalledVersion": "6.2.1",
+          "FixedVersion": "6.2.2, 7.6.9, 8.5.1, 8.4.3",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-103922",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:6446a434293a8eed203790e27f8379124c0a181be23f8b42fe3af0c81ab80fed",
+          "Title": "Capacitor Android and iOS: remote content can be loaded at the app origin via the internal HTTP proxy path",
+          "Description": "Capacitor is a cross-platform native runtime for web applications. From 6.0.0 until 6.2.2, 7.6.9, 8.3.5, 8.4.3, and 8.5.1, the Android and iOS WebView navigation guard validates a target URL's host and scheme but not its path, allowing a victim who activates an untrusted link to navigate a frame to /_capacitor_http_interceptor_. The native proxy can fetch an attacker-selected URL and return the response as a document at the application's own origin, allowing script in that response to access same-origin storage, cookies, and registered Capacitor plugin capabilities. Applications remain affected when CapacitorHttp is disabled because affected releases serve the proxy path regardless of that setting. This issue is fixed in versions 6.2.2, 7.6.9, 8.3.5, 8.4.3, and 8.5.1.",
+          "Severity": "CRITICAL",
+          "CweIDs": [
+            "CWE-346",
+            "CWE-441"
+          ],
+          "VendorSeverity": {
+            "ghsa": 4
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:N",
+              "V3Score": 9.3
+            }
+          },
+          "References": [
+            "https://github.com/ionic-team/capacitor",
+            "https://github.com/ionic-team/capacitor/commit/430356a91e1419fc66862dc09835081aa501677e",
+            "https://github.com/ionic-team/capacitor/commit/745b5f805bf77bc6463977cc7d718cd9de44ccbc",
+            "https://github.com/ionic-team/capacitor/commit/80b6c5e81d062e1e158914040f49e044d95b7ccb",
+            "https://github.com/ionic-team/capacitor/commit/85ccc44151fdd5ae5e0d806d875766ef4b84ad5d",
+            "https://github.com/ionic-team/capacitor/commit/af9a287fef45f0ac68ce640cb42fed2d06b0f1b4",
+            "https://github.com/ionic-team/capacitor/commit/d5e3170ba0ff155fc542b7e6d16cff5201406540",
+            "https://github.com/ionic-team/capacitor/commit/ee586ae680887ba99d066616f976db149542d922",
+            "https://github.com/ionic-team/capacitor/releases/tag/8.5.1",
+            "https://github.com/ionic-team/capacitor/security/advisories/GHSA-rvm3-566m-v7fv",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-103922"
+          ],
+          "PublishedDate": "2026-10-01T18:17:12.84Z",
+          "LastModifiedDate": "2026-10-02T18:44:11.27Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-103922",
+          "VendorIDs": [
+            "GHSA-rvm3-566m-v7fv"
+          ],
+          "PkgID": "@capacitor/ios@6.2.1",
+          "PkgName": "@capacitor/ios",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/%40capacitor/ios@6.2.1",
+            "UID": "903c5df650fa10fe"
+          },
+          "InstalledVersion": "6.2.1",
+          "FixedVersion": "6.2.2, 7.6.9, 8.5.1, 8.4.3",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-103922",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:84c6132166a91e3c68bffb28a50472600669fbbc11b3125da7a590a7283bd829",
+          "Title": "Capacitor Android and iOS: remote content can be loaded at the app origin via the internal HTTP proxy path",
+          "Description": "Capacitor is a cross-platform native runtime for web applications. From 6.0.0 until 6.2.2, 7.6.9, 8.3.5, 8.4.3, and 8.5.1, the Android and iOS WebView navigation guard validates a target URL's host and scheme but not its path, allowing a victim who activates an untrusted link to navigate a frame to /_capacitor_http_interceptor_. The native proxy can fetch an attacker-selected URL and return the response as a document at the application's own origin, allowing script in that response to access same-origin storage, cookies, and registered Capacitor plugin capabilities. Applications remain affected when CapacitorHttp is disabled because affected releases serve the proxy path regardless of that setting. This issue is fixed in versions 6.2.2, 7.6.9, 8.3.5, 8.4.3, and 8.5.1.",
+          "Severity": "CRITICAL",
+          "CweIDs": [
+            "CWE-346",
+            "CWE-441"
+          ],
+          "VendorSeverity": {
+            "ghsa": 4
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:N",
+              "V3Score": 9.3
+            }
+          },
+          "References": [
+            "https://github.com/ionic-team/capacitor",
+            "https://github.com/ionic-team/capacitor/commit/430356a91e1419fc66862dc09835081aa501677e",
+            "https://github.com/ionic-team/capacitor/commit/745b5f805bf77bc6463977cc7d718cd9de44ccbc",
+            "https://github.com/ionic-team/capacitor/commit/80b6c5e81d062e1e158914040f49e044d95b7ccb",
+            "https://github.com/ionic-team/capacitor/commit/85ccc44151fdd5ae5e0d806d875766ef4b84ad5d",
+            "https://github.com/ionic-team/capacitor/commit/af9a287fef45f0ac68ce640cb42fed2d06b0f1b4",
+            "https://github.com/ionic-team/capacitor/commit/d5e3170ba0ff155fc542b7e6d16cff5201406540",
+            "https://github.com/ionic-team/capacitor/commit/ee586ae680887ba99d066616f976db149542d922",
+            "https://github.com/ionic-team/capacitor/releases/tag/8.5.1",
+            "https://github.com/ionic-team/capacitor/security/advisories/GHSA-rvm3-566m-v7fv",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-103922"
+          ],
+          "PublishedDate": "2026-10-01T18:17:12.84Z",
+          "LastModifiedDate": "2026-10-02T18:44:11.27Z"
+        }
+      ]
+    }
+  ]
+}

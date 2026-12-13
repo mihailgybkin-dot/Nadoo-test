@@ -1,0 +1,3910 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26ee5-d2b3-78dd-94de-300f9765fbcb",
+  "CreatedAt": "2026-12-13T13:14:45.171581+03:00",
+  "ArtifactName": "F:/inteligeIdea/Nadoo-test/aidd_solve_help/7_Frontend/frontend",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "package-lock.json",
+      "Class": "lang-pkgs",
+      "Type": "npm",
+      "Packages": [
+        {
+          "ID": "@2gis/mapgl@1.75.1",
+          "Name": "@2gis/mapgl",
+          "Identifier": {
+            "PURL": "pkg:npm/%402gis/mapgl@1.75.1",
+            "UID": "ebb46de45b91dbaa"
+          },
+          "Version": "1.75.1",
+          "Licenses": [
+            "BSD-2-Clause"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@types/geojson@7946.0.16"
+          ],
+          "Locations": [
+            {
+              "StartLine": 54,
+              "EndLine": 65
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/app@6.0.3",
+          "Name": "@capacitor/app",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/app@6.0.3",
+            "UID": "2be8d87ad5402cba"
+          },
+          "Version": "6.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 370,
+              "EndLine": 378
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/core@6.2.1",
+          "Name": "@capacitor/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/core@6.2.1",
+            "UID": "bfb353f29e366291"
+          },
+          "Version": "6.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 379,
+              "EndLine": 387
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/geolocation@6.1.1",
+          "Name": "@capacitor/geolocation",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/geolocation@6.1.1",
+            "UID": "353d9b6ce7e0e091"
+          },
+          "Version": "6.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 388,
+              "EndLine": 396
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/preferences@6.0.4",
+          "Name": "@capacitor/preferences",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/preferences@6.0.4",
+            "UID": "26abbae8d1b91aba"
+          },
+          "Version": "6.0.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 397,
+              "EndLine": 405
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@fontsource/inter@5.3.0",
+          "Name": "@fontsource/inter",
+          "Identifier": {
+            "PURL": "pkg:npm/%40fontsource/inter@5.3.0",
+            "UID": "8296337acbf380ec"
+          },
+          "Version": "5.3.0",
+          "Licenses": [
+            "OFL-1.1"
+          ],
+          "Relationship": "direct",
+          "Locations": [
+            {
+              "StartLine": 1013,
+              "EndLine": 1021
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@fontsource/manrope@5.3.0",
+          "Name": "@fontsource/manrope",
+          "Identifier": {
+            "PURL": "pkg:npm/%40fontsource/manrope@5.3.0",
+            "UID": "45a0637ab3e7196a"
+          },
+          "Version": "5.3.0",
+          "Licenses": [
+            "OFL-1.1"
+          ],
+          "Relationship": "direct",
+          "Locations": [
+            {
+              "StartLine": 1022,
+              "EndLine": 1030
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@fontsource/plus-jakarta-sans@5.3.0",
+          "Name": "@fontsource/plus-jakarta-sans",
+          "Identifier": {
+            "PURL": "pkg:npm/%40fontsource/plus-jakarta-sans@5.3.0",
+            "UID": "bda3e5c1af3cbabf"
+          },
+          "Version": "5.3.0",
+          "Licenses": [
+            "OFL-1.1"
+          ],
+          "Relationship": "direct",
+          "Locations": [
+            {
+              "StartLine": 1031,
+              "EndLine": 1039
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@mantine/core@8.3.17",
+          "Name": "@mantine/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40mantine/core@8.3.17",
+            "UID": "1c20c0dc41bfe844"
+          },
+          "Version": "8.3.17",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@floating-ui/react@0.27.19",
+            "@mantine/hooks@8.3.17",
+            "clsx@2.1.1",
+            "react-dom@18.3.1",
+            "react-number-format@5.4.4",
+            "react-remove-scroll@2.7.2",
+            "react-textarea-autosize@8.5.9",
+            "react@18.3.1",
+            "type-fest@4.41.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1142,
+              "EndLine": 1160
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@mantine/hooks@8.3.17",
+          "Name": "@mantine/hooks",
+          "Identifier": {
+            "PURL": "pkg:npm/%40mantine/hooks@8.3.17",
+            "UID": "6108c52e45f62772"
+          },
+          "Version": "8.3.17",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1161,
+              "EndLine": 1169
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-three/drei@9.114.3",
+          "Name": "@react-three/drei",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-three/drei@9.114.3",
+            "UID": "73d15367928ae779"
+          },
+          "Version": "9.114.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@babel/runtime@7.29.7",
+            "@mediapipe/tasks-vision@0.10.8",
+            "@monogrid/gainmap-js@3.4.0",
+            "@react-spring/three@9.6.1",
+            "@react-three/fiber@8.17.10",
+            "@use-gesture/react@10.3.1",
+            "camera-controls@2.10.1",
+            "cross-env@7.0.3",
+            "detect-gpu@5.0.70",
+            "glsl-noise@0.0.0",
+            "hls.js@1.3.5",
+            "maath@0.10.8",
+            "meshline@3.3.1",
+            "react-composer@5.0.3",
+            "react-dom@18.3.1",
+            "react@18.3.1",
+            "stats-gl@2.4.2",
+            "stats.js@0.17.0",
+            "suspend-react@0.1.3",
+            "three-mesh-bvh@0.7.8",
+            "three-stdlib@2.36.1",
+            "three@0.160.0",
+            "troika-three-text@0.49.1",
+            "tunnel-rat@0.1.2",
+            "utility-types@3.11.0",
+            "uuid@9.0.1",
+            "zustand@3.7.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1300,
+              "EndLine": 1341
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-three/fiber@8.17.10",
+          "Name": "@react-three/fiber",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-three/fiber@8.17.10",
+            "UID": "6beaae45f17f25db"
+          },
+          "Version": "8.17.10",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@babel/runtime@7.29.7",
+            "@types/debounce@1.2.4",
+            "@types/react-reconciler@0.26.7",
+            "@types/webxr@0.5.24",
+            "base64-js@1.5.1",
+            "buffer@6.0.3",
+            "debounce@1.2.1",
+            "its-fine@1.2.5",
+            "react-dom@18.3.1",
+            "react-reconciler@0.27.0",
+            "react@18.3.1",
+            "scheduler@0.21.0",
+            "suspend-react@0.1.3",
+            "three@0.160.0",
+            "zustand@3.7.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1342,
+              "EndLine": 1391
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry/react@8.55.2",
+          "Name": "@sentry/react",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry/react@8.55.2",
+            "UID": "b7f14d1272b488be"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@sentry/browser@8.55.2",
+            "@sentry/core@8.55.2",
+            "hoist-non-react-statics@3.3.2",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1842,
+              "EndLine": 1858
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/react@18.3.28",
+          "Name": "@types/react",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/react@18.3.28",
+            "UID": "5a80953c83e3dc6d"
+          },
+          "Version": "18.3.28",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@types/prop-types@15.7.15",
+            "csstype@3.2.3"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2015,
+              "EndLine": 2024
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@vkid/sdk@2.6.5",
+          "Name": "@vkid/sdk",
+          "Identifier": {
+            "PURL": "pkg:npm/%40vkid/sdk@2.6.5",
+            "UID": "a1596aee4d8006bd"
+          },
+          "Version": "2.6.5",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "crypto-js@4.2.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2404,
+              "EndLine": 2412
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "i18next@26.3.6",
+          "Name": "i18next",
+          "Identifier": {
+            "PURL": "pkg:npm/i18next@26.3.6",
+            "UID": "b9da7d7029522b4b"
+          },
+          "Version": "26.3.6",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "typescript@5.6.3"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3925,
+              "EndLine": 3952
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react@18.3.1",
+          "Name": "react",
+          "Identifier": {
+            "PURL": "pkg:npm/react@18.3.1",
+            "UID": "b16e8fc1a8694b97"
+          },
+          "Version": "18.3.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "loose-envify@1.4.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4981,
+              "EndLine": 4992
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-dom@18.3.1",
+          "Name": "react-dom",
+          "Identifier": {
+            "PURL": "pkg:npm/react-dom@18.3.1",
+            "UID": "4875264f49c2a024"
+          },
+          "Version": "18.3.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "loose-envify@1.4.0",
+            "react@18.3.1",
+            "scheduler@0.23.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5005,
+              "EndLine": 5017
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-i18next@17.0.10",
+          "Name": "react-i18next",
+          "Identifier": {
+            "PURL": "pkg:npm/react-i18next@17.0.10",
+            "UID": "953d34fa7b8e37ec"
+          },
+          "Version": "17.0.10",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@babel/runtime@7.29.7",
+            "html-parse-stringify@3.0.1",
+            "i18next@26.3.6",
+            "react@18.3.1",
+            "typescript@5.6.3",
+            "use-sync-external-store@1.6.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5018,
+              "EndLine": 5044
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-router-dom@6.30.3",
+          "Name": "react-router-dom",
+          "Identifier": {
+            "PURL": "pkg:npm/react-router-dom@6.30.3",
+            "UID": "ebac56556b4a4d14"
+          },
+          "Version": "6.30.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@remix-run/router@1.23.2",
+            "react-dom@18.3.1",
+            "react-router@6.30.3",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5158,
+              "EndLine": 5174
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "three@0.160.0",
+          "Name": "three",
+          "Identifier": {
+            "PURL": "pkg:npm/three@0.160.0",
+            "UID": "90c78ea3b71079d6"
+          },
+          "Version": "0.160.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "Locations": [
+            {
+              "StartLine": 5733,
+              "EndLine": 5738
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "typescript@5.6.3",
+          "Name": "typescript",
+          "Identifier": {
+            "PURL": "pkg:npm/typescript@5.6.3",
+            "UID": "d5afa23c0af0ee61"
+          },
+          "Version": "5.6.3",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Relationship": "direct",
+          "Locations": [
+            {
+              "StartLine": 5920,
+              "EndLine": 5933
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@babel/runtime@7.29.7",
+          "Name": "@babel/runtime",
+          "Identifier": {
+            "PURL": "pkg:npm/%40babel/runtime@7.29.7",
+            "UID": "b9b1b54263fd9013"
+          },
+          "Version": "7.29.7",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 313,
+              "EndLine": 321
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@dimforge/rapier3d-compat@0.12.0",
+          "Name": "@dimforge/rapier3d-compat",
+          "Identifier": {
+            "PURL": "pkg:npm/%40dimforge/rapier3d-compat@0.12.0",
+            "UID": "4000e6e4234f5e88"
+          },
+          "Version": "0.12.0",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 406,
+              "EndLine": 411
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@floating-ui/core@1.7.5",
+          "Name": "@floating-ui/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40floating-ui/core@1.7.5",
+            "UID": "6b8627c2a71dd946"
+          },
+          "Version": "1.7.5",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@floating-ui/utils@0.2.11"
+          ],
+          "Locations": [
+            {
+              "StartLine": 960,
+              "EndLine": 968
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@floating-ui/dom@1.7.6",
+          "Name": "@floating-ui/dom",
+          "Identifier": {
+            "PURL": "pkg:npm/%40floating-ui/dom@1.7.6",
+            "UID": "3cedc6c804ca8987"
+          },
+          "Version": "1.7.6",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@floating-ui/core@1.7.5",
+            "@floating-ui/utils@0.2.11"
+          ],
+          "Locations": [
+            {
+              "StartLine": 969,
+              "EndLine": 978
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@floating-ui/react@0.27.19",
+          "Name": "@floating-ui/react",
+          "Identifier": {
+            "PURL": "pkg:npm/%40floating-ui/react@0.27.19",
+            "UID": "4841e63278adbe9b"
+          },
+          "Version": "0.27.19",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@floating-ui/react-dom@2.1.8",
+            "@floating-ui/utils@0.2.11",
+            "react-dom@18.3.1",
+            "react@18.3.1",
+            "tabbable@6.4.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 979,
+              "EndLine": 993
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@floating-ui/react-dom@2.1.8",
+          "Name": "@floating-ui/react-dom",
+          "Identifier": {
+            "PURL": "pkg:npm/%40floating-ui/react-dom@2.1.8",
+            "UID": "d3fe842bfc04537e"
+          },
+          "Version": "2.1.8",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@floating-ui/dom@1.7.6",
+            "react-dom@18.3.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 994,
+              "EndLine": 1006
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@floating-ui/utils@0.2.11",
+          "Name": "@floating-ui/utils",
+          "Identifier": {
+            "PURL": "pkg:npm/%40floating-ui/utils@0.2.11",
+            "UID": "ee24edbc8f5ca444"
+          },
+          "Version": "0.2.11",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1007,
+              "EndLine": 1012
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@mediapipe/tasks-vision@0.10.8",
+          "Name": "@mediapipe/tasks-vision",
+          "Identifier": {
+            "PURL": "pkg:npm/%40mediapipe/tasks-vision@0.10.8",
+            "UID": "63e250dc705ce860"
+          },
+          "Version": "0.10.8",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1170,
+              "EndLine": 1175
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@monogrid/gainmap-js@3.4.0",
+          "Name": "@monogrid/gainmap-js",
+          "Identifier": {
+            "PURL": "pkg:npm/%40monogrid/gainmap-js@3.4.0",
+            "UID": "3131ae958270f78e"
+          },
+          "Version": "3.4.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "promise-worker-transferable@1.0.4",
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1176,
+              "EndLine": 1187
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/animated@9.6.1",
+          "Name": "@react-spring/animated",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/animated@9.6.1",
+            "UID": "298d1afb494e2869"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@react-spring/shared@9.6.1",
+            "@react-spring/types@9.6.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1226,
+              "EndLine": 1238
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/core@9.6.1",
+          "Name": "@react-spring/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/core@9.6.1",
+            "UID": "28590e4049df61b1"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@react-spring/animated@9.6.1",
+            "@react-spring/rafz@9.6.1",
+            "@react-spring/shared@9.6.1",
+            "@react-spring/types@9.6.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1239,
+              "EndLine": 1257
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/rafz@9.6.1",
+          "Name": "@react-spring/rafz",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/rafz@9.6.1",
+            "UID": "83c7efb57db635d7"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1258,
+              "EndLine": 1263
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/shared@9.6.1",
+          "Name": "@react-spring/shared",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/shared@9.6.1",
+            "UID": "5d864a2572c6eaa7"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@react-spring/rafz@9.6.1",
+            "@react-spring/types@9.6.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1264,
+              "EndLine": 1276
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/three@9.6.1",
+          "Name": "@react-spring/three",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/three@9.6.1",
+            "UID": "150eab7d08f6e63d"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@react-spring/animated@9.6.1",
+            "@react-spring/core@9.6.1",
+            "@react-spring/shared@9.6.1",
+            "@react-spring/types@9.6.1",
+            "@react-three/fiber@8.17.10",
+            "react@18.3.1",
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1277,
+              "EndLine": 1293
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@react-spring/types@9.6.1",
+          "Name": "@react-spring/types",
+          "Identifier": {
+            "PURL": "pkg:npm/%40react-spring/types@9.6.1",
+            "UID": "a4d11b5919f2370e"
+          },
+          "Version": "9.6.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1294,
+              "EndLine": 1299
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@remix-run/router@1.23.2",
+          "Name": "@remix-run/router",
+          "Identifier": {
+            "PURL": "pkg:npm/%40remix-run/router@1.23.2",
+            "UID": "fbc7ab06ffcafc26"
+          },
+          "Version": "1.23.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1401,
+              "EndLine": 1409
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry-internal/browser-utils@8.55.2",
+          "Name": "@sentry-internal/browser-utils",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry-internal/browser-utils@8.55.2",
+            "UID": "70001a37a805819f"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@sentry/core@8.55.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1767,
+              "EndLine": 1778
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry-internal/feedback@8.55.2",
+          "Name": "@sentry-internal/feedback",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry-internal/feedback@8.55.2",
+            "UID": "19d6ffca2575f571"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@sentry/core@8.55.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1779,
+              "EndLine": 1790
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry-internal/replay@8.55.2",
+          "Name": "@sentry-internal/replay",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry-internal/replay@8.55.2",
+            "UID": "583e570273f57b74"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@sentry-internal/browser-utils@8.55.2",
+            "@sentry/core@8.55.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1791,
+              "EndLine": 1803
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry-internal/replay-canvas@8.55.2",
+          "Name": "@sentry-internal/replay-canvas",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry-internal/replay-canvas@8.55.2",
+            "UID": "143c7b5a488464fe"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@sentry-internal/replay@8.55.2",
+            "@sentry/core@8.55.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1804,
+              "EndLine": 1816
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry/browser@8.55.2",
+          "Name": "@sentry/browser",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry/browser@8.55.2",
+            "UID": "fe036846be911cef"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@sentry-internal/browser-utils@8.55.2",
+            "@sentry-internal/feedback@8.55.2",
+            "@sentry-internal/replay-canvas@8.55.2",
+            "@sentry-internal/replay@8.55.2",
+            "@sentry/core@8.55.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1817,
+              "EndLine": 1832
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@sentry/core@8.55.2",
+          "Name": "@sentry/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40sentry/core@8.55.2",
+            "UID": "93dc307cfd01107f"
+          },
+          "Version": "8.55.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1833,
+              "EndLine": 1841
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@tweenjs/tween.js@23.1.3",
+          "Name": "@tweenjs/tween.js",
+          "Identifier": {
+            "PURL": "pkg:npm/%40tweenjs/tween.js@23.1.3",
+            "UID": "e69d21270a1c9e5c"
+          },
+          "Version": "23.1.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1920,
+              "EndLine": 1925
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/debounce@1.2.4",
+          "Name": "@types/debounce",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/debounce@1.2.4",
+            "UID": "39c46433680daff9"
+          },
+          "Version": "1.2.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1971,
+              "EndLine": 1976
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/draco3d@1.4.10",
+          "Name": "@types/draco3d",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/draco3d@1.4.10",
+            "UID": "59272f6b04d8600f"
+          },
+          "Version": "1.4.10",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1977,
+              "EndLine": 1982
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/geojson@7946.0.16",
+          "Name": "@types/geojson",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/geojson@7946.0.16",
+            "UID": "2e44fbb90d2bfa5"
+          },
+          "Version": "7946.0.16",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1990,
+              "EndLine": 1995
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/offscreencanvas@2019.7.3",
+          "Name": "@types/offscreencanvas",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/offscreencanvas@2019.7.3",
+            "UID": "3a2be57106ab846f"
+          },
+          "Version": "2019.7.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2003,
+              "EndLine": 2008
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/prop-types@15.7.15",
+          "Name": "@types/prop-types",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/prop-types@15.7.15",
+            "UID": "c366c8ebdc13ccde"
+          },
+          "Version": "15.7.15",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2009,
+              "EndLine": 2014
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/react-reconciler@0.26.7",
+          "Name": "@types/react-reconciler",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/react-reconciler@0.26.7",
+            "UID": "8b53414258f61b02"
+          },
+          "Version": "0.26.7",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2035,
+              "EndLine": 2043
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/react-reconciler@0.28.9",
+          "Name": "@types/react-reconciler",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/react-reconciler@0.28.9",
+            "UID": "720842a1c2b77166"
+          },
+          "Version": "0.28.9",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4102,
+              "EndLine": 4110
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/stats.js@0.17.4",
+          "Name": "@types/stats.js",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/stats.js@0.17.4",
+            "UID": "c673e5553b6d091b"
+          },
+          "Version": "0.17.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2044,
+              "EndLine": 2049
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/three@0.184.1",
+          "Name": "@types/three",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/three@0.184.1",
+            "UID": "c04c823eaefb0fe6"
+          },
+          "Version": "0.184.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@dimforge/rapier3d-compat@0.12.0",
+            "@tweenjs/tween.js@23.1.3",
+            "@types/stats.js@0.17.4",
+            "@types/webxr@0.5.24",
+            "fflate@0.8.3",
+            "meshoptimizer@1.1.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2050,
+              "EndLine": 2063
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@types/webxr@0.5.24",
+          "Name": "@types/webxr",
+          "Identifier": {
+            "PURL": "pkg:npm/%40types/webxr@0.5.24",
+            "UID": "537fc0fbe1edfd28"
+          },
+          "Version": "0.5.24",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2064,
+              "EndLine": 2069
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@use-gesture/core@10.3.1",
+          "Name": "@use-gesture/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40use-gesture/core@10.3.1",
+            "UID": "ac0599c0ee217d0d"
+          },
+          "Version": "10.3.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2365,
+              "EndLine": 2370
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@use-gesture/react@10.3.1",
+          "Name": "@use-gesture/react",
+          "Identifier": {
+            "PURL": "pkg:npm/%40use-gesture/react@10.3.1",
+            "UID": "b781c6841fda7ba4"
+          },
+          "Version": "10.3.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@use-gesture/core@10.3.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2371,
+              "EndLine": 2382
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "base64-js@1.5.1",
+          "Name": "base64-js",
+          "Identifier": {
+            "PURL": "pkg:npm/base64-js@1.5.1",
+            "UID": "b276861258e8833"
+          },
+          "Version": "1.5.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2714,
+              "EndLine": 2733
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "bidi-js@1.0.3",
+          "Name": "bidi-js",
+          "Identifier": {
+            "PURL": "pkg:npm/bidi-js@1.0.3",
+            "UID": "f20bfa9757295332"
+          },
+          "Version": "1.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "require-from-string@2.0.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2747,
+              "EndLine": 2755
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "buffer@6.0.3",
+          "Name": "buffer",
+          "Identifier": {
+            "PURL": "pkg:npm/buffer@6.0.3",
+            "UID": "3b026ae1136abe81"
+          },
+          "Version": "6.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "base64-js@1.5.1",
+            "ieee754@1.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2827,
+              "EndLine": 2850
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "camera-controls@2.10.1",
+          "Name": "camera-controls",
+          "Identifier": {
+            "PURL": "pkg:npm/camera-controls@2.10.1",
+            "UID": "4872b38a733b3485"
+          },
+          "Version": "2.10.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 2885,
+              "EndLine": 2893
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "clsx@2.1.1",
+          "Name": "clsx",
+          "Identifier": {
+            "PURL": "pkg:npm/clsx@2.1.1",
+            "UID": "97ded61ea48a57a0"
+          },
+          "Version": "2.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 2970,
+              "EndLine": 2978
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "cross-env@7.0.3",
+          "Name": "cross-env",
+          "Identifier": {
+            "PURL": "pkg:npm/cross-env@7.0.3",
+            "UID": "e907c3f617fee61d"
+          },
+          "Version": "7.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "cross-spawn@7.0.6"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3036,
+              "EndLine": 3053
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "cross-spawn@7.0.6",
+          "Name": "cross-spawn",
+          "Identifier": {
+            "PURL": "pkg:npm/cross-spawn@7.0.6",
+            "UID": "3df5f34c24327c73"
+          },
+          "Version": "7.0.6",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "path-key@3.1.1",
+            "shebang-command@2.0.0",
+            "which@2.0.2"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3054,
+              "EndLine": 3067
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "crypto-js@4.2.0",
+          "Name": "crypto-js",
+          "Identifier": {
+            "PURL": "pkg:npm/crypto-js@4.2.0",
+            "UID": "87098854f498de28"
+          },
+          "Version": "4.2.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3068,
+              "EndLine": 3073
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "csstype@3.2.3",
+          "Name": "csstype",
+          "Identifier": {
+            "PURL": "pkg:npm/csstype@3.2.3",
+            "UID": "e562a4f266f5efe3"
+          },
+          "Version": "3.2.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3087,
+              "EndLine": 3092
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "debounce@1.2.1",
+          "Name": "debounce",
+          "Identifier": {
+            "PURL": "pkg:npm/debounce@1.2.1",
+            "UID": "ce57c6f927fa595f"
+          },
+          "Version": "1.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3093,
+              "EndLine": 3098
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "detect-gpu@5.0.70",
+          "Name": "detect-gpu",
+          "Identifier": {
+            "PURL": "pkg:npm/detect-gpu@5.0.70",
+            "UID": "b779d7e5bb38d1be"
+          },
+          "Version": "5.0.70",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "webgl-constants@1.1.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3134,
+              "EndLine": 3142
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "detect-node-es@1.1.0",
+          "Name": "detect-node-es",
+          "Identifier": {
+            "PURL": "pkg:npm/detect-node-es@1.1.0",
+            "UID": "1c7c574bd86e0c8d"
+          },
+          "Version": "1.1.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3143,
+              "EndLine": 3148
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "draco3d@1.5.7",
+          "Name": "draco3d",
+          "Identifier": {
+            "PURL": "pkg:npm/draco3d@1.5.7",
+            "UID": "1418147df97b646b"
+          },
+          "Version": "1.5.7",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3163,
+              "EndLine": 3168
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "fflate@0.6.10",
+          "Name": "fflate",
+          "Identifier": {
+            "PURL": "pkg:npm/fflate@0.6.10",
+            "UID": "a201674a509ddc0"
+          },
+          "Version": "0.6.10",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5766,
+              "EndLine": 5771
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "fflate@0.8.3",
+          "Name": "fflate",
+          "Identifier": {
+            "PURL": "pkg:npm/fflate@0.8.3",
+            "UID": "8a58f2afd2e71a0e"
+          },
+          "Version": "0.8.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3575,
+              "EndLine": 3580
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "get-nonce@1.0.1",
+          "Name": "get-nonce",
+          "Identifier": {
+            "PURL": "pkg:npm/get-nonce@1.0.1",
+            "UID": "1ccc62de5c973bdd"
+          },
+          "Version": "1.0.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3757,
+              "EndLine": 3765
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "glsl-noise@0.0.0",
+          "Name": "glsl-noise",
+          "Identifier": {
+            "PURL": "pkg:npm/glsl-noise@0.0.0",
+            "UID": "7c6f37764c7bab55"
+          },
+          "Version": "0.0.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3806,
+              "EndLine": 3811
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "hls.js@1.3.5",
+          "Name": "hls.js",
+          "Identifier": {
+            "PURL": "pkg:npm/hls.js@1.3.5",
+            "UID": "b820fdf9ff50465a"
+          },
+          "Version": "1.3.5",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3877,
+              "EndLine": 3882
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "hoist-non-react-statics@3.3.2",
+          "Name": "hoist-non-react-statics",
+          "Identifier": {
+            "PURL": "pkg:npm/hoist-non-react-statics@3.3.2",
+            "UID": "78ea7cc0d2ee9afb"
+          },
+          "Version": "3.3.2",
+          "Licenses": [
+            "BSD-3-Clause"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react-is@16.13.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3883,
+              "EndLine": 3891
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "html-parse-stringify@3.0.1",
+          "Name": "html-parse-stringify",
+          "Identifier": {
+            "PURL": "pkg:npm/html-parse-stringify@3.0.1",
+            "UID": "15afa21ee5527ea5"
+          },
+          "Version": "3.0.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "void-elements@3.1.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 3902,
+              "EndLine": 3910
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "ieee754@1.2.1",
+          "Name": "ieee754",
+          "Identifier": {
+            "PURL": "pkg:npm/ieee754@1.2.1",
+            "UID": "94149a00d4bb9345"
+          },
+          "Version": "1.2.1",
+          "Licenses": [
+            "BSD-3-Clause"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3953,
+              "EndLine": 3972
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "immediate@3.0.6",
+          "Name": "immediate",
+          "Identifier": {
+            "PURL": "pkg:npm/immediate@3.0.6",
+            "UID": "5746b8a83df58aea"
+          },
+          "Version": "3.0.6",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 3983,
+              "EndLine": 3988
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "is-promise@2.2.2",
+          "Name": "is-promise",
+          "Identifier": {
+            "PURL": "pkg:npm/is-promise@2.2.2",
+            "UID": "94ac37f338a96ac5"
+          },
+          "Version": "2.2.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4078,
+              "EndLine": 4083
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "isexe@2.0.0",
+          "Name": "isexe",
+          "Identifier": {
+            "PURL": "pkg:npm/isexe@2.0.0",
+            "UID": "af8adfaf0f944f82"
+          },
+          "Version": "2.0.0",
+          "Licenses": [
+            "ISC"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4084,
+              "EndLine": 4089
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "its-fine@1.2.5",
+          "Name": "its-fine",
+          "Identifier": {
+            "PURL": "pkg:npm/its-fine@1.2.5",
+            "UID": "f98a568e74a62462"
+          },
+          "Version": "1.2.5",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react-reconciler@0.28.9",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4090,
+              "EndLine": 4101
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "js-tokens@4.0.0",
+          "Name": "js-tokens",
+          "Identifier": {
+            "PURL": "pkg:npm/js-tokens@4.0.0",
+            "UID": "f1249b609319a7e"
+          },
+          "Version": "4.0.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4121,
+              "EndLine": 4126
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "lie@3.3.0",
+          "Name": "lie",
+          "Identifier": {
+            "PURL": "pkg:npm/lie@3.3.0",
+            "UID": "83b5472690450e91"
+          },
+          "Version": "3.3.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "immediate@3.0.6"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4211,
+              "EndLine": 4219
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "loose-envify@1.4.0",
+          "Name": "loose-envify",
+          "Identifier": {
+            "PURL": "pkg:npm/loose-envify@1.4.0",
+            "UID": "932b3ca87db8ad15"
+          },
+          "Version": "1.4.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "js-tokens@4.0.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4263,
+              "EndLine": 4274
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "maath@0.10.8",
+          "Name": "maath",
+          "Identifier": {
+            "PURL": "pkg:npm/maath@0.10.8",
+            "UID": "a1981bb7f01aa2d6"
+          },
+          "Version": "0.10.8",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/three@0.184.1",
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4285,
+              "EndLine": 4294
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "meshline@3.3.1",
+          "Name": "meshline",
+          "Identifier": {
+            "PURL": "pkg:npm/meshline@3.3.1",
+            "UID": "1060d262d8aca958"
+          },
+          "Version": "3.3.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4315,
+              "EndLine": 4323
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "meshoptimizer@1.1.1",
+          "Name": "meshoptimizer",
+          "Identifier": {
+            "PURL": "pkg:npm/meshoptimizer@1.1.1",
+            "UID": "56a547f07ea6d968"
+          },
+          "Version": "1.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4324,
+              "EndLine": 4329
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "object-assign@4.1.1",
+          "Name": "object-assign",
+          "Identifier": {
+            "PURL": "pkg:npm/object-assign@4.1.1",
+            "UID": "f831c6ed2c9bf8b0"
+          },
+          "Version": "4.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4475,
+              "EndLine": 4483
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "path-key@3.1.1",
+          "Name": "path-key",
+          "Identifier": {
+            "PURL": "pkg:npm/path-key@3.1.1",
+            "UID": "814aed01cd88b11b"
+          },
+          "Version": "3.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4567,
+              "EndLine": 4575
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "potpack@1.0.2",
+          "Name": "potpack",
+          "Identifier": {
+            "PURL": "pkg:npm/potpack@1.0.2",
+            "UID": "e11792e1c9f2a225"
+          },
+          "Version": "1.0.2",
+          "Licenses": [
+            "ISC"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 4893,
+              "EndLine": 4898
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "promise-worker-transferable@1.0.4",
+          "Name": "promise-worker-transferable",
+          "Identifier": {
+            "PURL": "pkg:npm/promise-worker-transferable@1.0.4",
+            "UID": "2ab955b55254b9bf"
+          },
+          "Version": "1.0.4",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "is-promise@2.2.2",
+            "lie@3.3.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4909,
+              "EndLine": 4918
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "prop-types@15.8.1",
+          "Name": "prop-types",
+          "Identifier": {
+            "PURL": "pkg:npm/prop-types@15.8.1",
+            "UID": "70c10f35f1951745"
+          },
+          "Version": "15.8.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "loose-envify@1.4.0",
+            "object-assign@4.1.1",
+            "react-is@16.13.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4919,
+              "EndLine": 4929
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-composer@5.0.3",
+          "Name": "react-composer",
+          "Identifier": {
+            "PURL": "pkg:npm/react-composer@5.0.3",
+            "UID": "5bb7c59446d125e5"
+          },
+          "Version": "5.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "prop-types@15.8.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 4993,
+              "EndLine": 5004
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-is@16.13.1",
+          "Name": "react-is",
+          "Identifier": {
+            "PURL": "pkg:npm/react-is@16.13.1",
+            "UID": "9e8efeffc0d1270f"
+          },
+          "Version": "16.13.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5045,
+              "EndLine": 5050
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-number-format@5.4.4",
+          "Name": "react-number-format",
+          "Identifier": {
+            "PURL": "pkg:npm/react-number-format@5.4.4",
+            "UID": "25a64ead8277da78"
+          },
+          "Version": "5.4.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react-dom@18.3.1",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5051,
+              "EndLine": 5060
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-reconciler@0.27.0",
+          "Name": "react-reconciler",
+          "Identifier": {
+            "PURL": "pkg:npm/react-reconciler@0.27.0",
+            "UID": "381e9cf3d89a152a"
+          },
+          "Version": "0.27.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "loose-envify@1.4.0",
+            "react@18.3.1",
+            "scheduler@0.21.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5061,
+              "EndLine": 5076
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-remove-scroll@2.7.2",
+          "Name": "react-remove-scroll",
+          "Identifier": {
+            "PURL": "pkg:npm/react-remove-scroll@2.7.2",
+            "UID": "9497e44f9d15af9b"
+          },
+          "Version": "2.7.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "react-remove-scroll-bar@2.3.8",
+            "react-style-singleton@2.2.3",
+            "react@18.3.1",
+            "tslib@2.8.1",
+            "use-callback-ref@1.3.3",
+            "use-sidecar@1.1.3"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5096,
+              "EndLine": 5120
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-remove-scroll-bar@2.3.8",
+          "Name": "react-remove-scroll-bar",
+          "Identifier": {
+            "PURL": "pkg:npm/react-remove-scroll-bar@2.3.8",
+            "UID": "37a3efacc279dc"
+          },
+          "Version": "2.3.8",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "react-style-singleton@2.2.3",
+            "react@18.3.1",
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5121,
+              "EndLine": 5142
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-router@6.30.3",
+          "Name": "react-router",
+          "Identifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "Version": "6.30.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@remix-run/router@1.23.2",
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5143,
+              "EndLine": 5157
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-style-singleton@2.2.3",
+          "Name": "react-style-singleton",
+          "Identifier": {
+            "PURL": "pkg:npm/react-style-singleton@2.2.3",
+            "UID": "eaf62701b3f96ec1"
+          },
+          "Version": "2.2.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "get-nonce@1.0.1",
+            "react@18.3.1",
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5175,
+              "EndLine": 5196
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "react-textarea-autosize@8.5.9",
+          "Name": "react-textarea-autosize",
+          "Identifier": {
+            "PURL": "pkg:npm/react-textarea-autosize@8.5.9",
+            "UID": "d1d0e73f55e6dd70"
+          },
+          "Version": "8.5.9",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@babel/runtime@7.29.7",
+            "react@18.3.1",
+            "use-composed-ref@1.4.0",
+            "use-latest@1.3.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5197,
+              "EndLine": 5213
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "require-from-string@2.0.2",
+          "Name": "require-from-string",
+          "Identifier": {
+            "PURL": "pkg:npm/require-from-string@2.0.2",
+            "UID": "866a3edba9fa336c"
+          },
+          "Version": "2.0.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5250,
+              "EndLine": 5258
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "scheduler@0.21.0",
+          "Name": "scheduler",
+          "Identifier": {
+            "PURL": "pkg:npm/scheduler@0.21.0",
+            "UID": "d517b7834fb51c08"
+          },
+          "Version": "0.21.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "loose-envify@1.4.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 1392,
+              "EndLine": 1400
+            },
+            {
+              "StartLine": 5077,
+              "EndLine": 5085
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "scheduler@0.23.2",
+          "Name": "scheduler",
+          "Identifier": {
+            "PURL": "pkg:npm/scheduler@0.23.2",
+            "UID": "2b46c2b311cf70f8"
+          },
+          "Version": "0.23.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "loose-envify@1.4.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5371,
+              "EndLine": 5379
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "shebang-command@2.0.0",
+          "Name": "shebang-command",
+          "Identifier": {
+            "PURL": "pkg:npm/shebang-command@2.0.0",
+            "UID": "23295cc925a5b35f"
+          },
+          "Version": "2.0.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "shebang-regex@3.0.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5390,
+              "EndLine": 5401
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "shebang-regex@3.0.0",
+          "Name": "shebang-regex",
+          "Identifier": {
+            "PURL": "pkg:npm/shebang-regex@3.0.0",
+            "UID": "f6c933bd00bc9c3b"
+          },
+          "Version": "3.0.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5402,
+              "EndLine": 5410
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "stats-gl@2.4.2",
+          "Name": "stats-gl",
+          "Identifier": {
+            "PURL": "pkg:npm/stats-gl@2.4.2",
+            "UID": "ced303deb5c071ca"
+          },
+          "Version": "2.4.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/three@0.184.1",
+            "three@0.170.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5431,
+              "EndLine": 5444
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "stats.js@0.17.0",
+          "Name": "stats.js",
+          "Identifier": {
+            "PURL": "pkg:npm/stats.js@0.17.0",
+            "UID": "b49e73a5d9c1fcb"
+          },
+          "Version": "0.17.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5451,
+              "EndLine": 5456
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "suspend-react@0.1.3",
+          "Name": "suspend-react",
+          "Identifier": {
+            "PURL": "pkg:npm/suspend-react@0.1.3",
+            "UID": "f9bb319f2bf6143"
+          },
+          "Version": "0.1.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5554,
+              "EndLine": 5562
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "tabbable@6.4.0",
+          "Name": "tabbable",
+          "Identifier": {
+            "PURL": "pkg:npm/tabbable@6.4.0",
+            "UID": "268764b7bca93ac2"
+          },
+          "Version": "6.4.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5563,
+              "EndLine": 5568
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "three@0.170.0",
+          "Name": "three",
+          "Identifier": {
+            "PURL": "pkg:npm/three@0.170.0",
+            "UID": "8f1955c5ed0172ca"
+          },
+          "Version": "0.170.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5445,
+              "EndLine": 5450
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "three-mesh-bvh@0.7.8",
+          "Name": "three-mesh-bvh",
+          "Identifier": {
+            "PURL": "pkg:npm/three-mesh-bvh@0.7.8",
+            "UID": "668f7ae7a6b465aa"
+          },
+          "Version": "0.7.8",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5739,
+              "EndLine": 5748
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "three-stdlib@2.36.1",
+          "Name": "three-stdlib",
+          "Identifier": {
+            "PURL": "pkg:npm/three-stdlib@2.36.1",
+            "UID": "5c333aaef57b3b2f"
+          },
+          "Version": "2.36.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/draco3d@1.4.10",
+            "@types/offscreencanvas@2019.7.3",
+            "@types/webxr@0.5.24",
+            "draco3d@1.5.7",
+            "fflate@0.6.10",
+            "potpack@1.0.2",
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5749,
+              "EndLine": 5765
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "troika-three-text@0.49.1",
+          "Name": "troika-three-text",
+          "Identifier": {
+            "PURL": "pkg:npm/troika-three-text@0.49.1",
+            "UID": "e789e2b2fd51ded9"
+          },
+          "Version": "0.49.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "bidi-js@1.0.3",
+            "three@0.160.0",
+            "troika-three-utils@0.49.0",
+            "troika-worker-utils@0.49.0",
+            "webgl-sdf-generator@1.1.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5802,
+              "EndLine": 5816
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "troika-three-utils@0.49.0",
+          "Name": "troika-three-utils",
+          "Identifier": {
+            "PURL": "pkg:npm/troika-three-utils@0.49.0",
+            "UID": "a6c82bd7ffbfd377"
+          },
+          "Version": "0.49.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "three@0.160.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5817,
+              "EndLine": 5825
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "troika-worker-utils@0.49.0",
+          "Name": "troika-worker-utils",
+          "Identifier": {
+            "PURL": "pkg:npm/troika-worker-utils@0.49.0",
+            "UID": "78c41ea4911024e7"
+          },
+          "Version": "0.49.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5826,
+              "EndLine": 5831
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "tslib@2.8.1",
+          "Name": "tslib",
+          "Identifier": {
+            "PURL": "pkg:npm/tslib@2.8.1",
+            "UID": "a2e7b89ae5abd835"
+          },
+          "Version": "2.8.1",
+          "Licenses": [
+            "0BSD"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5852,
+              "EndLine": 5857
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "tunnel-rat@0.1.2",
+          "Name": "tunnel-rat",
+          "Identifier": {
+            "PURL": "pkg:npm/tunnel-rat@0.1.2",
+            "UID": "39e95d1d0032a147"
+          },
+          "Version": "0.1.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "zustand@4.5.7"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5858,
+              "EndLine": 5866
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "type-fest@4.41.0",
+          "Name": "type-fest",
+          "Identifier": {
+            "PURL": "pkg:npm/type-fest@4.41.0",
+            "UID": "3be1d36dddebd472"
+          },
+          "Version": "4.41.0",
+          "Licenses": [
+            "(MIT OR CC0-1.0)"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 5908,
+              "EndLine": 5919
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-callback-ref@1.3.3",
+          "Name": "use-callback-ref",
+          "Identifier": {
+            "PURL": "pkg:npm/use-callback-ref@1.3.3",
+            "UID": "10b1aec6ba9c3fa4"
+          },
+          "Version": "1.3.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "react@18.3.1",
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5999,
+              "EndLine": 6019
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-composed-ref@1.4.0",
+          "Name": "use-composed-ref",
+          "Identifier": {
+            "PURL": "pkg:npm/use-composed-ref@1.4.0",
+            "UID": "d43a0ade774c0908"
+          },
+          "Version": "1.4.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6020,
+              "EndLine": 6033
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-isomorphic-layout-effect@1.2.1",
+          "Name": "use-isomorphic-layout-effect",
+          "Identifier": {
+            "PURL": "pkg:npm/use-isomorphic-layout-effect@1.2.1",
+            "UID": "4ed43fbcaa3df5b2"
+          },
+          "Version": "1.2.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6034,
+              "EndLine": 6047
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-latest@1.3.0",
+          "Name": "use-latest",
+          "Identifier": {
+            "PURL": "pkg:npm/use-latest@1.3.0",
+            "UID": "85091dd7ec83e6dc"
+          },
+          "Version": "1.3.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1",
+            "use-isomorphic-layout-effect@1.2.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6048,
+              "EndLine": 6064
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-sidecar@1.1.3",
+          "Name": "use-sidecar",
+          "Identifier": {
+            "PURL": "pkg:npm/use-sidecar@1.1.3",
+            "UID": "2f0097aea1915d85"
+          },
+          "Version": "1.1.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "detect-node-es@1.1.0",
+            "react@18.3.1",
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6065,
+              "EndLine": 6086
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "use-sync-external-store@1.6.0",
+          "Name": "use-sync-external-store",
+          "Identifier": {
+            "PURL": "pkg:npm/use-sync-external-store@1.6.0",
+            "UID": "5ebcce8ce503381d"
+          },
+          "Version": "1.6.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6087,
+              "EndLine": 6095
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "utility-types@3.11.0",
+          "Name": "utility-types",
+          "Identifier": {
+            "PURL": "pkg:npm/utility-types@3.11.0",
+            "UID": "224ebfaaa38bddd1"
+          },
+          "Version": "3.11.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 6103,
+              "EndLine": 6111
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "uuid@9.0.1",
+          "Name": "uuid",
+          "Identifier": {
+            "PURL": "pkg:npm/uuid@9.0.1",
+            "UID": "efa39a49b15482c3"
+          },
+          "Version": "9.0.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 6112,
+              "EndLine": 6125
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "void-elements@3.1.0",
+          "Name": "void-elements",
+          "Identifier": {
+            "PURL": "pkg:npm/void-elements@3.1.0",
+            "UID": "dac2da15bb0c3b07"
+          },
+          "Version": "3.1.0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 6186,
+              "EndLine": 6194
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "webgl-constants@1.1.1",
+          "Name": "webgl-constants",
+          "Identifier": {
+            "PURL": "pkg:npm/webgl-constants@1.1.1",
+            "UID": "743395974819a7ee"
+          },
+          "Version": "1.1.1",
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 6195,
+              "EndLine": 6199
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "webgl-sdf-generator@1.1.1",
+          "Name": "webgl-sdf-generator",
+          "Identifier": {
+            "PURL": "pkg:npm/webgl-sdf-generator@1.1.1",
+            "UID": "67704ec99c0b70e0"
+          },
+          "Version": "1.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 6200,
+              "EndLine": 6205
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "which@2.0.2",
+          "Name": "which",
+          "Identifier": {
+            "PURL": "pkg:npm/which@2.0.2",
+            "UID": "1df80d1e659f2a5f"
+          },
+          "Version": "2.0.2",
+          "Licenses": [
+            "ISC"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "isexe@2.0.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6206,
+              "EndLine": 6220
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "zustand@3.7.2",
+          "Name": "zustand",
+          "Identifier": {
+            "PURL": "pkg:npm/zustand@3.7.2",
+            "UID": "ed0dcd369b000e51"
+          },
+          "Version": "3.7.2",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "react@18.3.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 6251,
+              "EndLine": 6267
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "zustand@4.5.7",
+          "Name": "zustand",
+          "Identifier": {
+            "PURL": "pkg:npm/zustand@4.5.7",
+            "UID": "b4b02740b51fffdb"
+          },
+          "Version": "4.5.7",
+          "Licenses": [
+            "MIT"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "DependsOn": [
+            "@types/react@18.3.28",
+            "react@18.3.1",
+            "use-sync-external-store@1.6.0"
+          ],
+          "Locations": [
+            {
+              "StartLine": 5867,
+              "EndLine": 5894
+            }
+          ],
+          "AnalyzedBy": "npm"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-40181",
+          "VendorIDs": [
+            "GHSA-2j2x-hqr9-3h42"
+          ],
+          "PkgID": "@remix-run/router@1.23.2",
+          "PkgName": "@remix-run/router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/%40remix-run/router@1.23.2",
+            "UID": "fbc7ab06ffcafc26"
+          },
+          "InstalledVersion": "1.23.2",
+          "FixedVersion": "1.23.3",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-40181",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:a3cf38a33a0a42f7324431d26cf604a6836fbd3f9dcace471cebe1caa406181e",
+          "Title": "react-router: React Router: Open redirect vulnerability via specially crafted URLs",
+          "Description": "React Router is a router for React. In versions 7.0.0 through 7.14.0 and 6.7.0 through 6.30.3, certain URLs passed to the redirect function can trigger an open redirect to an external domain due to path values starting with // being reinterpreted as protocol-relative URLs. The level of impact depends on the validation done by the application prior to returning the redirect. This does not impact applications using Declarative Mode (\u003cBrowserRouter\u003e). This is patched in versions 7.14.1 and 6.30.4.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-601"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "nvd": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N/E:U",
+              "V40Score": 6.6
+            },
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+              "V3Score": 5.4
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-40181",
+            "https://advisory.echohq.com/cve/CVE-2026-40181",
+            "https://github.com/advisories/GHSA-2j2x-hqr9-3h42",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/commit/d77f6b1",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-2j2x-hqr9-3h42",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-40181",
+            "https://www.cve.org/CVERecord?id=CVE-2026-40181"
+          ],
+          "PublishedDate": "2026-06-02T20:16:35.597Z",
+          "LastModifiedDate": "2026-08-04T22:17:14.34Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-137199",
+          "VendorIDs": [
+            "GHSA-ghv9-86vm-4v8m"
+          ],
+          "PkgID": "cross-spawn@7.0.6",
+          "PkgName": "cross-spawn",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/cross-spawn@7.0.6",
+            "UID": "3df5f34c24327c73"
+          },
+          "InstalledVersion": "7.0.6",
+          "FixedVersion": "7.1.0, 6.0.7",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-137199",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:1aeafa66e460989ae318d1e9744e6224e2a168c2c9b3f7dbeb75cfe39b852117",
+          "Title": "cross-spawn: cross-spawn: Command injection on Windows when spawning batch files",
+          "Description": "cross-spawn is a cross-platform solution for Node.js spawn and spawnSync. Prior to 6.0.7 and 7.1.0, Windows applications that pass untrusted arguments to commands routed through cmd.exe can be vulnerable because cross-spawn did not account for the second cmd.exe parse performed when a batch file outside node_modules/.bin forwards its arguments. A crafted argument could break out of its quotes and execute arbitrary commands through npm.cmd, globally installed package shims, or user batch files. Trailing dots or spaces could bypass batch-file detection. A percent-delimited variable in an argument could be expanded when an environment variable with the same name followed by a caret existed, and an exclamation-delimited variable could be expanded when delayed expansion was enabled in the registry. Other platforms and the intentionally unescaped options.shell mode are not affected. This issue is fixed in versions 6.0.7 and 7.1.0.",
+          "Severity": "CRITICAL",
+          "CweIDs": [
+            "CWE-78"
+          ],
+          "VendorSeverity": {
+            "ghsa": 4,
+            "redhat": 3
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+              "V40Score": 9.2
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 8.1
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-137199",
+            "https://advisory.echohq.com/cve/CVE-2026-137199",
+            "https://github.com/moxystudio/node-cross-spawn",
+            "https://github.com/moxystudio/node-cross-spawn/commit/1b71aa519a2e4f97d1f3ee27f0e2fc24ba17cf1a",
+            "https://github.com/moxystudio/node-cross-spawn/commit/244ffeaa8473de0080c93ebbf779bb953b94114b",
+            "https://github.com/moxystudio/node-cross-spawn/issues/171",
+            "https://github.com/moxystudio/node-cross-spawn/pull/191",
+            "https://github.com/moxystudio/node-cross-spawn/pull/192",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v6.0.7",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.0",
+            "https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-ghv9-86vm-4v8m",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-137199",
+            "https://www.cve.org/CVERecord?id=CVE-2026-137199"
+          ],
+          "PublishedDate": "2026-11-30T21:17:25.533Z",
+          "LastModifiedDate": "2026-12-01T20:18:49.763Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-137197",
+          "VendorIDs": [
+            "GHSA-w3gc-668g-rf8f"
+          ],
+          "PkgID": "cross-spawn@7.0.6",
+          "PkgName": "cross-spawn",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/cross-spawn@7.0.6",
+            "UID": "3df5f34c24327c73"
+          },
+          "InstalledVersion": "7.0.6",
+          "FixedVersion": "7.1.1, 6.0.8",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-137197",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:b49f96a70641a7173574efe7bb8a0f6b0e2ffde7a08806bcbeccc617922e65e8",
+          "Title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+          "Description": "cross-spawn is a cross-platform solution for Node.js spawn and spawnSync. Prior to 6.0.8 and 7.1.1, applications running on Windows that pass untrusted arguments can be vulnerable when a command sent through cmd.exe is not written as a plain program name or path. Commands containing quotes, command-name delimiters, trailing whitespace, or a child-specific PATHEXT could cause cross-spawn to miss that cmd.exe would resolve a batch file. The arguments were then escaped as though the target were a regular program, allowing command metacharacters in an argument to be interpreted by cmd.exe and execute arbitrary commands. Applications are affected only when they use one of these command forms and pass untrusted input as arguments. This issue is fixed in versions 6.0.8 and 7.1.1.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-78"
+          ],
+          "VendorSeverity": {
+            "ghsa": 3
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 8.1
+            }
+          },
+          "References": [
+            "https://advisory.echohq.com/cve/CVE-2026-137197",
+            "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+            "https://github.com/moxystudio/node-cross-spawn",
+            "https://github.com/moxystudio/node-cross-spawn/commit/4a15965b05415e9f817315206771b25558804b16",
+            "https://github.com/moxystudio/node-cross-spawn/commit/d0ead352a7380492cbb0f6548fa86f19448323c9",
+            "https://github.com/moxystudio/node-cross-spawn/pull/196",
+            "https://github.com/moxystudio/node-cross-spawn/pull/197",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v6.0.8",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.1",
+            "https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-137197"
+          ],
+          "PublishedDate": "2026-11-30T21:17:25.223Z",
+          "LastModifiedDate": "2026-12-01T14:18:13.147Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-137198",
+          "VendorIDs": [
+            "GHSA-m6qr-m48x-3xhh"
+          ],
+          "PkgID": "cross-spawn@7.0.6",
+          "PkgName": "cross-spawn",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/cross-spawn@7.0.6",
+            "UID": "3df5f34c24327c73"
+          },
+          "InstalledVersion": "7.0.6",
+          "FixedVersion": "7.1.0, 6.0.7",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-137198",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:18fdd2377a191c6389dabc47d7ea375141b9a77a29a0d3d60c4ef9051f6ad070",
+          "Title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+          "Description": "cross-spawn is a cross-platform solution for Node.js spawn and spawnSync. From 6.0.6 until 6.0.7 and from 7.0.4 until 7.1.0, Windows applications that pass untrusted arguments to commands routed through cmd.exe can be vulnerable because cross-spawn did not correctly double runs of backslashes before a double quote or at the end of an argument. Two or more backslashes could escape the argument's closing quote, allowing attacker-controlled text to become extra arguments or consume following arguments. The caller may not detect the injection when the target accepts the resulting arguments and exits successfully, while a target that rejects an unexpected argument can fail instead. The affected command class includes npm cmd-shims in node_modules/.bin. This can change a target program's operation, although it does not by itself execute a second command and does not affect other platforms. This issue is fixed in versions 6.0.7 and 7.1.0.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-88"
+          ],
+          "VendorSeverity": {
+            "ghsa": 3
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:H/VA:L/SC:N/SI:N/SA:N",
+              "V40Score": 8.3
+            }
+          },
+          "References": [
+            "https://github.com/moxystudio/node-cross-spawn",
+            "https://github.com/moxystudio/node-cross-spawn/commit/1b71aa519a2e4f97d1f3ee27f0e2fc24ba17cf1a",
+            "https://github.com/moxystudio/node-cross-spawn/commit/244ffeaa8473de0080c93ebbf779bb953b94114b",
+            "https://github.com/moxystudio/node-cross-spawn/issues/188",
+            "https://github.com/moxystudio/node-cross-spawn/pull/160",
+            "https://github.com/moxystudio/node-cross-spawn/pull/162",
+            "https://github.com/moxystudio/node-cross-spawn/pull/191",
+            "https://github.com/moxystudio/node-cross-spawn/pull/192",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v6.0.7",
+            "https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.0",
+            "https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-m6qr-m48x-3xhh",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-137198"
+          ],
+          "PublishedDate": "2026-11-30T21:17:25.383Z",
+          "LastModifiedDate": "2026-12-01T14:18:13.317Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-45820",
+          "VendorIDs": [
+            "GHSA-px8p-9vwx-vf98"
+          ],
+          "PkgID": "fflate@0.6.10",
+          "PkgName": "fflate",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/fflate@0.6.10",
+            "UID": "a201674a509ddc0"
+          },
+          "InstalledVersion": "0.6.10",
+          "FixedVersion": "0.4.9, 0.5.4, 0.6.11, 0.7.5, 0.8.3",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-45820",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:b0b4b9957bdd74b220062d7ecddf55a484fdef49cbd9ca7902c174dfc675e9ab",
+          "Title": "fflate: fflate: Denial of Service via crafted ZIP archives",
+          "Description": "fflate through 0.8.2 is vulnerable to denial of service via an infinite loop in unzipSync(). A crafted ZIP archive with a central directory entry declaring compressed_size=0xFFFFFFFF (ZIP64 sentinel) but missing the required ZIP64 extra field tag 0x0001 causes z64e() to loop indefinitely due to out-of-bounds reads returning undefined, which coerces to 0, keeping the loop condition permanently true.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-400",
+            "CWE-835"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "nvd": 3,
+            "redhat": 3
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N/E:U/S:N/AU:Y/R:U/V:D/RE:M/U:Amber",
+              "V3Score": 7.5,
+              "V40Score": 6.6
+            },
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "V3Score": 7.5
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "V3Score": 7.5
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-45820",
+            "https://github.com/101arrowz/fflate",
+            "https://github.com/101arrowz/fflate/blob/f7873560ad229c22c4b23b06c6a3806ffde77569/src/index.ts#L2714",
+            "https://github.com/101arrowz/fflate/commit/e6d5e6e1076892f72770ac732d83c81da9f3316e",
+            "https://github.com/101arrowz/fflate/releases/tag/v0.8.3",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-45820",
+            "https://www.cve.org/CVERecord?id=CVE-2026-45820",
+            "https://www.npmjs.com/package/fflate"
+          ],
+          "PublishedDate": "2026-07-22T08:16:23.28Z",
+          "LastModifiedDate": "2026-10-24T17:10:00.22Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-139998",
+          "VendorIDs": [
+            "GHSA-x8j4-g9rr-8j87"
+          ],
+          "PkgID": "react-router@6.30.3",
+          "PkgName": "react-router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "7.18.3, 8.3.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-139998",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:d5ba976a14a866b4f2e278540f9470570b81d2fa30ee1067e67d2a5933d20112",
+          "Title": "react-router: react-router: Denial of Service via regular expression route matching",
+          "Description": "React Router is a router for React. From 6.0.0 until 7.18.3 and 8.3.1, react Router's regular-expression-based route matching can perform excessive work when processing specially crafted long paths. Declarative, Data, Framework, unstable RSC Data, and unstable RSC Framework applications can consume excessive CPU in the browser or server, depending on where matching occurs, causing denial of service. This issue is fixed in versions 7.18.3 and 8.3.1.",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-400",
+            "CWE-1333"
+          ],
+          "VendorSeverity": {
+            "ghsa": 3,
+            "redhat": 3
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+              "V40Score": 8.7
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "V3Score": 7.5
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-139998",
+            "https://advisory.echohq.com/cve/CVE-2026-139998",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/blob/main/CHANGELOG.md#v831",
+            "https://github.com/remix-run/react-router/blob/v7/CHANGELOG.md#v7183",
+            "https://github.com/remix-run/react-router/commit/308d206e9afe75f8ac20f1028fe93491302bbf8c",
+            "https://github.com/remix-run/react-router/commit/6cc6f7a657e5808a510627ac6d9c0456ddeda9f0",
+            "https://github.com/remix-run/react-router/pull/15417",
+            "https://github.com/remix-run/react-router/pull/15423",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@7.18.3",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@8.3.1",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-x8j4-g9rr-8j87",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-139998",
+            "https://www.cve.org/CVERecord?id=CVE-2026-139998",
+            "https://www.tenable.com/cve/CVE-2026-139998"
+          ],
+          "PublishedDate": "2026-11-30T22:17:29.05Z",
+          "LastModifiedDate": "2026-12-04T15:47:41.367Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-139997",
+          "VendorIDs": [
+            "GHSA-7m2v-44vx-v55w"
+          ],
+          "PkgID": "react-router@6.30.3",
+          "PkgName": "react-router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "7.18.3, 8.3.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-139997",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:c03bf9e914f789acc49c3ff38d605d05b488d77a9e4e925fc1b9a17d0947702f",
+          "Title": "react-router: react-router: Open redirect vulnerability via unvalidated redirect destinations",
+          "Description": "React Router is a router for React. From 6.4.0 until 7.18.3 and 8.3.1, react Router loader responses and action responses can accept an attacker-controlled redirect destination without consistently rejecting an external navigation target. Applications that pass untrusted values to redirects in Data, Framework, unstable RSC Data, or unstable RSC Framework mode can send users to attacker-controlled websites, enabling phishing. This issue is fixed in versions 7.18.3 and 8.3.1.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-601"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+              "V40Score": 5.3
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N",
+              "V3Score": 4.3
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-139997",
+            "https://advisory.echohq.com/cve/CVE-2026-139997",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/blob/main/CHANGELOG.md#v831",
+            "https://github.com/remix-run/react-router/blob/v7/CHANGELOG.md#v7183",
+            "https://github.com/remix-run/react-router/commit/2e0bf721591e218611841242ad4077111663f7f5",
+            "https://github.com/remix-run/react-router/commit/38af67f5cada15f0f540c597929a1b08022b46a5",
+            "https://github.com/remix-run/react-router/pull/15445",
+            "https://github.com/remix-run/react-router/pull/15446",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@7.18.3",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@8.3.1",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-7m2v-44vx-v55w",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-139997",
+            "https://www.cve.org/CVERecord?id=CVE-2026-139997"
+          ],
+          "PublishedDate": "2026-11-30T22:17:28.877Z",
+          "LastModifiedDate": "2026-12-04T15:47:41.367Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-40181",
+          "VendorIDs": [
+            "GHSA-2j2x-hqr9-3h42"
+          ],
+          "PkgID": "react-router@6.30.3",
+          "PkgName": "react-router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "7.14.1, 6.30.4",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-40181",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:a13d845b5ad872f9e0f889921784e537b1fba03f75d7997110f41e725e0794f0",
+          "Title": "react-router: React Router: Open redirect vulnerability via specially crafted URLs",
+          "Description": "React Router is a router for React. In versions 7.0.0 through 7.14.0 and 6.7.0 through 6.30.3, certain URLs passed to the redirect function can trigger an open redirect to an external domain due to path values starting with // being reinterpreted as protocol-relative URLs. The level of impact depends on the validation done by the application prior to returning the redirect. This does not impact applications using Declarative Mode (\u003cBrowserRouter\u003e). This is patched in versions 7.14.1 and 6.30.4.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-601"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "nvd": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N/E:U",
+              "V40Score": 6.6
+            },
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+              "V3Score": 5.4
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-40181",
+            "https://advisory.echohq.com/cve/CVE-2026-40181",
+            "https://github.com/advisories/GHSA-2j2x-hqr9-3h42",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/commit/d77f6b1",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-2j2x-hqr9-3h42",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-40181",
+            "https://www.cve.org/CVERecord?id=CVE-2026-40181"
+          ],
+          "PublishedDate": "2026-06-02T20:16:35.597Z",
+          "LastModifiedDate": "2026-08-04T22:17:14.34Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-53666",
+          "VendorIDs": [
+            "GHSA-337j-9hxr-rhxg"
+          ],
+          "PkgID": "react-router@6.30.3",
+          "PkgName": "react-router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "7.18.0",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-53666",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:ad9147beb0214c9088c7ad5a10139aa5b2b0d467c9b236565964462feb02bd58",
+          "Title": "react-router: React Router: Information disclosure via client-side constructor execution",
+          "Description": "React Router is a router for React. In versions 6.4.0 through 7.17.0, if application code was written in a way that allows attacker-supplied input to overwrite certain aspects of errors caught by the SSR process, then it was possible for an attacker to trigger unexpected constructor execution on the client, which would in turn trigger an outbound network request. This is only possible with very specific (and unlikely) application-layer code. Note that this does not impact an application if it is using Declarative Mode. It only impacts Framework Mode and Data Mode applications that perform manual SSR/hydration. This issue has been fixed in version 7.18.0.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-470"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "V3Score": 6.1
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-53666",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/blob/main/CHANGELOG.md#v7180",
+            "https://github.com/remix-run/react-router/commit/9d22943fd46c8ae4b08236425fa3549e10e9ad1a",
+            "https://github.com/remix-run/react-router/pull/15175",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@7.18.0",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-337j-9hxr-rhxg",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-53666",
+            "https://www.cve.org/CVERecord?id=CVE-2026-53666"
+          ],
+          "PublishedDate": "2026-07-27T22:17:30.937Z",
+          "LastModifiedDate": "2026-10-24T13:10:00.147Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-53669",
+          "VendorIDs": [
+            "GHSA-wrjc-x8rr-h8h6"
+          ],
+          "PkgID": "react-router@6.30.3",
+          "PkgName": "react-router",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router@6.30.3",
+            "UID": "bd0aeedea5d7ab38"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "7.18.0",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-53669",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:5e61ca895cb1eb92b2f3b94abdf47d160d836e7dcc377aec29502ebe43fc8356",
+          "Title": "react-router: React Router: Open Redirect vulnerability via backslashes in navigation components",
+          "Description": "React Router is a router for React. Versions 6.0.0 through 7.17.0 are vulnerable to Open Redirtect through use of backslashes in \u003cLink\u003e and useNavigate. This issue is a follow up to CVE-2025-68470 and has been fixed in version 7.18.0.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-601"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "nvd": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:L/VA:N/SC:L/SI:L/SA:N",
+              "V40Score": 5.1
+            },
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "V3Score": 6.1
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+              "V3Score": 5.4
+            }
+          },
+          "References": [
+            "http://github.com/remix-run/react-router/pull/15176",
+            "https://access.redhat.com/security/cve/CVE-2026-53669",
+            "https://advisory.echohq.com/cve/CVE-2026-53669",
+            "https://github.com/advisories/GHSA-wrjc-x8rr-h8h6",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/blob/main/CHANGELOG.md#v7180",
+            "https://github.com/remix-run/react-router/pull/15176",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@7.18.0",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-wrjc-x8rr-h8h6",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-53669",
+            "https://www.cve.org/CVERecord?id=CVE-2026-53669"
+          ],
+          "PublishedDate": "2026-07-27T22:17:31.377Z",
+          "LastModifiedDate": "2026-10-24T13:10:00.147Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-53668",
+          "VendorIDs": [
+            "GHSA-jjmj-jmhj-qwj2"
+          ],
+          "PkgID": "react-router-dom@6.30.3",
+          "PkgName": "react-router-dom",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/react-router-dom@6.30.3",
+            "UID": "ebac56556b4a4d14"
+          },
+          "InstalledVersion": "6.30.3",
+          "FixedVersion": "6.30.6",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-53668",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:82e3b99daa7173f2cdf3ec65fc12355a6ef20cd499b21cc613d063fd11c10b59",
+          "Title": "react-router: react-router-dom: React Router: Cross-Site Scripting (XSS) via open redirects",
+          "Description": "React Router is a router for React. In versions 6.30.2 through 6.30.4 and 7.9.6 through 7.12.0, applications that allow open redirects are vulnerable to XSS. An attacker could craft a malicious link that redirects users to an unexpected external site or that exploits an XSS vector.This issue has been fixed in version 7.13.0.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-79",
+            "CWE-601"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:L/A:N",
+              "V3Score": 6.9
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:L/A:N",
+              "V3Score": 6.9
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-53668",
+            "https://github.com/remix-run/react-router",
+            "https://github.com/remix-run/react-router/blob/main/CHANGELOG.md#v7180",
+            "https://github.com/remix-run/react-router/blob/v6/CHANGELOG.md#v6306",
+            "https://github.com/remix-run/react-router/commit/3a5b5ad0e5cf9918c646509563f5c41a89226ff3",
+            "https://github.com/remix-run/react-router/pull/14718",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@6.30.6",
+            "https://github.com/remix-run/react-router/releases/tag/react-router@7.18.0",
+            "https://github.com/remix-run/react-router/security/advisories/GHSA-jjmj-jmhj-qwj2",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-53668",
+            "https://www.cve.org/CVERecord?id=CVE-2026-53668"
+          ],
+          "PublishedDate": "2026-07-27T22:17:31.237Z",
+          "LastModifiedDate": "2026-10-24T13:10:00.147Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-41907",
+          "VendorIDs": [
+            "GHSA-w5hq-g745-h8pq"
+          ],
+          "PkgID": "uuid@9.0.1",
+          "PkgName": "uuid",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/uuid@9.0.1",
+            "UID": "efa39a49b15482c3"
+          },
+          "InstalledVersion": "9.0.1",
+          "FixedVersion": "11.1.1, 12.0.1, 13.0.1",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-41907",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Fingerprint": "sha256:8607508e4c81e6db889f32c0a1cd8f2b87579aa3161dd8290c15ced371893e2e",
+          "Title": "uuid: uuid: Out-of-bounds write vulnerability impacts data integrity and confidentiality",
+          "Description": "uuid is for the creation of RFC9562 (formerly RFC4122) UUIDs. Prior to 14.0.0, v3, v5, and v6 accept external output buffers but do not reject out-of-range writes (small buf or large offset). This allows silent partial writes into caller-provided buffers. This vulnerability is fixed in 14.0.0.",
+          "Severity": "MEDIUM",
+          "CweIDs": [
+            "CWE-787",
+            "CWE-823"
+          ],
+          "VendorSeverity": {
+            "ghsa": 2,
+            "nvd": 3,
+            "redhat": 2
+          },
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+              "V40Vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+              "V3Score": 7.5,
+              "V40Score": 6.3
+            },
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+              "V3Score": 7.5
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:L",
+              "V3Score": 4.8
+            }
+          },
+          "References": [
+            "https://access.redhat.com/security/cve/CVE-2026-41907",
+            "https://advisory.echohq.com/cve/CVE-2026-41907",
+            "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+            "https://github.com/uuidjs/uuid",
+            "https://github.com/uuidjs/uuid/commit/32389c887c9e75f90442ee4cc95bbab0c4e8346e",
+            "https://github.com/uuidjs/uuid/commit/3d2c5b0342f0fcb52a5ac681c3d47c13e7444b34",
+            "https://github.com/uuidjs/uuid/commit/3d61d6ac1f782cf6b1dd8661c60f11722cd49a0d",
+            "https://github.com/uuidjs/uuid/commit/9d27ddf7046ce496ef39569ff84d948eeff9cb2a",
+            "https://github.com/uuidjs/uuid/releases/tag/v11.1.1",
+            "https://github.com/uuidjs/uuid/releases/tag/v12.0.1",
+            "https://github.com/uuidjs/uuid/releases/tag/v13.0.1",
+            "https://github.com/uuidjs/uuid/releases/tag/v14.0.0",
+            "https://github.com/uuidjs/uuid/security/advisories/GHSA-w5hq-g745-h8pq",
+            "https://nvd.nist.gov/vuln/detail/CVE-2026-41907",
+            "https://www.cve.org/CVERecord?id=CVE-2026-41907"
+          ],
+          "PublishedDate": "2026-04-24T19:17:14.49Z",
+          "LastModifiedDate": "2026-10-26T21:10:00.17Z"
+        }
+      ]
+    }
+  ]
+}

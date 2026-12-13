@@ -1,0 +1,41 @@
+# Semgrep configuration for Nadoo (backend + frontend).
+#
+# Run a scan with:
+#   pwsh -File scripts/semgrep-scan.ps1
+#
+# Registry rulesets are passed as --config flags by the scan script (and by CI),
+# so this file only pins project-wide settings and local suppressions.
+
+# Paths that are never analysed (also mirrored in .semgrepignore).
+paths:
+  exclude:
+    - node_modules
+    - frontend/node_modules
+    - frontend/dist
+    - frontend/.scannerwork
+    - backend/target
+    - backend/.sonar
+    - android/app/build
+    - android/.gradle
+    - ios/App/Pods
+    - ios/App/build
+
+# Local rules that encode project-specific invariants.
+rules:
+  - id: nadoo-hardcoded-api-base-url
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Hardcoded backend host in frontend code. Use import.meta.env.VITE_API_BASE_URL
+      (or the runtime capacitor config) so staging/production URLs are not baked
+      into the bundle.
+    patterns:
+      - pattern-regex: "https?://(?!127\\.0\\.0\\.1|localhost)[a-zA-Z0-9.-]+(:[0-9]+)?/api"
+      - pattern-not-regex: "\\$\\{[^}]*\\}"
+    paths:
+      include:
+        - frontend/src/**
+    metadata:
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+      owasp: "A05:2021 - Security Misconfiguration"

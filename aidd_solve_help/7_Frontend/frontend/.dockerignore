@@ -5,6 +5,8 @@ android
 .gradle
 build
 .git
+.scannerwork
+.sonar
 .idea
 *.log
 .env
