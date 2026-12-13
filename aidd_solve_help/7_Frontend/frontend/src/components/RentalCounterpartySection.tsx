@@ -73,6 +73,7 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
   }
   const p = profile ?? fallbackProfile
   const name = profile ? profileFullName(profile) : roleLabel
+  const legalFio = (iAmLandlord ? deal.tenant_legal_fio : deal.landlord_legal_fio)?.trim() || ''
 
   const openChat = async () => {
     if (!listingId) return
@@ -107,6 +108,12 @@ export function RentalCounterpartySection({ deal, meId, listingId: listingIdProp
           <div className="mt-1">
             <ProfileRatingInline avg={p.rating_avg} count={p.rating_count} />
           </div>
+          {legalFio ? (
+            <p className="text-[11px] text-on-surface mt-1.5 leading-snug">
+              <span className="text-on-surface-variant">{t('rental.legalFioLabel')}: </span>
+              <span className="font-semibold">{legalFio}</span>
+            </p>
+          ) : null}
           <p className="text-[10px] text-secondary mt-1 font-semibold">{t('profile.tapForReviews')}</p>
         </div>
         <Icon name="chevron_right" size={20} className="text-on-surface-variant/50 shrink-0" />

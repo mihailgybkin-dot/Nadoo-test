@@ -267,6 +267,13 @@ h1, h2, h3, h4, h5, h6, .headline {
   justify-content: center;
   animation: nadoo-welcome-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.nadoo-welcome__icon {
+  width: clamp(7.5rem, 32vw, 10rem);
+  height: clamp(7.5rem, 32vw, 10rem);
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 12px 28px rgba(0, 236, 236, 0.22));
+}
 .nadoo-welcome__plus {
   font-size: clamp(3.75rem, 16vw, 5.5rem);
   font-weight: 900;

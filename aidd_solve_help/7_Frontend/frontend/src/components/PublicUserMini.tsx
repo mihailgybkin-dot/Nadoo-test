@@ -118,11 +118,13 @@ export function PublicUserAvatar({ profile, userId }: { profile: UserProfile; us
   )
 }
 
-/** Полное имя для строки списка (если есть имя/фамилия — показываем их). */
+/** Публичное имя: никнейм / display_name, не паспортные ФИО. */
 export function profileFullName(p: UserProfile): string {
+  const dn = (p.display_name ?? '').trim()
+  if (dn) return dn
   const fn = (p.first_name ?? '').trim()
   const ln = (p.last_name ?? '').trim()
   const combined = `${fn} ${ln}`.trim()
   if (combined) return combined
-  return (p.display_name ?? '').trim() || i18n.t('task.executorFallback')
+  return i18n.t('task.executorFallback')
 }

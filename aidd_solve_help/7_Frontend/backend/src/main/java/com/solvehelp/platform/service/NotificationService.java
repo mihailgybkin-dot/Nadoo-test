@@ -125,6 +125,40 @@ public class NotificationService {
         return persist(n);
     }
 
+    /**
+     * Обращение в поддержку / сообщение в support-треде — только ADMIN, в инбокс админки
+     * (не как обычный «чат с другом»). Не шлём chat_message обычным аккаунтам.
+     */
+    @Transactional
+    public void notifyAdminsSupportAppeal(UUID incidentId, UUID chatId, UUID fromUserId,
+                                          String senderName, String messagePreview) {
+        String preview = messagePreview != null ? messagePreview.trim() : "Обращение в поддержку";
+        if (preview.length() > 140) {
+            preview = preview.substring(0, 137) + "...";
+        }
+        String name = senderName != null && !senderName.isBlank() ? senderName : "Пользователь";
+        String path = incidentId != null
+                ? "/app/admin/inbox/" + incidentId
+                : "/app/admin/inbox";
+        String payload = incidentId != null
+                ? String.format("{\"incident_id\":\"%s\",\"chat_id\":\"%s\",\"path\":\"%s\"}",
+                incidentId, chatId != null ? chatId : "", path)
+                : String.format("{\"chat_id\":\"%s\",\"path\":\"%s\"}",
+                chatId != null ? chatId : "", path);
+        for (User admin : userRepository.findByRole("ADMIN")) {
+            if (fromUserId != null && admin.getId().equals(fromUserId)) {
+                continue;
+            }
+            persist(AppNotification.builder()
+                    .userId(admin.getId())
+                    .type("support_appeal")
+                    .title("Обращение в поддержку")
+                    .body(name + ": " + preview)
+                    .payloadJson(payload)
+                    .build());
+        }
+    }
+
     /** Ошибка у пользователя — уведомление всем ADMIN (для журнала в админке). */
     @Transactional
     public void notifyAdminsClientError(UUID reportId, String messagePreview, UUID fromUserId) {

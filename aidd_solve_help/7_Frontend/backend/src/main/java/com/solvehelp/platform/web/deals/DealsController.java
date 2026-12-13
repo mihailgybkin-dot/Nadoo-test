@@ -1,10 +1,12 @@
 package com.solvehelp.platform.web.deals;
 
 import com.solvehelp.platform.domain.Deal;
+import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.DealReviewService;
 import com.solvehelp.platform.service.DealsService;
 import com.solvehelp.platform.service.DisciplineService;
 import com.solvehelp.platform.service.EscrowPaymentService;
+import com.solvehelp.platform.web.user.UserDisplayName;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -15,8 +17,10 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -24,11 +28,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DealsController {
 
+    private static final Set<String> LEGAL_FIO_DEAL_STATUSES = Set.of(
+            "active", "return_requested", "disputed", "completed");
+
     private final DealsService dealsService;
     private final DealReviewService dealReviewService;
     private final EscrowPaymentService escrowPaymentService;
     private final com.solvehelp.platform.service.RentalCardPaymentService rentalCardPaymentService;
     private final com.solvehelp.platform.service.HandoverActEmailService handoverActEmailService;
+    private final UserRepository userRepository;
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(@AuthenticationPrincipal UUID userId,
@@ -859,8 +867,39 @@ public class DealsController {
         m.put("meetup_extra_docs_accepted", d.isMeetupExtraDocsAccepted());
         m.put("hidden_from_landlord_list", d.isHiddenFromLandlordList());
         m.put("hidden_from_tenant_list", d.isHiddenFromTenantList());
+        putLegalFioForActivatedRental(d, viewerId, m);
         dealReviewService.appendReviewFields(d, viewerId, m);
         return m;
+    }
+
+    /**
+     * После активации аренды стороны видят паспортные ФИО друг друга (без серии/номера —
+     * серия и номер только в PDF акта).
+     */
+    private void putLegalFioForActivatedRental(Deal d, UUID viewerId, Map<String, Object> m) {
+        if (d == null || viewerId == null || !"rental".equalsIgnoreCase(d.getDealType())) {
+            return;
+        }
+        String st = d.getStatus() != null ? d.getStatus().trim().toLowerCase(Locale.ROOT) : "";
+        if (!LEGAL_FIO_DEAL_STATUSES.contains(st)) {
+            return;
+        }
+        boolean party = viewerId.equals(d.getLandlordId()) || viewerId.equals(d.getTenantId());
+        if (!party) {
+            return;
+        }
+        if (d.getLandlordId() != null) {
+            userRepository.findById(d.getLandlordId())
+                    .map(UserDisplayName::legalFio)
+                    .filter(s -> !s.isBlank())
+                    .ifPresent(fio -> m.put("landlord_legal_fio", fio));
+        }
+        if (d.getTenantId() != null) {
+            userRepository.findById(d.getTenantId())
+                    .map(UserDisplayName::legalFio)
+                    .filter(s -> !s.isBlank())
+                    .ifPresent(fio -> m.put("tenant_legal_fio", fio));
+        }
     }
 
     private static String clientIp(HttpServletRequest request) {

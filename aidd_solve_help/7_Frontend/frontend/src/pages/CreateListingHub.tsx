@@ -6,7 +6,7 @@ type HubCard = {
   to: string
   titleKey: string
   subtitleKey: string
-  icon: string
+  imgSrc: string
   tone: 'primary' | 'secondary' | 'tertiary'
   glow: 'cyan' | 'purple' | 'pink'
   badgeKey?: string
@@ -17,7 +17,7 @@ const CARDS: HubCard[] = [
     to: '/app/listings/task/create',
     titleKey: 'createHub.taskTitle',
     subtitleKey: 'createHub.taskSubtitle',
-    icon: 'assignment_add',
+    imgSrc: '/icons/nav-tasks.png',
     tone: 'primary',
     glow: 'purple',
   },
@@ -25,7 +25,7 @@ const CARDS: HubCard[] = [
     to: '/app/listings/rental/create',
     titleKey: 'createHub.rentalTitle',
     subtitleKey: 'createHub.rentalSubtitle',
-    icon: 'shopping_basket',
+    imgSrc: '/icons/nav-rentals.png',
     tone: 'secondary',
     glow: 'cyan',
   },
@@ -33,27 +33,24 @@ const CARDS: HubCard[] = [
     to: '/app/family',
     titleKey: 'createHub.familyTitle',
     subtitleKey: 'createHub.familySubtitle',
-    icon: 'supervisor_account',
+    imgSrc: '/icons/nav-family.png',
     tone: 'tertiary',
     glow: 'pink',
   },
 ]
 
-const TONE_CLASSES: Record<HubCard['tone'], { iconWrap: string; iconText: string; titleHover: string; chip: string }> = {
+const TONE_CLASSES: Record<HubCard['tone'], { iconText: string; titleHover: string; chip: string }> = {
   primary: {
-    iconWrap: 'bg-primary/20',
     iconText: 'text-primary',
     titleHover: 'group-hover:text-primary',
     chip: 'text-primary',
   },
   secondary: {
-    iconWrap: 'bg-secondary/20',
     iconText: 'text-secondary',
     titleHover: 'group-hover:text-secondary',
     chip: 'text-secondary',
   },
   tertiary: {
-    iconWrap: 'bg-tertiary/20',
     iconText: 'text-tertiary',
     titleHover: 'group-hover:text-tertiary',
     chip: 'text-tertiary',
@@ -81,9 +78,14 @@ export default function CreateListingHub() {
               to={card.to}
               className={`glass-panel ${GLOW_CLASS[card.glow]} rounded-card p-5 flex flex-col items-start gap-3 relative overflow-hidden group min-h-[120px] hover:bg-white/[0.05] transition-colors`}
             >
-              <div className={`p-3 rounded-inner flex items-center justify-center backdrop-blur-md ${tone.iconWrap}`}>
-                <Icon name={card.icon} size={24} filled className={tone.iconText} />
-              </div>
+              <img
+                src={card.imgSrc}
+                alt=""
+                width={48}
+                height={48}
+                className="w-12 h-12 object-contain shrink-0"
+                draggable={false}
+              />
               <div className="flex flex-col gap-1 relative z-10">
                 <h3 className={`headline text-xl font-extrabold text-on-surface tracking-tight transition-colors ${tone.titleHover}`}>
                   {t(card.titleKey)}

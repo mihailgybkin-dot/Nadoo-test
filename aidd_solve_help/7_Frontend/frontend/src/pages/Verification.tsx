@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
+import { RussianDateOfBirth } from '../components/RussianDateOfBirth'
 import { findLegalDoc, legalDocViewPath, navigationReturnTo } from '../lib/legalDocs'
 import {
   normalizeVerificationUpload,
@@ -56,8 +57,11 @@ export default function Verification() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [step, setStep] = useState(0)
   const [files, setFiles] = useState<File[]>([])
+  const [nickname, setNickname] = useState('')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
+  const [middleName, setMiddleName] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
   const [email, setEmail] = useState('')
   const [emailCode, setEmailCode] = useState('')
   const [devCodeHint, setDevCodeHint] = useState('')
@@ -76,7 +80,9 @@ export default function Verification() {
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const [filePreviewUrls, setFilePreviewUrls] = useState<(string | null)[]>([])
 
-  const hasFio = Boolean(firstName.trim() && lastName.trim())
+  const hasFio = Boolean(
+    nickname.trim() && firstName.trim() && lastName.trim() && middleName.trim() && dateOfBirth.trim(),
+  )
 
   const steps = useMemo(
     () => STEP_KEYS.map((key) => t(`verification.steps.${key}`)),
@@ -139,6 +145,10 @@ export default function Verification() {
         email?: string
         first_name?: string
         last_name?: string
+        middle_name?: string
+        nickname?: string
+        display_name?: string
+        date_of_birth?: string | null
         listings_remaining_this_month?: number
         vk_linked?: boolean
         email_verified?: boolean
@@ -149,9 +159,19 @@ export default function Verification() {
     setListingsRemaining(u?.listings_remaining_this_month)
     setVkLinked(Boolean(u?.vk_linked))
     if (u?.email) setEmail(u.email)
+    if (u?.nickname?.trim()) setNickname(u.nickname.trim())
+    else if (u?.display_name?.trim()) setNickname(u.display_name.trim())
     if (u?.first_name) setFirstName(u.first_name)
     if (u?.last_name) setLastName(u.last_name)
-    const fioOk = Boolean(u?.first_name?.trim() && u?.last_name?.trim())
+    if (u?.middle_name) setMiddleName(u.middle_name)
+    if (u?.date_of_birth) setDateOfBirth(u.date_of_birth.slice(0, 10))
+    const fioOk = Boolean(
+      (u?.nickname?.trim() || u?.display_name?.trim()) &&
+        u?.first_name?.trim() &&
+        u?.last_name?.trim() &&
+        u?.middle_name?.trim() &&
+        u?.date_of_birth?.trim(),
+    )
     const p = await api.get<VerificationProgress>('/v1/verification/status').catch(() => null)
     setProgress(p)
     if (!opts?.keepStep) {
@@ -220,8 +240,13 @@ export default function Verification() {
   }
 
   const saveFio = async () => {
-    if (!firstName.trim() || !lastName.trim()) {
+    if (!nickname.trim() || !firstName.trim() || !lastName.trim() || !middleName.trim()) {
       setMessage(t('verification.msg.fioRequired'))
+      setSuccess(false)
+      return
+    }
+    if (!dateOfBirth.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth.trim())) {
+      setMessage(t('verification.msg.dobRequired'))
       setSuccess(false)
       return
     }
@@ -229,8 +254,11 @@ export default function Verification() {
     setMessage('')
     try {
       await api.patch('/v1/users/me', {
+        nickname: nickname.trim(),
         first_name: firstName.trim(),
         last_name: lastName.trim(),
+        middle_name: middleName.trim(),
+        date_of_birth: dateOfBirth.trim(),
       })
       setMessage(t('verification.msg.fioSaved'))
       setSuccess(true)
@@ -390,6 +418,18 @@ export default function Verification() {
   return (
     <div className="px-5 pt-4 pb-6 max-w-md mx-auto space-y-md">
       <div>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) navigate(-1)
+            else navigate('/app')
+          }}
+          className="inline-flex items-center gap-1 text-sm text-on-surface-variant hover:text-on-surface mb-2"
+          aria-label={t('verification.backAria')}
+        >
+          <Icon name="arrow_back" size={18} />
+          <span>{t('verification.back')}</span>
+        </button>
         <h1 className="headline text-2xl font-extrabold text-on-surface">{t('verification.title')}</h1>
         <p className="text-xs text-on-surface-variant mt-1">
           {t('verification.levelOf', { level: userLevel })} ·{' '}
@@ -400,9 +440,7 @@ export default function Verification() {
           )}
         </p>
         {userLevel < 2 && (
-          <p className="text-xs text-on-surface-variant mt-2">
-            {vkLinked ? t('verification.vkHint') : t('verification.stepsHint')}
-          </p>
+          <p className="text-xs text-on-surface-variant mt-2">{t('verification.stepsHint')}</p>
         )}
       </div>
 
@@ -454,9 +492,19 @@ export default function Verification() {
 
       {step === 0 && userLevel < 2 && (
         <div className="glass-panel rounded-xl p-md space-y-3">
-          <p className="text-sm text-on-surface-variant">
-            {vkLinked ? t('verification.fioVkHint') : t('verification.fioHint')}
-          </p>
+          <p className="text-sm text-on-surface-variant">{t('verification.fioHint')}</p>
+          <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="ver-nick">
+            {t('verification.nickname')} <span className="text-red-400">{t('verification.required')}</span>
+          </label>
+          <input
+            id="ver-nick"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder={t('verification.nicknamePlaceholder')}
+            maxLength={80}
+            className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
+          />
+          <p className="text-[10px] text-on-surface-variant -mt-1">{t('verification.nicknameHint')}</p>
           <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="ver-last">
             {t('verification.lastName')} <span className="text-red-400">{t('verification.required')}</span>
           </label>
@@ -477,10 +525,32 @@ export default function Verification() {
             placeholder={t('verification.firstNamePlaceholder')}
             className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
           />
+          <label className="block text-xs font-semibold text-on-surface-variant" htmlFor="ver-middle">
+            {t('verification.middleName')} <span className="text-red-400">{t('verification.required')}</span>
+          </label>
+          <input
+            id="ver-middle"
+            value={middleName}
+            onChange={(e) => setMiddleName(e.target.value)}
+            placeholder={t('verification.middleNamePlaceholder')}
+            className="w-full bg-surface-container-highest border border-white/10 rounded-lg px-3 py-3 text-sm"
+          />
+          <label className="block text-xs font-semibold text-on-surface-variant">
+            {t('verification.dateOfBirth')} <span className="text-red-400">{t('verification.required')}</span>
+          </label>
+          <RussianDateOfBirth value={dateOfBirth} onChange={setDateOfBirth} required />
+          <p className="text-[10px] text-on-surface-variant">{t('verification.dobHint')}</p>
           <GradientButton
             variant="cta"
             fullWidth
-            disabled={!firstName.trim() || !lastName.trim() || loading}
+            disabled={
+              !nickname.trim() ||
+              !firstName.trim() ||
+              !lastName.trim() ||
+              !middleName.trim() ||
+              !dateOfBirth.trim() ||
+              loading
+            }
             type="button"
             onClick={() => void saveFio()}
           >

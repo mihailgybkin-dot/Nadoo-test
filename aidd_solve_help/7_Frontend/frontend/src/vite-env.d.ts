@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_MAILRU_COUNTER_ID: string
   readonly VITE_2GIS_STYLE_ID: string
   readonly VITE_2GIS_REMOTE_STYLE_ID: string
+  readonly VITE_2GIS_REMOTE_STYLE_ID_LIGHT: string
+  readonly VITE_2GIS_REMOTE_STYLE_ID_LIGHT: string
   readonly VITE_VKID_APP_ID: string
   readonly VITE_VKID_REDIRECT_URL: string
 }

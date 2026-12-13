@@ -1,6 +1,7 @@
 package com.solvehelp.platform.web.admin;
 
 import com.solvehelp.platform.service.AdminListingsService;
+import com.solvehelp.platform.service.ListingsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class AdminListingsController {
 
     private final AdminListingsService adminListingsService;
+    private final ListingsService listingsService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
@@ -111,5 +113,12 @@ public class AdminListingsController {
         return adminListingsService.hideTask(adminId, id, reason)
                 ? ResponseEntity.ok(Map.of("ok", true))
                 : ResponseEntity.badRequest().body(Map.of("error", "hide_failed"));
+    }
+
+    /** Пересчитать lat/lon аренд по тексту address (номер дома → 2GIS). */
+    @PostMapping("/repair-rental-coords")
+    public ResponseEntity<Map<String, Object>> repairRentalCoords() {
+        int updated = listingsService.repairRentalCoordinatesFromAddress();
+        return ResponseEntity.ok(Map.of("ok", true, "updated", updated));
     }
 }

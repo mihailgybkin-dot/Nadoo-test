@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <changeSet id="094-users-nickname" author="platform">
+        <addColumn tableName="users">
+            <column name="nickname" type="varchar(80)"/>
+        </addColumn>
+        <sql>
+            UPDATE users
+            SET nickname = NULLIF(TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))), '')
+            WHERE nickname IS NULL
+              AND (first_name IS NOT NULL OR last_name IS NOT NULL)
+        </sql>
+    </changeSet>
+</databaseChangeLog>

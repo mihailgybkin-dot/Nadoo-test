@@ -54,6 +54,9 @@ public class ChatService {
     public static final String ROLE_SYSTEM = "system";
     public static final String SUPPORT_SUMMON_MESSAGE =
             "Поддержка Nadoo подключится в этом чате. Пишите сюда. В крайних случаях: nadoohelp@mail.ru";
+    /** Первое сообщение в личном чате поддержки (вне сделки). */
+    public static final String SUPPORT_WELCOME_MESSAGE =
+            "Здравствуйте, напишите пожалуйста Ваш вопрос.";
 
     private final DealChatRepository dealChatRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -345,13 +348,37 @@ public class ChatService {
 
     @Transactional
     public Optional<DealChat> getOrCreateSupportChat(UUID userId) {
-        if (userId == null || !canUseChat(userId)) {
+        // Личная поддержка вне сделки — любому авторизованному (без порога deal-chat).
+        if (userId == null) {
             return Optional.empty();
         }
         return dealChatRepository.findBySupportRequesterId(userId)
                 .or(() -> Optional.of(dealChatRepository.save(DealChat.builder()
                         .supportRequesterId(userId)
+                        .supportNeeded(true)
+                        .supportJoinedAt(Instant.now())
                         .build())));
+    }
+
+    /** Пометить личный support-чат как ожидающий ответа специалиста. */
+    @Transactional
+    public void markSupportNeeded(UUID chatId) {
+        DealChat chat = dealChatRepository.findById(chatId).orElse(null);
+        if (chat == null) return;
+        chat.setSupportNeeded(true);
+        if (chat.getSupportJoinedAt() == null) {
+            chat.setSupportJoinedAt(Instant.now());
+        }
+        dealChatRepository.save(chat);
+    }
+
+    public void alertAdminsAboutSupport(UUID chatId, UUID fromUserId, String preview) {
+        notifyAdminsAboutSupport(chatId, fromUserId, preview);
+    }
+
+    public boolean chatHasMessages(UUID chatId) {
+        if (chatId == null) return false;
+        return !chatMessageRepository.findByChatIdOrderBySentAtAsc(chatId).isEmpty();
     }
 
     /**
@@ -496,10 +523,12 @@ public class ChatService {
 
     private void notifyAdminsAboutSupport(UUID chatId, UUID fromUserId, String preview) {
         String name = userRepository.findById(fromUserId).map(ChatService::displayName).orElse("Пользователь");
-        for (User admin : userRepository.findByRole("ADMIN")) {
-            if (admin.getId().equals(fromUserId)) continue;
-            notificationService.notifyNewChatMessage(admin.getId(), chatId, name, preview);
-        }
+        UUID incidentId = supportIncidentRepository
+                .findFirstByChatIdAndStatusInOrderByCreatedAtDesc(chatId,
+                        List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS))
+                .map(SupportIncident::getId)
+                .orElse(null);
+        notificationService.notifyAdminsSupportAppeal(incidentId, chatId, fromUserId, name, preview);
     }
 
     public List<ChatMessage> getMessages(UUID chatId, UUID userId) {
@@ -739,6 +768,9 @@ public class ChatService {
                     && c.getFamilyParentId() == null) {
                 if (!userId.equals(c.getSupportRequesterId())) {
                     peerId = c.getSupportRequesterId();
+                } else {
+                    m.put("peer_display_name", "Поддержка Nadoo");
+                    m.put("peer_avatar_url", "");
                 }
             } else if (c.getTaskListingId() != null && c.getResponderId() != null) {
                 TaskListing t = taskListingRepository.findById(c.getTaskListingId()).orElse(null);

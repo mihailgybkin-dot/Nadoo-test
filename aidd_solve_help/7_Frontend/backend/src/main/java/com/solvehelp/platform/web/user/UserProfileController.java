@@ -42,13 +42,14 @@ public class UserProfileController {
     }
 
     private Map<String, Object> toPublicProfile(User u) {
-        String fn = u.getFirstName() != null ? u.getFirstName().trim() : "";
-        String ln = u.getLastName() != null ? u.getLastName().trim() : "";
+        // Публично — только ник; паспортные ФИО отдаём контрагенту через сделку после активации.
+        String display = UserDisplayName.from(u);
         Map<String, Object> m = new HashMap<>();
         m.put("id", u.getId().toString());
-        m.put("first_name", fn);
-        m.put("last_name", ln);
-        m.put("display_name", UserDisplayName.from(u));
+        m.put("first_name", "");
+        m.put("last_name", "");
+        m.put("display_name", display);
+        m.put("nickname", u.getNickname() != null ? u.getNickname().trim() : "");
         m.put("verification_status", u.getVerificationStatus() != null ? u.getVerificationStatus() : "not_verified");
         if (u.getRatingAvg() != null) {
             m.put("rating_avg", u.getRatingAvg().doubleValue());

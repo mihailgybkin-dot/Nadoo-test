@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, type ApiRequestError } from '../auth'
 import { Icon } from '../ui/Icon'
@@ -11,6 +11,7 @@ import { getCurrentMapPosition } from '../lib/nativeGeo'
 import { MapPicker } from '../components/map/MapPicker'
 import { AddressSuggestInput } from '../components/AddressSuggestInput'
 import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2gis'
+import { resolveListingCoordinates } from '../lib/listingAddressGeo'
 import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 import { submitPaygineAutoPost } from '../lib/paygineAutoPost'
 import { taskPayQuote } from '../lib/paygineEconomics'
@@ -279,19 +280,17 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
     return () => window.clearTimeout(id)
   }, [persistDraft])
 
-  useEffect(() => {
-    if (templateId) return
-    void (async () => {
-      const pos = await getCurrentMapPosition({ timeoutMs: 8000 })
-      if (pos) {
-        // Важно: не просто выставить координаты, а ещё и подтянуть адрес reverse-geocode,
-        // иначе пользователю кажется, что «адрес не прогрузился».
-        void applyCoordsFromMap(pos.latitude, pos.longitude)
-      }
-    })()
-  }, [templateId])
+  const addressPinnedRef = useRef(false)
 
-  const applyCoordsFromMap = useCallback(async (lat: number, lng: number) => {
+  const applyCoordsOnly = useCallback((lat: number, lng: number) => {
+    addressPinnedRef.current = true
+    setLatitude(lat)
+    setLongitude(lng)
+  }, [])
+
+  const applyCoordsFromMap = useCallback(async (lat: number, lng: number, opts?: { fromGps?: boolean }) => {
+    if (opts?.fromGps && addressPinnedRef.current) return
+    if (!opts?.fromGps) addressPinnedRef.current = true
     setLatitude(lat)
     setLongitude(lng)
     try {
@@ -305,6 +304,27 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
       /* ignore */
     }
   }, [])
+
+  useEffect(() => {
+    if (templateId) return
+    void (async () => {
+      const pos = await getCurrentMapPosition({ timeoutMs: 8000 })
+      if (pos && !addressPinnedRef.current) {
+        void applyCoordsFromMap(pos.latitude, pos.longitude, { fromGps: true })
+      }
+    })()
+  }, [templateId, applyCoordsFromMap])
+
+  useEffect(() => {
+    const h = house.trim()
+    if (!city.trim() || !street.trim() || !h) return
+    const t = window.setTimeout(() => {
+      void resolveListingCoordinates(city, street, h).then((hit) => {
+        if (hit) applyCoordsOnly(hit.lat, hit.lon)
+      })
+    }, 450)
+    return () => window.clearTimeout(t)
+  }, [city, street, house, applyCoordsOnly])
 
   const filePreviewUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => {
@@ -366,7 +386,7 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
         return
       }
       if (payMethod === 'card' && !primaryCardLast4) {
-        setError('Привяжите карту в кошельке — оплату списываем только с привязанной карты.')
+        setError(tr('rental.payCardNeedBind'))
         return
       }
       if (!editId) {
@@ -420,14 +440,26 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
         .trim()
       const addressFull = [city.trim(), tail].filter(Boolean).join(', ').trim()
       const addr = addressFull || '—'
+      let pinLat = latitude
+      let pinLon = longitude
+      try {
+        const hit = await resolveListingCoordinates(city, street, house)
+        if (hit) {
+          pinLat = hit.lat
+          pinLon = hit.lon
+          applyCoordsOnly(hit.lat, hit.lon)
+        }
+      } catch {
+        /* текущий пин */
+      }
       const mergedDescription =
         `Название: ${title.trim()}\nКатегория: ${category}\nРежим: ${assignmentMode}\nГород: ${city.trim() || '—'}\nАдрес: ${addr}\nКомментарий к адресу: ${addressComment.trim() || '—'}\n\n${description.trim()}`
       if (editId) {
         await withTimeout(
           api.patch(`/v1/task-listings/${editId}`, {
             description: mergedDescription,
-            latitude,
-            longitude,
+            latitude: pinLat,
+            longitude: pinLon,
             reward_amount: reward,
             media_urls: mediaOrdered,
             ...(mediaOrdered.length ? { primary_image_url: primaryOut } : {}),
@@ -443,8 +475,8 @@ export default function CreateTask({ editId = null }: { editId?: string | null }
             charged?: boolean
           }>('/v1/task-listings', {
             description: mergedDescription,
-            latitude,
-            longitude,
+            latitude: pinLat,
+            longitude: pinLon,
             reward_amount: reward,
             pay_method: payMethod,
             ...(mediaOrdered.length ? { media_urls: mediaOrdered, primary_image_url: primaryOut } : {}),
@@ -852,14 +884,24 @@ function PayChoice({
           : ' По карте нужна привязка в кошельке; СБП — отдельный выбор ниже.'}
       </p>
       {payMethod === 'card' ? (
-        <div className="flex items-center gap-3 rounded-xl border border-secondary/50 p-3">
-          <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
-            <span className="w-2 h-2 rounded-full bg-secondary" />
-          </span>
-          <span className="text-sm font-bold">
-            Карта — {card.toLocaleString('ru-RU')} ₽
-            {cardLast4 ? ` ····${cardLast4}` : ''}
-          </span>
+        <div className="space-y-2">
+          <div className="flex items-center gap-3 rounded-xl border border-secondary/50 p-3">
+            <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+              <span className="w-2 h-2 rounded-full bg-secondary" />
+            </span>
+            <span className="text-sm font-bold">
+              Карта — {card.toLocaleString('ru-RU')} ₽
+              {cardLast4 ? ` ····${cardLast4}` : ''}
+            </span>
+          </div>
+          {!cardLast4 && (
+            <Link
+              to="/app/wallet"
+              className="inline-flex w-full items-center justify-center rounded-xl border border-secondary/40 bg-secondary/10 px-3 py-2.5 text-sm font-bold text-secondary"
+            >
+              Привязать способ оплаты
+            </Link>
+          )}
         </div>
       ) : (
         <div className="flex items-center gap-3 rounded-xl border border-secondary/50 p-3">

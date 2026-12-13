@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../auth'
 import { playNotificationChime } from '../lib/notificationSound'
-import { Icon } from '../ui/Icon'
 import { Spinner } from '../ui/Spinner'
 
 type AppNotificationRow = {
@@ -27,6 +26,10 @@ function parsePayload(json: string): Record<string, unknown> {
 function hrefFromPayload(payload: Record<string, unknown>): string | null {
   const path = payload.path
   if (typeof path === 'string' && path.startsWith('/app/')) return path
+  const incidentId = payload.incident_id
+  if (typeof incidentId === 'string' && incidentId.length > 0) {
+    return `/app/admin/inbox/${incidentId}`
+  }
   const securityEventId = payload.security_event_id
   if (typeof securityEventId === 'string' && securityEventId.length > 0) {
     return `/app/admin/security/${securityEventId}`
@@ -171,11 +174,18 @@ export default function NotificationBell() {
         type="button"
         aria-label={t('notifications.title')}
         onClick={() => setOpened((o) => !o)}
-        className="relative w-10 h-10 rounded-full flex items-center justify-center text-primary hover:bg-white/5 transition-colors"
+        className="relative w-10 h-10 rounded-inner flex items-center justify-center hover:opacity-90 transition-opacity"
       >
-        <Icon name="notifications" size={22} />
+        <img
+          src="/icons/nav-notifications.png"
+          alt=""
+          width={32}
+          height={32}
+          className="w-8 h-8 object-contain"
+          draggable={false}
+        />
         {unread > 0 && (
-          <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-tertiary text-on-surface text-[10px] font-bold leading-[18px] text-center pointer-events-none">
+          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-tertiary text-on-surface text-[10px] font-bold leading-[18px] text-center pointer-events-none">
             {unread > 99 ? '99+' : unread}
           </span>
         )}

@@ -56,11 +56,14 @@ export function CaptureBottomNav({
           return (
             <span
               key={item.key}
-              className={`flex ${createSize} shrink-0 -mt-8 items-center justify-center rounded-[28px] border border-secondary/40 bg-gradient-emerald shadow-[0_0_22px_rgba(0,236,236,0.4)]`}
+              className={`flex ${createSize} shrink-0 -mt-8 items-center justify-center overflow-hidden rounded-[28px] shadow-[0_0_22px_rgba(0,236,236,0.28)]`}
             >
-              <span className="headline flex items-center font-black leading-none tracking-tighter">
-                N<span className="ml-1 text-[0.65em] font-bold opacity-90">+</span>
-              </span>
+              <img
+                src="/brand/nav-create.png"
+                alt=""
+                className="h-full w-full object-cover"
+                draggable={false}
+              />
             </span>
           )
         }

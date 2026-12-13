@@ -33,6 +33,10 @@ public class User {
     @Column(name = "middle_name", length = 100)
     private String middleName;
 
+    /** Публичный ник (чаты, карточки). Паспортные ФИО — first/last/middle. */
+    @Column(name = "nickname", length = 80)
+    private String nickname;
+
     @Column(unique = true, length = 255)
     private String email;
 

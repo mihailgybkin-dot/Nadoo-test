@@ -9,6 +9,7 @@ import {
   MAP2GIS_NATIVE_CONTROLS,
   MAP2GIS_REMOTE_STYLE_ID,
   MAP2GIS_STYLE_BG,
+  map2gisStyleForTheme,
 } from './map2gisStyle'
 import { webGlBlocked } from '../../lib/webglGuard'
 import { mapGlRuntimeReady } from '../../lib/mapGlErrors'
@@ -23,9 +24,12 @@ export type Map2GISMarker = {
   id: string
   latitude: number
   longitude: number
-  kind?: 'rental' | 'task' | 'user'
+  kind?: 'rental' | 'task' | 'user' | 'cluster'
   /** Превью объявления (data URL или https) — вместо цветного кружка */
   iconUrl?: string
+  /** Число в бейдже кластера */
+  count?: number
+  clusterTone?: 'rental' | 'task' | 'mixed'
 }
 
 type Map2GISProps = {
@@ -36,6 +40,11 @@ type Map2GISProps = {
   onMapClick?: (lat: number, lng: number) => void
   /** После жеста пользователя (пан/зум); center — [широта, долгота] как в остальном приложении */
   onViewportChange?: (center: [number, number], zoom: number) => void
+  /** Геоточка [lat, lng] — экранные координаты обновляются при движении карты */
+  trackPoint?: [number, number] | null
+  onTrackPointScreen?: (screen: { x: number; y: number } | null) => void
+  /** Синхрон со светлой/тёмной темой приложения */
+  appearance?: 'light' | 'dark'
   width?: string | number
   height?: number | string
   style?: React.CSSProperties
@@ -68,6 +77,25 @@ const ICONS: Record<string, string> = {
 }
 const ICON_SIZE = 28
 const PHOTO_ICON_SIZE = 44
+const CLUSTER_SIZE = 44
+
+function makeClusterIcon(count: number, fill: string, size = CLUSTER_SIZE): string {
+  const c = size / 2
+  const label = count > 99 ? '99+' : String(count)
+  const fontSize = label.length > 2 ? 12 : 14
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
+    <circle cx="${c}" cy="${c}" r="${c - 1}" fill="${fill}" stroke="white" stroke-width="3"/>
+    <text x="${c}" y="${c + 1}" text-anchor="middle" dominant-baseline="middle"
+      font-family="system-ui,sans-serif" font-size="${fontSize}" font-weight="700" fill="white">${label}</text>
+  </svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function clusterFill(tone?: 'rental' | 'task' | 'mixed'): string {
+  if (tone === 'task') return NADOO.violet
+  if (tone === 'mixed') return '#6B5B95'
+  return NADOO.mapRental
+}
 // ────────────────────────────────────────────────────────────────
 
 export function Map2GIS({
@@ -77,6 +105,9 @@ export function Map2GIS({
   onMarkerClick,
   onMapClick,
   onViewportChange,
+  trackPoint = null,
+  onTrackPointScreen,
+  appearance = 'dark',
   width = '100%',
   height = 400,
   style,
@@ -93,15 +124,44 @@ export function Map2GIS({
   const mkRefs       = useRef<any[]>([])
   const readyRef     = useRef(false)
   const resizeObsRef = useRef<ResizeObserver | null>(null)
+  const appearanceRef = useRef(appearance)
+  appearanceRef.current = appearance
 
   const onMarkerClickRef = useRef(onMarkerClick)
   const onMapClickRef    = useRef(onMapClick)
   const onViewportChangeRef = useRef(onViewportChange)
+  const onTrackPointScreenRef = useRef(onTrackPointScreen)
+  const trackPointRef = useRef(trackPoint)
+  const markersRef = useRef(markers)
   onMarkerClickRef.current = onMarkerClick
   onMapClickRef.current    = onMapClick
   onViewportChangeRef.current = onViewportChange
+  onTrackPointScreenRef.current = onTrackPointScreen
+  trackPointRef.current = trackPoint
+  markersRef.current = markers
 
   const [loadError, setLoadError] = useState<string | null>(null)
+
+  const emitTrackScreen = useCallback(() => {
+    const map = mapRef.current
+    const pt = trackPointRef.current
+    const cb = onTrackPointScreenRef.current
+    if (!cb) return
+    if (!map || !readyRef.current || !pt) {
+      cb(null)
+      return
+    }
+    try {
+      const [x, y] = map.project([pt[1], pt[0]]) as [number, number]
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        cb(null)
+        return
+      }
+      cb({ x, y })
+    } catch {
+      cb(null)
+    }
+  }, [])
 
   // ── Пересоздать маркеры ────────────────────────────────────
   const rebuildMarkers = useCallback((markerList: Map2GISMarker[]) => {
@@ -112,8 +172,21 @@ export function Map2GIS({
     markerList.forEach((marker) => {
       const kind = marker.kind ?? 'rental'
       const photo = marker.iconUrl?.trim()
-      const icon = photo || (ICONS[kind] ?? ICONS.rental)
-      const size = photo ? PHOTO_ICON_SIZE : ICON_SIZE
+      const isUser = kind === 'user'
+      const isCluster = kind === 'cluster' || (typeof marker.count === 'number' && marker.count > 1)
+      let icon: string
+      let size: number
+      if (isCluster) {
+        icon = makeClusterIcon(marker.count ?? 1, clusterFill(marker.clusterTone))
+        size = CLUSTER_SIZE
+      } else if (photo) {
+        icon = photo
+        size = PHOTO_ICON_SIZE
+      } else {
+        icon = ICONS[kind] ?? ICONS.rental
+        size = ICON_SIZE
+      }
+      // Геолокация — под пинами объявлений и без hit-area, иначе перекрывает клик.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const m = new (mapglRef.current as any).Marker(mapRef.current, {
         coordinates: [marker.longitude, marker.latitude],
@@ -121,8 +194,12 @@ export function Map2GIS({
         iconWidth:  size,
         iconHeight: size,
         anchor: [0.5, 0.5],
+        zIndex: isUser ? 0 : isCluster ? 20 : 10,
+        interactive: !isUser,
       })
-      m.on('click', () => onMarkerClickRef.current?.(marker))
+      if (!isUser) {
+        m.on('click', () => onMarkerClickRef.current?.(marker))
+      }
       mkRefs.current.push(m)
     })
   }, [])
@@ -205,9 +282,14 @@ export function Map2GIS({
         const z = mapRef.current.getZoom() as number
         onViewportChangeRef.current?.([lat, lng], z)
       }
-      map.on('moveend', emitViewport)
+      map.on('move', () => emitTrackScreen())
+      map.on('moveend', () => {
+        emitViewport()
+        emitTrackScreen()
+      })
 
       rebuildMarkers(markers)
+      emitTrackScreen()
 
       const container = containerRef.current
       if (container) {
@@ -232,6 +314,7 @@ export function Map2GIS({
           }
           mapglRef.current = api
           const [lat, lng] = center
+          const themeStyle = map2gisStyleForTheme(appearanceRef.current !== 'light')
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           let map: any
           try {
@@ -244,8 +327,8 @@ export function Map2GIS({
               zoom,
               key: DG2_API_KEY,
               lang: mapLang,
-              style: MAP2GIS_REMOTE_STYLE_ID,
-              defaultBackgroundColor: MAP2GIS_STYLE_BG,
+              style: themeStyle.styleId,
+              defaultBackgroundColor: themeStyle.background,
               ...MAP2GIS_NATIVE_CONTROLS,
             })
           } catch (e) {
@@ -281,7 +364,7 @@ export function Map2GIS({
             map.once('styleloaderror', (ev: { style?: string }) => {
               if (cancelled || initFinished) return
               const ref = typeof ev?.style === 'string' ? ev.style : ''
-              if (!ref || ref.includes(MAP2GIS_REMOTE_STYLE_ID)) {
+              if (!ref || ref.includes(MAP2GIS_REMOTE_STYLE_ID) || ref.includes('c080bb6a')) {
                 failInit(t('map.styleFail'))
               }
             })
@@ -329,12 +412,36 @@ export function Map2GIS({
     if (!mapRef.current || !readyRef.current) return
     mapRef.current.setCenter([center[1], center[0]])
     mapRef.current.setZoom(zoom)
-  }, [center[0], center[1], zoom])
+    emitTrackScreen()
+  }, [center[0], center[1], zoom, emitTrackScreen])
 
   // ── Пересоздать маркеры при их изменении ──────────────────
   useEffect(() => {
     rebuildMarkers(markers)
   }, [markers, rebuildMarkers])
+
+  // ── Слежение за геоточкой мини-карточки ────────────────────
+  useEffect(() => {
+    emitTrackScreen()
+  }, [trackPoint?.[0], trackPoint?.[1], emitTrackScreen])
+
+  // ── Светлая / тёмная карта по теме приложения ──────────────
+  useEffect(() => {
+    if (!mapRef.current || !readyRef.current) return
+    const { styleId } = map2gisStyleForTheme(appearance !== 'light')
+    const map = mapRef.current
+    try {
+      const p = map.setStyleById(styleId)
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          rebuildMarkers(markersRef.current)
+          emitTrackScreen()
+        }).catch(() => {})
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [appearance, rebuildMarkers, emitTrackScreen])
 
   // ── Render ─────────────────────────────────────────────────
   if (!DG2_API_KEY) {

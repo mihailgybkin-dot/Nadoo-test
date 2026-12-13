@@ -96,4 +96,5 @@
     <include file="db/changelog/changes/091-support-incident-discipline-money.xml"/>
     <include file="db/changelog/changes/092-legacy-wallet-ops-retired.xml"/>
     <include file="db/changelog/changes/093-offer-hide-street.xml"/>
+    <include file="db/changelog/changes/094-users-nickname.xml"/>
 </databaseChangeLog>

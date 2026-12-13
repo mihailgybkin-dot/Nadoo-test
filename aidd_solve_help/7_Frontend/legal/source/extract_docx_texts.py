@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """Извлекает текст из всех .docx в папке исходных юридических документов
-в legal/source/extracted/*.txt (UTF-8). Без внешних зависимостей."""
+в legal/source/extracted/*.txt (UTF-8). Нужен defusedxml: pip install defusedxml."""
 import os
 import re
 import sys
 import zipfile
-import xml.etree.ElementTree as ET
+
+import defusedxml.ElementTree as ET
 
 SRC_DIR = r"D:\МИША\1ПРОЕКТ NADOO\ДОКУМЕНТЫ ПРОЕКТА NADOO"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "extracted")

@@ -76,8 +76,9 @@ export default function Layout() {
         <main
           className="absolute inset-0 z-0 flex flex-col"
           style={{
-            paddingTop: hideHeader ? 0 : 56,
-            paddingBottom: hideBottom ? 0 : 'calc(80px + env(safe-area-inset-bottom, 0px))',
+            paddingTop: hideHeader ? 0 : 48,
+            // Карта на /app доходит до нижнего бара — без белой полосы над BottomNav.
+            paddingBottom: 0,
           }}
         >
           <ChildRouteGuard>
@@ -88,7 +89,7 @@ export default function Layout() {
         <main
           className={`flex-1 min-h-0 flex flex-col ${isFullHeightPage ? 'overflow-hidden' : 'overflow-y-auto'}`}
           style={{
-            paddingTop: hideHeader ? 0 : 56,
+            paddingTop: hideHeader ? 0 : 48,
             paddingBottom: hideBottom ? 0 : 'calc(80px + env(safe-area-inset-bottom, 0px))',
             WebkitOverflowScrolling: 'touch',
           }}

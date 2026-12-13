@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '../ui/Icon'
 
 /**
- * Нижний бар (h-20). Центральная кнопка N+ — FAB c градиентом, поднята вверх,
- * как в макетах stitch_nadoo. На мелких экранах падинг по бокам сжат до px-1.
+ * Нижний бар (h-20). Центральная кнопка — знак бренда, поднята вверх (-mt-6).
+ * На мелких экранах падинг по бокам сжат до px-1.
  */
 export default function BottomNav() {
   const location = useLocation()
@@ -12,12 +12,18 @@ export default function BottomNav() {
   const isActive = (path: string, exact?: boolean) =>
     exact ? location.pathname === path : location.pathname.startsWith(path)
 
-  const NAV: { path: string; label: string; icon: string; exact?: boolean }[] = [
-    { path: '/app', label: t('nav.home'), icon: 'home', exact: true },
-    { path: '/app/tasks', label: t('nav.tasks'), icon: 'assignment' },
-    { path: '/app/create', label: 'N+', icon: 'add' },
-    { path: '/app/rentals', label: t('nav.rentals'), icon: 'layers' },
-    { path: '/app/profile', label: t('nav.cabinet'), icon: 'person' },
+  const NAV: {
+    path: string
+    label: string
+    icon?: string
+    imgSrc?: string
+    exact?: boolean
+  }[] = [
+    { path: '/app', label: t('nav.home'), imgSrc: '/icons/nav-home.png', exact: true },
+    { path: '/app/tasks', label: t('nav.tasks'), imgSrc: '/icons/nav-tasks.png' },
+    { path: '/app/create', label: t('nav.createAria'), icon: 'add' },
+    { path: '/app/rentals', label: t('nav.rentals'), imgSrc: '/icons/nav-rentals.png' },
+    { path: '/app/profile', label: t('nav.cabinet'), imgSrc: '/icons/nav-cabinet.png' },
   ]
 
   return (
@@ -34,12 +40,16 @@ export default function BottomNav() {
               key={item.path}
               to={item.path}
               aria-label={t('nav.createAria')}
-              className="w-14 h-14 -mt-6 shrink-0 rounded-2xl bg-gradient-emerald shadow-[0_0_22px_rgba(0,236,236,0.4)] border border-secondary/40 flex items-center justify-center text-on-secondary active:scale-95 transition-transform"
+              className="w-14 h-14 -mt-6 shrink-0 rounded-2xl overflow-hidden flex items-center justify-center active:scale-95 transition-transform shadow-[0_0_14px_rgba(0,236,236,0.22)]"
             >
-              <span className="headline text-[26px] font-black tracking-tighter flex items-center leading-none">
-                N
-                <span className="text-[18px] font-bold ml-0.5 opacity-90">+</span>
-              </span>
+              <img
+                src="/brand/nav-create.png?v=20261212c"
+                alt=""
+                width={56}
+                height={56}
+                className="w-full h-full object-contain"
+                draggable={false}
+              />
             </Link>
           )
         }
@@ -52,7 +62,18 @@ export default function BottomNav() {
               active ? 'text-secondary' : 'text-on-surface-variant/60 hover:text-on-surface'
             }`}
           >
-            <Icon name={item.icon} size={22} filled={active} className={active ? 'icon-fill' : ''} />
+            {item.imgSrc ? (
+              <img
+                src={item.imgSrc}
+                alt=""
+                width={28}
+                height={28}
+                className={`w-7 h-7 object-contain transition-opacity ${active ? 'opacity-100' : 'opacity-70'}`}
+                draggable={false}
+              />
+            ) : (
+              <Icon name={item.icon!} size={22} filled={active} className={active ? 'icon-fill' : ''} />
+            )}
             <span className="text-[10px] font-bold font-inter uppercase tracking-widest">
               {item.label}
             </span>

@@ -38,6 +38,7 @@ public class ListingsService {
     private final PlatformFinanceProperties financeProperties;
     private final TaskPublishCommitter taskPublishCommitter;
     private final DisciplineService disciplineService;
+    private final GeocodeService geocodeService;
 
     /** Один и тот же человек не увеличивает счётчик чаще раза в полчаса. */
     private static final long VIEW_WINDOW_MS = 30L * 60L * 1000L;
@@ -69,6 +70,7 @@ public class ListingsService {
         if (disciplineService.isBlocked(userId, UserDisciplineState.SCALE_RENTAL)) {
             return Optional.empty();
         }
+        GeocodeService.LatLon pin = geocodeService.resolveForListing(address, lat, lon);
         RentalListing r = RentalListing.builder()
                 .ownerId(userId)
                 .title(title)
@@ -76,8 +78,8 @@ public class ListingsService {
                 .address(address)
                 .primaryImageUrl(primaryImageUrl)
                 .mediaUrlsJson(mediaUrlsJson)
-                .latitude(lat)
-                .longitude(lon)
+                .latitude(pin.lat())
+                .longitude(pin.lon())
                 .pricePerPeriod(pricePerPeriod)
                 .moderationStatus("approved")
                 .build();
@@ -87,7 +89,7 @@ public class ListingsService {
             archiveRentalListingByOwner(supersedesListingId, userId);
         }
         // Схлопнуть прочие open-дубли того же хозяина/точки/названия (старые republish без supersedes).
-        collapseOpenDuplicateRentalsForOwner(userId, saved.getId(), title, lat, lon);
+        collapseOpenDuplicateRentalsForOwner(userId, saved.getId(), title, pin.lat(), pin.lon());
         return Optional.of(saved);
     }
 
@@ -411,8 +413,14 @@ public class ListingsService {
             r.setAddress(a.isEmpty() ? null : a);
         }
         if (lat != null && lon != null) {
-            r.setLatitude(lat);
-            r.setLongitude(lon);
+            GeocodeService.LatLon pin = geocodeService.resolveForListing(r.getAddress(), lat, lon);
+            r.setLatitude(pin.lat());
+            r.setLongitude(pin.lon());
+        } else if (address != null && geocodeService.addressLooksLikeBuilding(r.getAddress())) {
+            geocodeService.forward(r.getAddress().trim()).ifPresent(pin -> {
+                r.setLatitude(pin.lat());
+                r.setLongitude(pin.lon());
+            });
         }
         if (pricePerPeriod != null) {
             r.setPricePerPeriod(pricePerPeriod);
@@ -424,6 +432,35 @@ public class ListingsService {
             r.setMediaUrlsJson(mediaUrlsJson);
         }
         return Optional.of(rentalListingRepository.save(r));
+    }
+
+    /**
+     * Разовая/админская починка: пересчитать координаты аренд по тексту address (если есть номер дома).
+     */
+    @Transactional
+    public int repairRentalCoordinatesFromAddress() {
+        int n = 0;
+        for (RentalListing r : rentalListingRepository.findAll()) {
+            if (r == null || !geocodeService.addressLooksLikeBuilding(r.getAddress())) {
+                continue;
+            }
+            Optional<GeocodeService.LatLon> hit = geocodeService.forward(r.getAddress().trim());
+            if (hit.isEmpty()) {
+                continue;
+            }
+            GeocodeService.LatLon pin = hit.get();
+            if (r.getLatitude() != null
+                    && r.getLongitude() != null
+                    && r.getLatitude().subtract(pin.lat()).abs().compareTo(new BigDecimal("0.00001")) < 0
+                    && r.getLongitude().subtract(pin.lon()).abs().compareTo(new BigDecimal("0.00001")) < 0) {
+                continue;
+            }
+            r.setLatitude(pin.lat());
+            r.setLongitude(pin.lon());
+            rentalListingRepository.save(r);
+            n++;
+        }
+        return n;
     }
 
     public Optional<TaskListing> getTask(UUID id) {

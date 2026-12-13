@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, resolveApiBaseUrl } from '../auth'
@@ -13,6 +13,7 @@ import { getCurrentMapPosition } from '../lib/nativeGeo'
 import { MapPicker } from '../components/map/MapPicker'
 import { AddressSuggestInput } from '../components/AddressSuggestInput'
 import { parseGeocodeItems, splitAddressFromGeocodeLabel } from '../lib/geocode2gis'
+import { resolveListingCoordinates } from '../lib/listingAddressGeo'
 import { composeCityStreet, stripLeadingCityRepeats } from '../lib/addressFormat'
 import { mediaSrcForDisplay, mediaUrlsWithPrimaryFirst, MAX_LISTING_MEDIA } from '../lib/rentalPreviewUrl'
 
@@ -394,17 +395,18 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
     return () => window.clearTimeout(id)
   }, [persistDraft])
 
-  useEffect(() => {
-    if (templateId) return
-    void (async () => {
-      const p = await getCurrentMapPosition({ timeoutMs: 8000 })
-      if (p) {
-        void applyCoordsFromMap(p.latitude, p.longitude)
-      }
-    })()
-  }, [templateId])
+  /** После выбора адреса/дома GPS не должен перебить точку. */
+  const addressPinnedRef = useRef(false)
 
-  const applyCoordsFromMap = useCallback(async (lat: number, lng: number) => {
+  const applyCoordsOnly = useCallback((lat: number, lng: number) => {
+    addressPinnedRef.current = true
+    setLatitude(lat)
+    setLongitude(lng)
+  }, [])
+
+  const applyCoordsFromMap = useCallback(async (lat: number, lng: number, opts?: { fromGps?: boolean }) => {
+    if (opts?.fromGps && addressPinnedRef.current) return
+    if (!opts?.fromGps) addressPinnedRef.current = true
     setLatitude(lat)
     setLongitude(lng)
     try {
@@ -418,6 +420,28 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
       /* геокодер необязателен */
     }
   }, [])
+
+  useEffect(() => {
+    if (templateId) return
+    void (async () => {
+      const p = await getCurrentMapPosition({ timeoutMs: 8000 })
+      if (p && !addressPinnedRef.current) {
+        void applyCoordsFromMap(p.latitude, p.longitude, { fromGps: true })
+      }
+    })()
+  }, [templateId, applyCoordsFromMap])
+
+  // Номер дома → перегеокод полного адреса (пин на карте едет к дому, не к середине улицы).
+  useEffect(() => {
+    const h = house.trim()
+    if (!city.trim() || !street.trim() || !h) return
+    const t = window.setTimeout(() => {
+      void resolveListingCoordinates(city, street, h).then((hit) => {
+        if (hit) applyCoordsOnly(hit.lat, hit.lon)
+      })
+    }, 450)
+    return () => window.clearTimeout(t)
+  }, [city, street, house, applyCoordsOnly])
 
   const filePreviewUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => {
@@ -531,6 +555,18 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
         .trim()
       const addressFull = composeCityStreet(city, tail)
       const addressLine = addressFull || '—'
+      let pinLat = latitude
+      let pinLon = longitude
+      try {
+        const hit = await resolveListingCoordinates(city, street, house)
+        if (hit) {
+          pinLat = hit.lat
+          pinLon = hit.lon
+          applyCoordsOnly(hit.lat, hit.lon)
+        }
+      } catch {
+        /* оставляем текущий пин */
+      }
       const meta = buildRentalTariffMetaBlock(
         deliveryMode,
         deliveryCityFee,
@@ -550,8 +586,8 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             title: title.trim(),
             description: merged,
             address: addressFull || null,
-            latitude,
-            longitude,
+            latitude: pinLat,
+            longitude: pinLon,
             price_per_period: price,
             deposit_amount: deposit || 0,
             ...(mediaOrdered.length
@@ -563,8 +599,8 @@ export default function CreateRental({ editId }: { editId?: string | null }) {
             category,
             description: merged,
             address: addressFull || null,
-            latitude,
-            longitude,
+            latitude: pinLat,
+            longitude: pinLon,
             price_per_period: price,
             deposit_amount: deposit || 0,
             ...(republishId ? { supersedes_listing_id: republishId } : {}),

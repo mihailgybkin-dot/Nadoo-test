@@ -32,6 +32,9 @@ export type RentalHandoverDeal = {
   rental_listing_id?: string
   tenant_id?: string
   landlord_id?: string
+  /** Паспортные ФИО после активации аренды (без серии/номера). */
+  landlord_legal_fio?: string
+  tenant_legal_fio?: string
   completed_at?: string
   tenant_reported_handover_arrival_at?: string
   tenant_receipt_confirmed_at?: string

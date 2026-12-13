@@ -81,7 +81,10 @@ type User = {
   phone: string
   first_name: string
   last_name: string
+  middle_name?: string
+  nickname?: string
   display_name?: string
+  legal_full_name?: string
   /** Сервер: `/v1/uploads/…` после загрузки */
   avatar_url?: string
   email: string
@@ -226,7 +229,6 @@ export default function Profile() {
   const [phoneError, setPhoneError] = useState('')
   const [settingsModal, setSettingsModal] = useState(false)
   const [editFirstName, setEditFirstName] = useState('')
-  const [editLastName, setEditLastName] = useState('')
   const [settingsBusy, setSettingsBusy] = useState(false)
   const [settingsMsg, setSettingsMsg] = useState('')
   const [settingsError, setSettingsError] = useState('')
@@ -454,17 +456,16 @@ export default function Profile() {
 
   const openSettingsModal = () => {
     if (!user) return
-    setEditFirstName(user.first_name?.trim() ?? '')
-    setEditLastName(user.last_name?.trim() ?? '')
+    setEditFirstName(user.nickname?.trim() || user.display_name?.trim() || user.first_name?.trim() || '')
     setSettingsMsg('')
     setSettingsError('')
     setSettingsModal(true)
   }
 
   const saveMySettings = async () => {
-    const fn = editFirstName.trim()
-    if (!fn) {
-      setSettingsError(t('profile.settingsNameRequired'))
+    const nick = editFirstName.trim()
+    if (!nick) {
+      setSettingsError(t('profile.settingsNicknameRequired'))
       return
     }
     setSettingsBusy(true)
@@ -472,8 +473,7 @@ export default function Profile() {
     setSettingsMsg('')
     try {
       await api.patch('/v1/users/me', {
-        first_name: fn,
-        last_name: editLastName.trim() || null,
+        nickname: nick,
       })
       const u = await api.get<User>('/v1/users/me')
       setUser(u)
@@ -557,11 +557,13 @@ export default function Profile() {
     if (supportChatBusy) return
     setSupportChatBusy(true)
     try {
+      // Личный чат поддержки вне сделки → incident в админке + приветствие.
       const res = await api.post<{ id?: string; chat_id?: string }>('/v1/chats/support', {})
       const id = res?.id ?? res?.chat_id
       if (id) navigate(`/app/chats/${id}`)
+      else navigate('/app/chats')
     } catch {
-      /* ignore */
+      navigate('/app/chats')
     } finally {
       setSupportChatBusy(false)
     }
@@ -999,9 +1001,14 @@ export default function Profile() {
               className="glass-panel rounded-card p-md flex items-center justify-between w-full hover:bg-secondary/5 transition-colors group border border-transparent hover:border-secondary/20"
             >
               <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-inner bg-secondary/10 flex items-center justify-center text-secondary">
-                  <Icon name="family_restroom" size={22} />
-                </div>
+                <img
+                  src="/icons/nav-family.png"
+                  alt=""
+                  width={40}
+                  height={40}
+                  className="w-10 h-10 object-contain shrink-0 rounded-inner"
+                  draggable={false}
+                />
                 <div className="text-left">
                   <h3 className="text-sm font-bold text-on-surface">{t('profile.familyCabinet')}</h3>
                   <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-tighter">{t('profile.familyCabinetSub')}</p>
@@ -1167,26 +1174,17 @@ export default function Profile() {
         <div className="space-y-4">
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsFirstName')}</label>
+              <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsNickname')}</label>
               <input
                 type="text"
                 value={editFirstName}
                 onChange={(e) => setEditFirstName(e.target.value)}
-                placeholder={t('profile.settingsFirstNamePlaceholder')}
+                placeholder={t('profile.settingsNicknamePlaceholder')}
+                maxLength={80}
                 className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-                autoComplete="given-name"
+                autoComplete="nickname"
               />
-            </div>
-            <div>
-              <label className="text-xs text-on-surface-variant block mb-1">{t('profile.settingsLastName')}</label>
-              <input
-                type="text"
-                value={editLastName}
-                onChange={(e) => setEditLastName(e.target.value)}
-                placeholder={t('common.notSpecified')}
-                className="w-full bg-surface-container-highest text-on-surface border border-white/10 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:border-primary"
-                autoComplete="family-name"
-              />
+              <p className="text-[10px] text-on-surface-variant mt-1">{t('profile.settingsNicknameHint')}</p>
             </div>
             {settingsError && <p className="text-xs text-red-400">{settingsError}</p>}
             {settingsMsg && <p className="text-xs text-secondary">{settingsMsg}</p>}

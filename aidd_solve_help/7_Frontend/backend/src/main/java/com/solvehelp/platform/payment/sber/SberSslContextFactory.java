@@ -53,7 +53,8 @@ public class SberSslContextFactory {
         try {
             KeyManager[] keyManagers = loadClientKeyManagers();
             TrustManager[] trustManagers = loadTrustManagers();
-            SSLContext ctx = SSLContext.getInstance("TLS");
+            // Явный TLSv1.2+ (не generic "TLS") — Semgrep weak-ssl-context / совместимость Сбера.
+            SSLContext ctx = SSLContext.getInstance("TLSv1.2");
             ctx.init(keyManagers, trustManagers, null);
             log.info("Sber SSLContext ready (mTLS={}, customTrust={})",
                     keyManagers != null && keyManagers.length > 0, true);

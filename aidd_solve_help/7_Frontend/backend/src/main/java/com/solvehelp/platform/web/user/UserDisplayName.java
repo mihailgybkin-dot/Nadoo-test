@@ -12,6 +12,10 @@ public final class UserDisplayName {
         if (u == null) {
             return "Пользователь";
         }
+        String nick = u.getNickname() != null ? u.getNickname().trim() : "";
+        if (!nick.isEmpty()) {
+            return nick;
+        }
         String fn = u.getFirstName() != null ? u.getFirstName().trim() : "";
         String ln = u.getLastName() != null ? u.getLastName().trim() : "";
         String display = (fn + " " + ln).trim();
@@ -22,5 +26,16 @@ public final class UserDisplayName {
             display = "Пользователь";
         }
         return display;
+    }
+
+    /** ФИО как в паспорте (для акта и контрагента после активации аренды). */
+    public static String legalFio(User u) {
+        if (u == null) {
+            return "";
+        }
+        String ln = u.getLastName() != null ? u.getLastName().trim() : "";
+        String fn = u.getFirstName() != null ? u.getFirstName().trim() : "";
+        String mn = u.getMiddleName() != null ? u.getMiddleName().trim() : "";
+        return (ln + " " + fn + " " + mn).trim().replaceAll("\\s+", " ");
     }
 }

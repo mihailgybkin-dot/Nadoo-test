@@ -209,16 +209,30 @@ public class SupportInboxService {
         if (chat == null) {
             return Optional.empty();
         }
+        chatService.markSupportNeeded(chat.getId());
+        boolean createdIncident = false;
         SupportIncident incident = incidentRepository
                 .findFirstByChatIdAndStatusInOrderByCreatedAtDesc(chat.getId(), ACTIVE_STATUSES)
-                .orElseGet(() -> incidentRepository.save(SupportIncident.builder()
-                        .incidentType(SupportIncident.TYPE_SUPPORT_THREAD)
-                        .status(SupportIncident.STATUS_OPEN)
-                        .title("Обращение в поддержку")
-                        .chatId(chat.getId())
-                        .openedByUserId(userId)
-                        .build()));
+                .orElse(null);
+        if (incident == null) {
+            incident = incidentRepository.save(SupportIncident.builder()
+                    .incidentType(SupportIncident.TYPE_SUPPORT_THREAD)
+                    .status(SupportIncident.STATUS_OPEN)
+                    .title("Обращение в поддержку")
+                    .chatId(chat.getId())
+                    .openedByUserId(userId)
+                    .build());
+            createdIncident = true;
+        }
+        // Приветствие один раз; админов зовём только при новом обращении (не при каждом открытии чата).
+        if (!chatService.chatHasMessages(chat.getId())) {
+            chatService.sendSystemMessage(chat.getId(), userId, ChatService.SUPPORT_WELCOME_MESSAGE);
+        }
+        if (createdIncident) {
+            chatService.alertAdminsAboutSupport(chat.getId(), userId, "Новое обращение в поддержку");
+        }
         Map<String, Object> out = new HashMap<>();
+        out.put("id", chat.getId().toString());
         out.put("chat_id", chat.getId().toString());
         out.put("incident_id", incident.getId().toString());
         out.put("incident", incidentSummary(incident));

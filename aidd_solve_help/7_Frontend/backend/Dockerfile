@@ -21,8 +21,11 @@ RUN for i in 1 2 3 4 5 6 7 8 9 10; do \
     test -d /app/target && ls -1 /app/target/*.jar >/dev/null 2>&1
 
 FROM eclipse-temurin:17-jre-alpine
-RUN apk add --no-cache wget font-dejavu || apk add --no-cache wget ttf-dejavu
+RUN apk add --no-cache wget font-dejavu || apk add --no-cache wget ttf-dejavu \
+    && addgroup -S nadoo && adduser -S -G nadoo nadoo
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+RUN chown -R nadoo:nadoo /app
+USER nadoo
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

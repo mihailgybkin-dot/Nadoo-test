@@ -13,6 +13,8 @@ import { Icon } from '../ui/Icon'
 import { NadooCategoryGlyph } from '../ui/NadooCategoryGlyph'
 import { Spinner } from '../ui/Spinner'
 import { ListingCarousel } from '../components/ListingCarousel'
+import { buildMapClusters, clusterTone, type ListingPin } from '../lib/mapListingClusters'
+import { useThemeMode } from '../theme/useThemeMode'
 
 type RentalSummary = {
   id: string
@@ -74,6 +76,37 @@ const RENTAL_CATEGORY_OPTIONS: { value: string; labelKey: string }[] = [
   { value: 'sport', labelKey: 'categories.sport' },
   { value: 'other', labelKey: 'categories.other' },
 ]
+
+const POPUP_GAP_PX = 10
+const POPUP_CARD_W = 220
+const POPUP_CARD_H_EST = 132
+
+/** Центр карты так, чтобы пин оказался в заданной точке экрана (px от левого верхнего угла). */
+function mapCenterForPinScreen(
+  pinLat: number,
+  pinLng: number,
+  zoom: number,
+  targetX: number,
+  targetY: number,
+  mapW: number,
+  mapH: number,
+): [number, number] {
+  const dx = targetX - mapW / 2
+  const dy = targetY - mapH / 2
+  const cos = Math.cos((pinLat * Math.PI) / 180)
+  const mpp = (156543.03392 * Math.max(0.2, cos)) / Math.pow(2, Math.max(1, zoom))
+  const dLat = (dy * mpp) / 111_320
+  const dLng = (dx * mpp) / (111_320 * Math.max(0.2, cos))
+  return [pinLat + dLat, pinLng - dLng]
+}
+
+/** Пин у левого нижнего угла карточки, карточка по центру экрана. */
+function pinScreenForCenteredCard(mapW: number, mapH: number, cardW = POPUP_CARD_W, cardH = POPUP_CARD_H_EST) {
+  return {
+    x: mapW / 2 - cardW / 2 - POPUP_GAP_PX,
+    y: mapH / 2 + cardH / 2 + POPUP_GAP_PX,
+  }
+}
 
 function hourlyRateFromDescription(description?: string): number | null {
   const line = (description ?? '').match(/(?:^|\n)ЦенаЧас:\s*([^\n]+)/)?.[1]
@@ -210,6 +243,7 @@ export default function Home() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const { isDark } = useThemeMode()
 
   const catLabel = useCallback(
     (labelKey: string) => (labelKey.startsWith('categories.') ? t(labelKey) : labelKey),
@@ -230,8 +264,12 @@ export default function Home() {
   // Старое поведение: можно включить только "Задания", только "Аренда" или оба сразу.
   const [showTasks, setShowTasks] = useState(true)
   const [showRentals, setShowRentals] = useState(true)
-  const [popup, setPopup] = useState<{ kind: 'rental' | 'task'; id: string } | null>(null)
+  const [popupStack, setPopupStack] = useState<{ kind: 'rental' | 'task'; id: string }[] | null>(null)
+  const [popupIndex, setPopupIndex] = useState(0)
   const [popupPos, setPopupPos] = useState<{ x: number; y: number } | null>(null)
+  /** Геоточка открытого мини-окна — карточка следует за пином при пан/зуме */
+  const [popupAnchor, setPopupAnchor] = useState<[number, number] | null>(null)
+  const popupSwipeYRef = useRef<number | null>(null)
   const [popupTaskCtx, setPopupTaskCtx] = useState<{
     detail: PopupTaskListingApi | null
     deals: TaskDeal[]
@@ -278,6 +316,9 @@ export default function Home() {
     [userAge, childFriendlyTasks, tasks],
   )
 
+  const popup = popupStack && popupStack.length > 0
+    ? popupStack[Math.min(popupIndex, popupStack.length - 1)] ?? null
+    : null
   const popupRental = popup?.kind === 'rental' ? rentals.find((r) => r.id === popup.id) ?? null : null
   const popupTask = popup?.kind === 'task' ? taskSource.find((t) => t.id === popup.id) ?? null : null
 
@@ -338,9 +379,30 @@ export default function Home() {
     }
   }
 
-  const openPopup = (kind: 'rental' | 'task', id: string) => {
-    if (lastClickPosRef.current) setPopupPos({ ...lastClickPosRef.current })
-    setPopup({ kind, id })
+  const openPopupStack = (
+    items: { kind: 'rental' | 'task'; id: string }[],
+    anchor?: { lat: number; lng: number } | null,
+  ) => {
+    if (!items.length) return
+    if (anchor) setPopupAnchor([anchor.lat, anchor.lng])
+    else setPopupAnchor(null)
+    setPopupStack(items)
+    setPopupIndex(0)
+  }
+
+  const closePopup = () => {
+    setPopupStack(null)
+    setPopupIndex(0)
+    setPopupPos(null)
+    setPopupAnchor(null)
+  }
+
+  const shiftPopup = (delta: number) => {
+    if (!popupStack || popupStack.length < 2) return
+    setPopupIndex((i) => {
+      const n = popupStack.length
+      return (i + delta + n * 10) % n
+    })
   }
 
   useEffect(() => {
@@ -691,26 +753,57 @@ export default function Home() {
     }
   }, [showsRentals, filteredRentals.length])
 
-  const markers = useMemo<Map2GISMarker[]>(
-    () => [
+  const mapClusters = useMemo(() => {
+    const pins: ListingPin[] = [
       ...rentalsForMap.map((r) => ({
         id: r.id,
+        kind: 'rental' as const,
         latitude: r.latitude,
         longitude: r.longitude,
-        kind: 'rental' as const,
       })),
       ...tasksForMap.map((t) => ({
         id: t.id,
+        kind: 'task' as const,
         latitude: t.latitude,
         longitude: t.longitude,
-        kind: 'task' as const,
       })),
-      ...(userLocation
-        ? [{ id: '__user__', latitude: userLocation[0], longitude: userLocation[1], kind: 'user' as const }]
-        : []),
-    ],
-    [rentalsForMap, tasksForMap, userLocation],
-  )
+    ]
+    return buildMapClusters(pins, mapZoom)
+  }, [rentalsForMap, tasksForMap, mapZoom])
+
+  const markers = useMemo<Map2GISMarker[]>(() => {
+    const out: Map2GISMarker[] = []
+    // Сначала «я» (ниже по zIndex), потом объявления — чтобы геолокация не перехватывала тап.
+    if (userLocation) {
+      out.push({
+        id: '__user__',
+        latitude: userLocation[0],
+        longitude: userLocation[1],
+        kind: 'user',
+      })
+    }
+    for (const c of mapClusters) {
+      if (c.items.length === 1) {
+        const it = c.items[0]!
+        out.push({
+          id: c.key,
+          latitude: c.latitude,
+          longitude: c.longitude,
+          kind: it.kind,
+        })
+      } else {
+        out.push({
+          id: c.key,
+          latitude: c.latitude,
+          longitude: c.longitude,
+          kind: 'cluster',
+          count: c.items.length,
+          clusterTone: clusterTone(c.items),
+        })
+      }
+    }
+    return out
+  }, [mapClusters, userLocation])
 
   const handleSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || !search.trim()) return
@@ -738,21 +831,65 @@ export default function Home() {
           center={mapCenter}
           zoom={mapZoom}
           markers={markers}
+          appearance={isDark ? 'dark' : 'light'}
+          trackPoint={popupAnchor}
+          onTrackPointScreen={(screen) => {
+            if (screen) setPopupPos(screen)
+          }}
           onViewportChange={(c, z) => {
             lastUserViewportChangeAtRef.current = Date.now()
             setMapCenter(c)
             setMapZoom(z)
           }}
-          onMapClick={(lat, lng) => { setMapCenter([lat, lng]); setPopup(null); setPopupPos(null) }}
-          onMarkerClick={(m) => m.kind && m.kind !== 'user' && openPopup(m.kind as 'rental' | 'task', m.id)}
+          onMapClick={(lat, lng) => {
+            setMapCenter([lat, lng])
+            closePopup()
+          }}
+          onMarkerClick={(m) => {
+            if (!m.kind || m.kind === 'user') return
+            const cluster = mapClusters.find((c) => c.key === m.id)
+            if (!cluster) return
+            lastUserViewportChangeAtRef.current = Date.now()
+            if (cluster.expandOnClick) {
+              // Крупный кластер — только приблизить район.
+              setMapCenter([cluster.latitude, cluster.longitude])
+              setMapZoom((z) => Math.min(18, z + 2))
+              closePopup()
+              return
+            }
+            // Точка / дом: зум; карта так, чтобы карточка (слева от пина) была по центру экрана.
+            const nextZoom = mapZoom < 16 ? Math.min(17, Math.max(mapZoom + 2, 16)) : mapZoom
+            const mapW = mapContainerRef.current?.offsetWidth ?? window.innerWidth
+            const mapH = mapContainerRef.current?.offsetHeight ?? window.innerHeight
+            const pinScreen = pinScreenForCenteredCard(mapW, mapH)
+            setMapCenter(
+              mapCenterForPinScreen(
+                cluster.latitude,
+                cluster.longitude,
+                nextZoom,
+                pinScreen.x,
+                pinScreen.y,
+                mapW,
+                mapH,
+              ),
+            )
+            setMapZoom(nextZoom)
+            setPopupPos(pinScreen)
+            openPopupStack(
+              cluster.items.map((it) => ({ kind: it.kind, id: it.id })),
+              { lat: cluster.latitude, lng: cluster.longitude },
+            )
+          }}
           height="100%"
+          style={{ borderRadius: 0 }}
         />
-        {/* Тёмный градиент-оверлей снизу для читаемости карточек */}
+        {/* Градиент снизу для читаемости карусели */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            background:
-              'linear-gradient(to top, rgba(12,14,23,0.92) 0%, rgba(12,14,23,0.45) 18%, rgba(12,14,23,0.10) 38%, rgba(12,14,23,0.00) 62%)',
+            background: isDark
+              ? 'linear-gradient(to top, rgba(12,14,23,0.92) 0%, rgba(12,14,23,0.45) 18%, rgba(12,14,23,0.10) 38%, rgba(12,14,23,0.00) 62%)'
+              : 'linear-gradient(to top, rgba(245,245,250,0.92) 0%, rgba(245,245,250,0.40) 18%, rgba(245,245,250,0.08) 38%, rgba(245,245,250,0.00) 62%)',
           }}
         />
         {/* Зум и геолокация — по центру правого края */}
@@ -799,9 +936,9 @@ export default function Home() {
       </div>
 
       {/* ─── Верхний оверлей: поиск (одна строка) + переключатель ─────────── */}
-      <div className="relative z-20 mt-1 flex flex-col gap-2 px-container-padding pointer-events-none">
+      <div className="relative z-20 mt-0.5 flex flex-col gap-1.5 px-container-padding pointer-events-none">
         <div ref={homeCategoryWrapRef} className="relative mx-auto w-full max-w-[420px] pointer-events-auto">
-          <div className="relative flex h-14 items-center gap-sm glass-panel rounded-card px-md">
+          <div className="relative flex h-11 items-center gap-sm glass-panel rounded-card px-sm">
             <Icon name="search" size={20} className="mr-xs shrink-0 text-on-surface-variant" />
             {exclusiveCategoryMode ? (
               <>
@@ -875,7 +1012,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setShowTasks((v) => !v)}
-            className={`flex-[2] rounded-full py-3 text-center text-[11px] font-bold uppercase tracking-widest transition-colors ${
+            className={`flex-[2] rounded-full py-2 text-center text-[11px] font-bold uppercase tracking-widest transition-colors ${
               showTasks ? 'bg-primary/20 text-primary' : 'text-on-surface'
             }`}
           >
@@ -884,7 +1021,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setShowRentals((v) => !v)}
-            className={`flex-[2] rounded-full py-3 text-center text-[11px] font-bold uppercase tracking-widest transition-colors ${
+            className={`flex-[2] rounded-full py-2 text-center text-[11px] font-bold uppercase tracking-widest transition-colors ${
               showRentals ? 'bg-secondary/20 text-secondary' : 'text-on-surface'
             }`}
           >
@@ -893,25 +1030,70 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ─── Поп-ап маркера (поверх карты) ────────────────────── */}
+      {/* ─── Поп-ап маркера (стек при нескольких объявлениях на точке) ─ */}
       {popup && popupPos && (popupRental || popupTask) && (() => {
-        const CARD_W = popupTask && token && popupTaskActiveDeal ? 300 : 220
-        const mapW = mapContainerRef.current?.offsetWidth ?? window.innerWidth
-        const rawLeft = popupPos.x - CARD_W / 2
-        const clampedLeft = Math.max(8, Math.min(rawLeft, mapW - CARD_W - 8))
+        const stackLen = popupStack?.length ?? 1
+        const CARD_W = popupTask && token && popupTaskActiveDeal ? 300 : POPUP_CARD_W
+        const gap = POPUP_GAP_PX
+        // Жёстко: пин у левого нижнего угла карточки, без зеркалки.
         const cardStyle: React.CSSProperties = {
           position: 'absolute',
-          left: clampedLeft,
-          top: Math.max(72, popupPos.y - 130),
+          left: popupPos.x,
+          top: popupPos.y,
           width: CARD_W,
           zIndex: 25,
+          transform: `translate(${gap}px, calc(-100% - ${gap}px))`,
+          pointerEvents: 'auto',
+        }
+        const stackNav =
+          stackLen > 1 ? (
+            <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-0">
+              <button
+                type="button"
+                aria-label="Предыдущее"
+                onClick={() => shiftPopup(-1)}
+                className="w-7 h-7 rounded-full bg-surface-container-highest text-on-surface flex items-center justify-center"
+              >
+                <Icon name="expand_less" size={18} />
+              </button>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                {popupIndex + 1} / {stackLen}
+              </span>
+              <button
+                type="button"
+                aria-label="Следующее"
+                onClick={() => shiftPopup(1)}
+                className="w-7 h-7 rounded-full bg-surface-container-highest text-on-surface flex items-center justify-center"
+              >
+                <Icon name="expand_more" size={18} />
+              </button>
+            </div>
+          ) : null
+        const swipeProps = {
+          onTouchStart: (e: React.TouchEvent) => {
+            popupSwipeYRef.current = e.touches[0]?.clientY ?? null
+          },
+          onTouchEnd: (e: React.TouchEvent) => {
+            const start = popupSwipeYRef.current
+            popupSwipeYRef.current = null
+            if (start == null || stackLen < 2) return
+            const end = e.changedTouches[0]?.clientY
+            if (end == null) return
+            const dy = end - start
+            if (Math.abs(dy) < 40) return
+            shiftPopup(dy < 0 ? 1 : -1)
+          },
         }
 
         if (popupRental) {
           const cat = parseRentalCategory(popupRental.description)
           const thumb = mediaSrcForDisplay(listingPreviewUrl(popupRental))
           return (
-            <div style={cardStyle} className="bg-surface-container-low/95 backdrop-blur-md rounded-card overflow-hidden shadow-2xl shadow-black/60 border border-white/10">
+            <div
+              style={cardStyle}
+              className="pointer-events-auto bg-surface-container-low/95 backdrop-blur-md rounded-card overflow-hidden shadow-2xl shadow-black/60 border border-white/10"
+              {...swipeProps}
+            >
               <div className="h-16 relative bg-surface-container-high flex items-center justify-center overflow-hidden">
                 {thumb ? (
                   <img src={thumb} alt="" className="w-full h-full object-cover" />
@@ -920,7 +1102,7 @@ export default function Home() {
                 )}
                 <button
                   type="button"
-                  onClick={() => { setPopup(null); setPopupPos(null) }}
+                  onClick={closePopup}
                   className="absolute top-1 right-1.5 w-6 h-6 rounded-full bg-surface/70 text-on-surface flex items-center justify-center text-base leading-none"
                 >
                   ×
@@ -951,6 +1133,7 @@ export default function Home() {
                   {t('home.openArrow')}
                 </button>
               </div>
+              {stackNav}
             </div>
           )
         }
@@ -962,6 +1145,7 @@ export default function Home() {
             <div
               style={cardStyle}
               className="pointer-events-auto bg-surface-container-low/95 backdrop-blur-md rounded-card overflow-hidden shadow-2xl shadow-black/60 border border-white/10"
+              {...swipeProps}
             >
               <div className="h-16 relative bg-surface-container-high flex items-center justify-center overflow-hidden">
                 {thumb ? (
@@ -971,7 +1155,7 @@ export default function Home() {
                 )}
                 <button
                   type="button"
-                  onClick={() => { setPopup(null); setPopupPos(null) }}
+                  onClick={closePopup}
                   className="absolute top-1 right-1.5 w-6 h-6 rounded-full bg-surface/70 text-on-surface flex items-center justify-center text-base leading-none"
                 >
                   ×
@@ -1000,6 +1184,7 @@ export default function Home() {
                   </div>
                 ) : null}
               </div>
+              {stackNav}
             </div>
           )
         }
@@ -1007,7 +1192,10 @@ export default function Home() {
       })()}
 
       {/* ─── Нижняя панель с горизонтальными лентами ──────────── */}
-      <div className="mt-auto relative z-30 w-full pt-2 pb-3 flex flex-col gap-2 pointer-events-none">
+      <div
+        className="mt-auto relative z-30 w-full pt-2 flex flex-col gap-2 pointer-events-none"
+        style={{ paddingBottom: 'calc(80px + env(safe-area-inset-bottom, 0px) + 12px)' }}
+      >
         <div className="pointer-events-auto">
           {loading ? (
             <div className="flex justify-center py-3">

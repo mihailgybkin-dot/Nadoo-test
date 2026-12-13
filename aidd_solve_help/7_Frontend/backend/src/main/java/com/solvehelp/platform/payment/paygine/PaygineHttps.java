@@ -81,6 +81,8 @@ final class PaygineHttps {
         head.append("User-Agent: Mozilla/5.0 (compatible; NADOO/1.0)\r\n");
         head.append("Connection: close\r\n\r\n");
 
+        // TCP-туннель до TLS: нужен raw Socket, т.к. TCP-хост ≠ SNI (см. класс javadoc).
+        // nosemgrep: java.lang.security.audit.crypto.unencrypted-socket.unencrypted-socket
         Socket tunnel = new Socket();
         try {
             tunnel.connect(new InetSocketAddress(preferIpv4(tcpHost), port), Math.max(1_000, connectTimeoutMs));

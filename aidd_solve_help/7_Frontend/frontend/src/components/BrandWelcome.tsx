@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { isCapacitorNative } from '../lib/authStorage'
 
-/** Бирюзовый фон иконки RuStore / N+ (из brand PNG). */
-export const WELCOME_BG = '#30C9B0'
+/** Фон сплэша под новую тёмную иконку N+. */
+export const WELCOME_BG = '#0a0f14'
 
 const STORAGE_KEY = 'nadoo_welcome_shown'
 const MIN_MS = 1700
@@ -92,7 +92,14 @@ function BrandWelcomeNative() {
       aria-hidden
     >
       <div className="nadoo-welcome__mark">
-        <span className="nadoo-welcome__plus headline">N+</span>
+        <img
+          className="nadoo-welcome__icon"
+          src="/brand/nplus.png?v=20261212b"
+          alt=""
+          width={160}
+          height={160}
+          draggable={false}
+        />
         <span className="nadoo-welcome__shine" />
       </div>
       <p className="nadoo-welcome__tagline">

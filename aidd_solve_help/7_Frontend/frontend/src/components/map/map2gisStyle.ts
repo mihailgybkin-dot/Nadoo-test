@@ -7,14 +7,30 @@ export const MAP2GIS_STYLE_ID =
   import.meta.env.VITE_2GIS_STYLE_ID || 'a3cb171e-51b8-40a6-94e2-1bfcaf918aed'
 
 /**
- * Опубликованный тёмный стиль на styles.api.2gis.com (работает с demo-ключом).
- * Кастомный MAP2GIS_STYLE_ID на сервере 2GIS отсутствует — без этого fallback карта не грузится.
+ * Опубликованные стили 2GIS (Style Editor presets).
+ * Night — тёмная тема приложения; Day — светлая.
  */
-export const MAP2GIS_REMOTE_STYLE_ID =
+export const MAP2GIS_REMOTE_STYLE_ID_DARK =
   import.meta.env.VITE_2GIS_REMOTE_STYLE_ID || 'e05ac437-fcc2-4845-ad74-b1de9ce07555'
+export const MAP2GIS_REMOTE_STYLE_ID_LIGHT =
+  import.meta.env.VITE_2GIS_REMOTE_STYLE_ID_LIGHT || 'c080bb6a-8134-4993-93a1-5b4d8c36a59b'
 
-/** Фон пока грузится тёмный стиль */
-export const MAP2GIS_STYLE_BG = '#12141c'
+/** @deprecated alias — тёмный стиль */
+export const MAP2GIS_REMOTE_STYLE_ID = MAP2GIS_REMOTE_STYLE_ID_DARK
+
+export const MAP2GIS_STYLE_BG_DARK = '#12141c'
+export const MAP2GIS_STYLE_BG_LIGHT = '#f5f5fa'
+/** Фон пока грузится стиль (по умолчанию тёмный) */
+export const MAP2GIS_STYLE_BG = MAP2GIS_STYLE_BG_DARK
+
+export function map2gisStyleForTheme(isDark: boolean): {
+  styleId: string
+  background: string
+} {
+  return isDark
+    ? { styleId: MAP2GIS_REMOTE_STYLE_ID_DARK, background: MAP2GIS_STYLE_BG_DARK }
+    : { styleId: MAP2GIS_REMOTE_STYLE_ID_LIGHT, background: MAP2GIS_STYLE_BG_LIGHT }
+}
 
 /** Встроенные кнопки 2GIS (+/−, трафик и т.д.) — используем только UI приложения. */
 export const MAP2GIS_NATIVE_CONTROLS = {

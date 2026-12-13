@@ -84,7 +84,10 @@ public class UserController {
                     result.put("phone", u.getPhone() != null ? u.getPhone() : "");
                     result.put("first_name", u.getFirstName() != null ? u.getFirstName() : "");
                     result.put("last_name", u.getLastName() != null ? u.getLastName() : "");
+                    result.put("middle_name", u.getMiddleName() != null ? u.getMiddleName() : "");
+                    result.put("nickname", u.getNickname() != null ? u.getNickname() : "");
                     result.put("display_name", UserDisplayName.from(u));
+                    result.put("legal_full_name", UserDisplayName.legalFio(u));
                     result.put("email", u.getEmail() != null ? u.getEmail() : "");
                     result.put("verification_status", u.getVerificationStatus());
                     result.put("verification_level", u.getVerificationLevel() != null ? u.getVerificationLevel() : 1);
@@ -251,6 +254,21 @@ public class UserController {
         if (u == null) return ResponseEntity.notFound().build();
         if (body.containsKey("first_name")) u.setFirstName(body.get("first_name") != null ? body.get("first_name").toString().trim() : null);
         if (body.containsKey("last_name")) u.setLastName(body.get("last_name") != null ? body.get("last_name").toString().trim() : null);
+        if (body.containsKey("middle_name")) {
+            Object mn = body.get("middle_name");
+            u.setMiddleName(mn != null && !mn.toString().isBlank() ? mn.toString().trim() : null);
+        }
+        if (body.containsKey("nickname")) {
+            Object nick = body.get("nickname");
+            if (nick == null || nick.toString().isBlank()) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Укажите никнейм"));
+            }
+            String n = nick.toString().trim();
+            if (n.length() > 80) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Никнейм слишком длинный (до 80 символов)"));
+            }
+            u.setNickname(n);
+        }
         if (body.containsKey("email")) {
             String email = body.get("email") != null ? body.get("email").toString().trim() : null;
             u.setEmail(email != null && !email.isEmpty() ? email : null);

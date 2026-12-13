@@ -3,7 +3,9 @@ package com.solvehelp.platform.service;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.DepositPenaltyClaim;
 import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.domain.VerificationDocument;
 import com.solvehelp.platform.repository.DepositPenaltyClaimRepository;
+import com.solvehelp.platform.repository.VerificationDocumentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -64,6 +66,7 @@ public class HandoverActPdfService {
 
     private final UploadService uploadService;
     private final DepositPenaltyClaimRepository depositPenaltyClaimRepository;
+    private final VerificationDocumentRepository verificationDocumentRepository;
 
     public byte[] buildPdf(Deal deal, String itemTitle, User landlord, User tenant) throws IOException {
         return buildPdf(deal, itemTitle, landlord, tenant, false);
@@ -204,9 +207,11 @@ public class HandoverActPdfService {
                 "СТОРОНЫ",
                 "Арендодатель",
                 fio(landlord),
+                passportLine(landlord),
                 "",
                 "Арендатор",
-                fio(tenant)
+                fio(tenant),
+                passportLine(tenant)
         );
         List<String> terms = new ArrayList<>();
         terms.add("УСЛОВИЯ");
@@ -845,6 +850,32 @@ public class HandoverActPdfService {
         String mn = u.getMiddleName() != null ? u.getMiddleName().trim() : "";
         String full = (ln + " " + fn + " " + mn).trim().replaceAll("\\s+", " ");
         return full.isEmpty() ? "Не указано" : full;
+    }
+
+    private String passportLine(User u) {
+        if (u == null || u.getId() == null) {
+            return "Паспорт: —";
+        }
+        return verificationDocumentRepository.findByUserIdOrderByCreatedAtDesc(u.getId()).stream()
+                .filter(doc -> "verified".equalsIgnoreCase(doc.getStatus()))
+                .findFirst()
+                .map(HandoverActPdfService::formatPassport)
+                .orElse("Паспорт: —");
+    }
+
+    private static String formatPassport(VerificationDocument doc) {
+        String series = doc.getPassportSeries() != null ? doc.getPassportSeries().trim() : "";
+        String number = doc.getPassportNumber() != null ? doc.getPassportNumber().trim() : "";
+        if (series.isEmpty() && number.isEmpty()) {
+            return "Паспорт: —";
+        }
+        if (series.isEmpty()) {
+            return "Паспорт: " + number;
+        }
+        if (number.isEmpty()) {
+            return "Паспорт: " + series;
+        }
+        return "Паспорт: " + series + " " + number;
     }
 
     private static String fmt(Instant t) {

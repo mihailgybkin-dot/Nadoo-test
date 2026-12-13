@@ -1,0 +1,178 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a26f8c-5c22-72ac-ac44-68ff8484ae73",
+  "CreatedAt": "2026-12-13T16:16:39.3301752+03:00",
+  "ArtifactName": "d:/МИША/1ПРОЕКТ NADOO/aidd_solve_help/7_Frontend/package-lock.json",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "package-lock.json",
+      "Class": "lang-pkgs",
+      "Type": "npm",
+      "Packages": [
+        {
+          "ID": "@capacitor/android@6.2.4",
+          "Name": "@capacitor/android",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/android@6.2.4",
+            "UID": "bf8edd82076abad3"
+          },
+          "Version": "6.2.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.4"
+          ],
+          "Locations": [
+            {
+              "StartLine": 21,
+              "EndLine": 29
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/app@6.0.3",
+          "Name": "@capacitor/app",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/app@6.0.3",
+            "UID": "85139c8e33304494"
+          },
+          "Version": "6.0.3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.4"
+          ],
+          "Locations": [
+            {
+              "StartLine": 30,
+              "EndLine": 38
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/core@6.2.4",
+          "Name": "@capacitor/core",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/core@6.2.4",
+            "UID": "e84df5f1b1b20376"
+          },
+          "Version": "6.2.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "tslib@2.8.1"
+          ],
+          "Locations": [
+            {
+              "StartLine": 72,
+              "EndLine": 81
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/geolocation@6.1.1",
+          "Name": "@capacitor/geolocation",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/geolocation@6.1.1",
+            "UID": "7abdf49c28c365c8"
+          },
+          "Version": "6.1.1",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.4"
+          ],
+          "Locations": [
+            {
+              "StartLine": 82,
+              "EndLine": 90
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/ios@6.2.4",
+          "Name": "@capacitor/ios",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/ios@6.2.4",
+            "UID": "18022d4c50fbc7bb"
+          },
+          "Version": "6.2.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.4"
+          ],
+          "Locations": [
+            {
+              "StartLine": 91,
+              "EndLine": 99
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "@capacitor/preferences@6.0.4",
+          "Name": "@capacitor/preferences",
+          "Identifier": {
+            "PURL": "pkg:npm/%40capacitor/preferences@6.0.4",
+            "UID": "608098d64a0b25fb"
+          },
+          "Version": "6.0.4",
+          "Licenses": [
+            "MIT"
+          ],
+          "Relationship": "direct",
+          "DependsOn": [
+            "@capacitor/core@6.2.4"
+          ],
+          "Locations": [
+            {
+              "StartLine": 100,
+              "EndLine": 108
+            }
+          ],
+          "AnalyzedBy": "npm"
+        },
+        {
+          "ID": "tslib@2.8.1",
+          "Name": "tslib",
+          "Identifier": {
+            "PURL": "pkg:npm/tslib@2.8.1",
+            "UID": "b0fa6fd2259aae90"
+          },
+          "Version": "2.8.1",
+          "Licenses": [
+            "0BSD"
+          ],
+          "Indirect": true,
+          "Relationship": "indirect",
+          "Locations": [
+            {
+              "StartLine": 1189,
+              "EndLine": 1194
+            }
+          ],
+          "AnalyzedBy": "npm"
+        }
+      ]
+    }
+  ]
+}

@@ -136,14 +136,15 @@ public class VkIdAuthService {
             user = userRepository.findByPhone(phone).orElse(null);
         }
 
+        String vkNick = buildVkNickname(info.user().firstName(), info.user().lastName());
         if (user == null) {
+            // Ник из VK — публичный; паспортные ФИО и возраст — только на верификации.
             user = User.builder()
                     .vkUserId(vkId)
                     .email(email)
                     .emailVerified(email != null)
                     .emailVerifiedAt(email != null ? Instant.now() : null)
-                    .firstName(trimOrNull(info.user().firstName()))
-                    .lastName(trimOrNull(info.user().lastName()))
+                    .nickname(vkNick)
                     .phone(phone)
                     .verificationStatus("not_verified")
                     .registeredAt(Instant.now())
@@ -160,11 +161,8 @@ public class VkIdAuthService {
             if (user.getVkUserId() == null || user.getVkUserId().isBlank()) {
                 user.setVkUserId(vkId);
             }
-            if ((user.getFirstName() == null || user.getFirstName().isBlank()) && trimOrNull(info.user().firstName()) != null) {
-                user.setFirstName(trimOrNull(info.user().firstName()));
-            }
-            if ((user.getLastName() == null || user.getLastName().isBlank()) && trimOrNull(info.user().lastName()) != null) {
-                user.setLastName(trimOrNull(info.user().lastName()));
+            if ((user.getNickname() == null || user.getNickname().isBlank()) && vkNick != null) {
+                user.setNickname(vkNick);
             }
             if ((user.getEmail() == null || user.getEmail().isBlank()) && email != null) {
                 user.setEmail(email);
@@ -286,6 +284,15 @@ public class VkIdAuthService {
     private static String trimOrNull(String s) {
         if (s == null || s.isBlank()) return null;
         return s.trim();
+    }
+
+    /** Публичный ник из VK (не паспортные ФИО). */
+    private static String buildVkNickname(String firstName, String lastName) {
+        String fn = trimOrNull(firstName);
+        String ln = trimOrNull(lastName);
+        String nick = ((fn != null ? fn : "") + " " + (ln != null ? ln : "")).trim();
+        if (nick.isEmpty()) return null;
+        return nick.length() > 80 ? nick.substring(0, 80).trim() : nick;
     }
 
     private record VkUserInfo(VkUser user) {}

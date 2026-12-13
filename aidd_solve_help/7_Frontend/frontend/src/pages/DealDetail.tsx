@@ -89,6 +89,8 @@ type Deal = {
   task_listing_id?: string
   tenant_id?: string
   landlord_id?: string
+  landlord_legal_fio?: string
+  tenant_legal_fio?: string
   customer_id?: string
   executor_id?: string
   total_amount?: number | string
@@ -1402,6 +1404,8 @@ export default function DealDetail() {
         const tid = deal.tenant_id.trim()
         const landlordName = displayNameFromProfile(landlordProfile, lid)
         const tenantName = displayNameFromProfile(tenantProfile, tid)
+        const landlordLegal = deal.landlord_legal_fio?.trim() || ''
+        const tenantLegal = deal.tenant_legal_fio?.trim() || ''
         const iAmL = eqUuid(me?.id, lid)
         const iAmT = eqUuid(me?.id, tid)
         return (
@@ -1433,7 +1437,21 @@ export default function DealDetail() {
                     {iAmL ? <Badge size="xs" color="blue">{t('rental.you')}</Badge> : null}
                   </Group>
                   <Text fw={700} size="sm">{landlordName}</Text>
-                  <Text size="xs" c="dimmed">{t('rental.ownerOfListing')}</Text>
+                  {landlordProfile ? (
+                    <Text size="xs" c="dimmed">
+                      {t('deal.reviewsMeta', {
+                        rating: landlordProfile.rating_avg != null ? Number(landlordProfile.rating_avg).toFixed(1) : '—',
+                        reviews: landlordProfile.rating_count ?? 0,
+                      })}
+                    </Text>
+                  ) : (
+                    <Text size="xs" c="dimmed">{t('rental.ownerOfListing')}</Text>
+                  )}
+                  {landlordLegal ? (
+                    <Text size="xs" mt={4}>
+                      {t('rental.legalFioLabel')}: <Text span fw={600}>{landlordLegal}</Text>
+                    </Text>
+                  ) : null}
                 </Box>
                 {!iAmL && (
                   <DealActionButton tone="ghost" className="deal-action-inline" onClick={openChat}>{t('deal.write')}</DealActionButton>
@@ -1464,7 +1482,21 @@ export default function DealDetail() {
                     {iAmT ? <Badge size="xs" color="grape">{t('rental.you')}</Badge> : null}
                   </Group>
                   <Text fw={700} size="sm">{tenantName}</Text>
-                  <Text size="xs" c="dimmed">{t('deal.tenantBooks')}</Text>
+                  {tenantProfile ? (
+                    <Text size="xs" c="dimmed">
+                      {t('deal.reviewsMeta', {
+                        rating: tenantProfile.rating_avg != null ? Number(tenantProfile.rating_avg).toFixed(1) : '—',
+                        reviews: tenantProfile.rating_count ?? 0,
+                      })}
+                    </Text>
+                  ) : (
+                    <Text size="xs" c="dimmed">{t('deal.tenantBooks')}</Text>
+                  )}
+                  {tenantLegal ? (
+                    <Text size="xs" mt={4}>
+                      {t('rental.legalFioLabel')}: <Text span fw={600}>{tenantLegal}</Text>
+                    </Text>
+                  ) : null}
                 </Box>
                 {!iAmT && (
                   <DealActionButton tone="ghost" className="deal-action-inline" onClick={openChat}>{t('deal.write')}</DealActionButton>

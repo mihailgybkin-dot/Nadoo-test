@@ -27,25 +27,19 @@ public class ChatController {
     private final SupportInboxService supportInboxService;
     private final DisciplineService disciplineService;
 
+    /** Явный вход в личный чат поддержки (кабинет / «Написать в поддержку»). */
+    @PostMapping("/support")
+    public ResponseEntity<Map<String, Object>> openSupport(@AuthenticationPrincipal UUID userId) {
+        if (userId == null) return ResponseEntity.status(401).build();
+        return openPersonalSupport(userId);
+    }
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> createOrGet(@AuthenticationPrincipal UUID userId,
                                                             @RequestBody Map<String, Object> body) {
         if (userId == null) return ResponseEntity.status(401).build();
         if (isSupportChatRequest(body)) {
-            return supportInboxService.ensureSupportChatAndIncident(userId)
-                    .map(created -> {
-                        Map<String, Object> resp = new HashMap<>();
-                        UUID chatId = parseUuid(created.get("chat_id"));
-                        if (chatId != null) {
-                            chatService.getChatIfParticipant(chatId, userId)
-                                    .ifPresent(c -> resp.putAll(chatToMap(c)));
-                            chatService.getChatSummary(chatId, userId).ifPresent(resp::putAll);
-                        }
-                        resp.put("incident_id", created.get("incident_id"));
-                        resp.put("incident", created.get("incident"));
-                        return ResponseEntity.ok(resp);
-                    })
-                    .orElse(ResponseEntity.badRequest().build());
+            return openPersonalSupport(userId);
         }
         UUID familyPeer = parseUuid(body.get("family_peer_user_id"));
         if (familyPeer != null) {
@@ -147,6 +141,25 @@ public class ChatController {
             case NOT_FOUND -> ResponseEntity.notFound().build();
             case CONFLICT -> ResponseEntity.status(409).build();
         };
+    }
+
+    private ResponseEntity<Map<String, Object>> openPersonalSupport(UUID userId) {
+        return supportInboxService.ensureSupportChatAndIncident(userId)
+                .map(created -> {
+                    Map<String, Object> resp = new HashMap<>();
+                    UUID chatId = parseUuid(created.get("chat_id"));
+                    if (chatId != null) {
+                        chatService.getChatIfParticipant(chatId, userId)
+                                .ifPresent(c -> resp.putAll(chatToMap(c)));
+                        chatService.getChatSummary(chatId, userId).ifPresent(resp::putAll);
+                    }
+                    resp.put("id", created.get("id") != null ? created.get("id") : created.get("chat_id"));
+                    resp.put("chat_id", created.get("chat_id"));
+                    resp.put("incident_id", created.get("incident_id"));
+                    resp.put("incident", created.get("incident"));
+                    return ResponseEntity.ok(resp);
+                })
+                .orElse(ResponseEntity.badRequest().build());
     }
 
     private static boolean isSupportChatRequest(Map<String, Object> body) {

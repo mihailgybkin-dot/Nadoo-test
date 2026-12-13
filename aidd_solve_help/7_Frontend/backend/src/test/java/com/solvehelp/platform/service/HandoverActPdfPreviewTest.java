@@ -3,6 +3,7 @@ package com.solvehelp.platform.service;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.DepositPenaltyClaimRepository;
+import com.solvehelp.platform.repository.VerificationDocumentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -10,10 +11,13 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Локальный превью нового шаблона акта.
@@ -27,7 +31,9 @@ class HandoverActPdfPreviewTest {
     void writePreviewPdfs() throws Exception {
         UploadService uploads = mock(UploadService.class);
         DepositPenaltyClaimRepository claims = mock(DepositPenaltyClaimRepository.class);
-        HandoverActPdfService svc = new HandoverActPdfService(uploads, claims);
+        VerificationDocumentRepository docs = mock(VerificationDocumentRepository.class);
+        when(docs.findByUserIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
+        HandoverActPdfService svc = new HandoverActPdfService(uploads, claims, docs);
 
         Instant now = Instant.parse("2026-12-02T07:58:00Z");
         Deal deal = Deal.builder()

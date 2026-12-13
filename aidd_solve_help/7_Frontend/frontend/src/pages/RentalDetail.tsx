@@ -947,7 +947,7 @@ export default function RentalDetail() {
       return
     }
     if (paygineReady && payMethod === 'card' && !primaryCardLast4) {
-      setBookingError('Привяжите карту в кошельке — оплату списываем только с привязанной карты.')
+      setBookingError(t('rental.payCardNeedBind'))
       return
     }
     const bm = parseMeta(rental?.description, rental?.address, rentalMetaFlags(rental))
@@ -1936,18 +1936,34 @@ export default function RentalDetail() {
                     <h3 className="font-body text-body-lg font-semibold text-on-surface mb-md">{t('rental.payMethodTitle')}</h3>
                     <div className="space-y-sm">
                       {payMethod === 'card' ? (
-                        <div className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 glass-panel">
-                          <div className="flex items-center gap-md min-w-0">
-                            <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
-                              <span className="w-2 h-2 rounded-full bg-secondary" />
-                            </span>
-                            <PaymentBrandIcon brand={primaryCardBrand || 'card'} size={28} className="shrink-0" />
-                            <div className="font-body text-body-md text-on-surface font-bold truncate">
-                              {primaryCardLast4
-                                ? `···· ${primaryCardLast4} — ${payByCard.toLocaleString('ru-RU')} ₽`
-                                : `${t('rental.payCard')} — ${payByCard.toLocaleString('ru-RU')} ₽`}
+                        <div className="space-y-sm">
+                          <div className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 glass-panel">
+                            <div className="flex items-center gap-md min-w-0">
+                              <span className="w-4 h-4 rounded-full border-2 border-secondary flex items-center justify-center shrink-0">
+                                <span className="w-2 h-2 rounded-full bg-secondary" />
+                              </span>
+                              <PaymentBrandIcon brand={primaryCardBrand || 'card'} size={28} className="shrink-0" />
+                              <div className="font-body text-body-md text-on-surface font-bold truncate">
+                                {primaryCardLast4
+                                  ? `···· ${primaryCardLast4} — ${payByCard.toLocaleString('ru-RU')} ₽`
+                                  : `${t('rental.payCard')} — ${payByCard.toLocaleString('ru-RU')} ₽`}
+                              </div>
                             </div>
                           </div>
+                          {!primaryCardLast4 && (
+                            <div className="glass-panel rounded-card p-md border border-warning/30 bg-warning/10 space-y-2">
+                              <p className="text-xs text-on-surface-variant leading-relaxed">
+                                {t('rental.payCardNeedBind')}
+                              </p>
+                              <Link
+                                to="/app/wallet"
+                                className="inline-flex items-center justify-center w-full py-3 rounded-card bg-gradient-emerald font-headline text-sm font-extrabold uppercase tracking-wider text-background"
+                                onClick={closeBookModal}
+                              >
+                                {t('rental.bindPaymentMethod')}
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="flex items-center justify-between p-md rounded-card border border-secondary/50 bg-surface-container-highest/30 glass-panel">
@@ -1993,6 +2009,18 @@ export default function RentalDetail() {
                           onClick={closeBookModal}
                         >
 {t('rental.goVerificationLink')}
+                        </Link>
+                      )}
+                      {!bookingNeedsVerification &&
+                        payMethod === 'card' &&
+                        !primaryCardLast4 &&
+                        bookingError.includes('карт') && (
+                        <Link
+                          to="/app/wallet"
+                          className="inline-block text-sm font-bold text-primary underline"
+                          onClick={closeBookModal}
+                        >
+                          {t('rental.bindPaymentMethod')}
                         </Link>
                       )}
                     </div>
