@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, moderationStatusLabel } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { GradientButton } from '../../ui/GradientButton'
 import { Modal } from '../../ui/Modal'
 import { Spinner } from '../../ui/Spinner'
@@ -67,7 +68,7 @@ export default function AdminListingDetail() {
 
   return (
     <div className="space-y-md">
-      <Link to="/app/admin/listings" className="text-sm text-primary">
+      <Link to={adminPath('/listings')} className="text-sm text-primary">
         ← {t('admin.tabListings')}
       </Link>
 
@@ -106,7 +107,7 @@ export default function AdminListingDetail() {
           {ownerId && (
             <>
               {' '}
-              <Link to={`/app/admin/users/${ownerId}`} className="text-primary">
+              <Link to={adminPath(`/users/${ownerId}`)} className="text-primary">
                 {t('admin.profileLink')}
               </Link>
             </>

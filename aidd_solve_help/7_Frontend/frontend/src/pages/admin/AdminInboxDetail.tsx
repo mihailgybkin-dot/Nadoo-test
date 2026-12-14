@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
+import { useStaffAuthOptional } from '../../staff/StaffAuthContext'
 import { mediaSrcForDisplay } from '../../lib/rentalPreviewUrl'
 import { GradientButton } from '../../ui/GradientButton'
 import { Spinner } from '../../ui/Spinner'
@@ -61,6 +63,7 @@ type PlaybookAction =
   | 'overturn_discipline'
   | 'set_money_status'
   | 'reconcile_money_status'
+  | 'escalate_to_admin'
   | null
 
 const MESSAGE_TEMPLATE_OPTIONS = [
@@ -100,6 +103,8 @@ const FINANCIAL_ACTIONS = new Set<string>([
   'overturn_discipline',
   'set_money_status',
 ])
+
+const COMMENT_REQUIRED_ACTIONS = new Set<string>([...FINANCIAL_ACTIONS, 'escalate_to_admin'])
 
 function asString(v: unknown): string {
   if (v == null) return ''
@@ -257,6 +262,8 @@ function actionTitle(action: PlaybookAction): string {
       return 'Вручную обновить статус денег'
     case 'reconcile_money_status':
       return 'Сверить статус денег с escrow'
+    case 'escalate_to_admin':
+      return 'Передать администратору'
     default:
       return 'Действие'
   }
@@ -264,6 +271,9 @@ function actionTitle(action: PlaybookAction): string {
 
 export default function AdminInboxDetail() {
   const { incidentId } = useParams<{ incidentId: string }>()
+  const staff = useStaffAuthOptional()
+  /** Блокировка и ручные статусы денег (StaffPermissions.PRIVILEGED_INBOX_ACTIONS) — не для поддержки. */
+  const privileged = staff ? staff.hasPermission('INBOX_ACT_PRIVILEGED') : true
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [loadError, setLoadError] = useState('')
   const [reply, setReply] = useState('')
@@ -327,7 +337,7 @@ export default function AdminInboxDetail() {
 
   const runAction = async () => {
     if (!incidentId || !confirm) return
-    const needsComment = FINANCIAL_ACTIONS.has(confirm)
+    const needsComment = COMMENT_REQUIRED_ACTIONS.has(confirm)
     if (needsComment && !comment.trim()) {
       setMessage('Укажите комментарий / причину')
       return
@@ -373,6 +383,9 @@ export default function AdminInboxDetail() {
       if (confirm === 'set_money_status') {
         payload.money_status = moneyStatusDraft
       }
+      if (confirm === 'escalate_to_admin') {
+        payload.reason = comment.trim()
+      }
       const res = await adminApi.inboxAction(incidentId, payload)
       setMessage(asString(res.summary) || asString(res.message) || 'Готово')
       setConfirm(null)
@@ -404,7 +417,7 @@ export default function AdminInboxDetail() {
   if (loadError && !data) {
     return (
       <div className="space-y-md">
-        <Link to="/app/admin/inbox" className="text-sm text-primary">
+        <Link to={adminPath('/inbox')} className="text-sm text-primary">
           ← Обращения в поддержку
         </Link>
         <p className="text-sm text-red-300">{loadError}</p>
@@ -448,7 +461,7 @@ export default function AdminInboxDetail() {
 
   return (
     <div className="space-y-md pb-10">
-      <Link to="/app/admin/inbox" className="text-sm text-primary">
+      <Link to={adminPath('/inbox')} className="text-sm text-primary">
         ← Обращения в поддержку
       </Link>
       {message && <p className="text-sm text-secondary">{message}</p>}
@@ -520,14 +533,14 @@ export default function AdminInboxDetail() {
         {openedBy && (
           <p>
             <span className="text-on-surface-variant">Открыл: </span>
-            <Link to={`/app/admin/users/${asString(openedBy.id)}`} className="text-primary">
+            <Link to={adminPath(`/users/${asString(openedBy.id)}`)} className="text-primary">
               {asString(openedBy.display_name) || asString(openedBy.id)}
             </Link>
             {asString(openedBy.phone) ? ` · ${asString(openedBy.phone)}` : ''}
           </p>
         )}
         {incidentStatus !== 'resolved' && (
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap gap-2">
             <GradientButton
               type="button"
               variant="cta"
@@ -536,6 +549,16 @@ export default function AdminInboxDetail() {
             >
               Закрыть обращение
             </GradientButton>
+            {!privileged && (
+              <button
+                type="button"
+                className="px-4 py-2 rounded-xl border border-amber-500/40 text-amber-300 text-sm font-semibold"
+                disabled={busy}
+                onClick={() => openAction('escalate_to_admin')}
+              >
+                Передать администратору
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -548,7 +571,7 @@ export default function AdminInboxDetail() {
             {parties.map((p) => (
               <li key={`${p.role}-${p.user_id}`} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-on-surface-variant">{roleLabel(p.role || '')}:</span>
-                <Link to={`/app/admin/users/${p.user_id}`} className="text-primary font-semibold">
+                <Link to={adminPath(`/users/${p.user_id}`)} className="text-primary font-semibold">
                   {p.display_name || p.user_id}
                 </Link>
                 <span className="text-xs text-on-surface-variant font-mono">{p.user_id}</span>
@@ -567,7 +590,7 @@ export default function AdminInboxDetail() {
         <div className="glass-panel rounded-xl p-md space-y-2 text-sm">
           <p className="font-bold text-on-surface">
             Сделка{' '}
-            <Link to={`/app/admin/deals/${dealId}`} className="text-primary">
+            <Link to={adminPath(`/deals/${dealId}`)} className="text-primary">
               {dealId.slice(0, 8)}…
             </Link>
           </p>
@@ -794,25 +817,27 @@ export default function AdminInboxDetail() {
               после проверки.
             </p>
           )}
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-lg border border-outline-variant/40 text-xs"
-              onClick={() => openAction('reconcile_money_status')}
-            >
-              Сверить с escrow
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1.5 rounded-lg border border-primary/40 text-primary text-xs"
-              onClick={() => {
-                setMoneyStatusDraft(asString(incident.money_status) || 'succeeded')
-                openAction('set_money_status')
-              }}
-            >
-              Вручную статус денег
-            </button>
-          </div>
+          {privileged && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                className="px-3 py-1.5 rounded-lg border border-outline-variant/40 text-xs"
+                onClick={() => openAction('reconcile_money_status')}
+              >
+                Сверить с escrow
+              </button>
+              <button
+                type="button"
+                className="px-3 py-1.5 rounded-lg border border-primary/40 text-primary text-xs"
+                onClick={() => {
+                  setMoneyStatusDraft(asString(incident.money_status) || 'succeeded')
+                  openAction('set_money_status')
+                }}
+              >
+                Вручную статус денег
+              </button>
+            </div>
+          )}
           {asString(incident.evidence_json) && (
             <p className="text-xs text-on-surface-variant break-all">
               Доказательства: {asString(incident.evidence_json)}
@@ -859,12 +884,16 @@ export default function AdminInboxDetail() {
             <button type="button" className="px-3 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm" onClick={() => openAction('overturn_discipline')}>
               Отменить отметку
             </button>
-            <button type="button" className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm" onClick={() => openAction('reconcile_money_status')}>
-              Сверить деньги
-            </button>
-            <button type="button" className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm" onClick={() => openAction('set_money_status')}>
-              Статус денег вручную
-            </button>
+            {privileged && (
+              <>
+                <button type="button" className="px-3 py-2 rounded-xl border border-outline-variant/40 text-sm" onClick={() => openAction('reconcile_money_status')}>
+                  Сверить деньги
+                </button>
+                <button type="button" className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm" onClick={() => openAction('set_money_status')}>
+                  Статус денег вручную
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -952,13 +981,15 @@ export default function AdminInboxDetail() {
         <div className="space-y-1">
           <p className="text-xs text-on-surface-variant">Пользователь / шаблон</p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="px-3 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm"
-              onClick={() => openAction('suspend_user')}
-            >
-              Заблокировать
-            </button>
+            {privileged && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm"
+                onClick={() => openAction('suspend_user')}
+              >
+                Заблокировать
+              </button>
+            )}
             <button
               type="button"
               className="px-3 py-2 rounded-xl border border-primary/40 text-primary text-sm"
@@ -1066,7 +1097,9 @@ export default function AdminInboxDetail() {
             <p className="text-sm text-on-surface-variant mb-2">
               {confirm === 'resolve'
                 ? 'Комментарий к закрытию (необязательно)'
-                : confirm && FINANCIAL_ACTIONS.has(confirm)
+                : confirm === 'escalate_to_admin'
+                  ? 'Причина передачи (обязательно). Сторонам сделки не показывается.'
+                  : confirm && FINANCIAL_ACTIONS.has(confirm)
                   ? 'Комментарий обязателен (финансовое действие)'
                   : 'Комментарий (необязательно)'}
             </p>
@@ -1084,7 +1117,7 @@ export default function AdminInboxDetail() {
             type="button"
             disabled={
               busy ||
-              (confirm !== null && FINANCIAL_ACTIONS.has(confirm) && !comment.trim()) ||
+              (confirm !== null && COMMENT_REQUIRED_ACTIONS.has(confirm) && !comment.trim()) ||
               (confirm === 'deposit_resolve' && !amount.trim()) ||
               (confirm === 'message_template' && !templateKey && !templateBody.trim())
             }

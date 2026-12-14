@@ -20,17 +20,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class AdminUsersService {
 
-    public static final Set<String> ASSIGNABLE_ROLES = Set.of("USER", "CEO", "ADMIN");
+    public static final String ERR_STAFF_SECTION_ONLY = "staff_section_only";
 
     private final UserRepository userRepository;
     private final DealRepository dealRepository;
@@ -39,7 +37,6 @@ public class AdminUsersService {
     private final AdminAuditService adminAuditService;
     private final UserPresenceService userPresenceService;
     private final AdminBootstrapService adminBootstrapService;
-    private final SecurityEventService securityEventService;
 
     public Map<String, Object> list(String query, int page, int size) {
         int p = Math.max(page, 0);
@@ -143,52 +140,16 @@ public class AdminUsersService {
     }
 
     /**
-     * Смена роли USER | CEO | ADMIN. Только владелец платформы (bootstrap email/phone).
-     * @return null при успехе, иначе код ошибки
+     * Роли админ-панели больше не назначаются через карточку пользователя —
+     * доступы сотрудников выдаются в разделе «Сотрудники» (StaffInviteService).
+     * Роль пользователя по-прежнему читается для отображения.
+     * @return всегда код ошибки ({@link #ERR_STAFF_SECTION_ONLY} для валидного запроса)
      */
-    @Transactional
     public String setRole(UUID actorId, UUID targetUserId, String rawRole) {
         if (actorId == null || targetUserId == null) {
             return "unauthorized";
         }
-        User actor = userRepository.findById(actorId).orElse(null);
-        if (actor == null || !adminBootstrapService.isPlatformOwner(actor)) {
-            return "forbidden_owner_only";
-        }
-        if (actorId.equals(targetUserId)) {
-            return "cannot_change_own_role";
-        }
-        User target = userRepository.findById(targetUserId).orElse(null);
-        if (target == null || "deleted".equals(target.getAccountStatus())) {
-            return "not_found";
-        }
-        if (adminBootstrapService.isPlatformOwner(target)) {
-            return "cannot_change_owner";
-        }
-        String role = rawRole != null ? rawRole.trim().toUpperCase(Locale.ROOT) : "";
-        if (!ASSIGNABLE_ROLES.contains(role)) {
-            return "invalid_role";
-        }
-        String oldRole = target.getRole() != null ? target.getRole() : "USER";
-        if (oldRole.equals(role)) {
-            return null;
-        }
-        target.setRole(role);
-        userRepository.save(target);
-        adminAuditService.log(actorId, "user_set_role", null, targetUserId, null,
-                oldRole + " → " + role,
-                "{\"old_role\":\"" + oldRole + "\",\"new_role\":\"" + role + "\"}");
-        try {
-            securityEventService.reportAdminAction(
-                    actorId,
-                    "user_set_role",
-                    "Смена роли пользователя " + targetUserId + ": " + oldRole + " → " + role,
-                    "{\"target_user_id\":\"" + targetUserId + "\",\"old_role\":\"" + oldRole
-                            + "\",\"new_role\":\"" + role + "\"}");
-        } catch (Exception ignored) {
-            /* ignore */
-        }
-        return null;
+        return ERR_STAFF_SECTION_ONLY;
     }
 
     private Map<String, Object> userSummary(User u) {

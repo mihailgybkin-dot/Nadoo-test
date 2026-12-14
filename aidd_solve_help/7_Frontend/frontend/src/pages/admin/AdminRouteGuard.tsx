@@ -1,46 +1,51 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Navigate } from 'react-router-dom'
-import { useAuth } from '../../auth'
-import { fetchCurrentRole, isAdminRole } from '../../lib/adminApi'
+import type { ReactNode } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
+import { isStaffHost } from '../../lib/staffHost'
+import { firstAllowedPath } from '../../lib/staffRoles'
+import { useStaffAuthOptional } from '../../staff/StaffAuthContext'
 import { Spinner } from '../../ui/Spinner'
 
+/**
+ * Доступ к разделу админ-панели: staff-сессия + раздел из /staff/auth/me.
+ * Пользовательские роли ADMIN/CEO больше не открывают панель; вне staff-хоста — всегда в /app.
+ */
 export default function AdminRouteGuard({
   children,
-  requireFullAdmin = false,
+  section,
 }: {
   children: ReactNode
-  requireFullAdmin?: boolean
+  /** Ключ раздела (dashboard, users, …). Без него проверяется только сессия. */
+  section?: string
 }) {
-  const { token } = useAuth()
-  const [role, setRole] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const staff = useStaffAuthOptional()
+  const location = useLocation()
 
-  useEffect(() => {
-    if (!token) {
-      setLoading(false)
-      return
-    }
-    fetchCurrentRole()
-      .then((r) => setRole(r))
-      .catch(() => setRole('USER'))
-      .finally(() => setLoading(false))
-  }, [token])
-
-  if (!token) {
-    return <Navigate to="/app/auth/register-request" replace />
+  if (!isStaffHost() || !staff) {
+    return <Navigate to="/app" replace />
   }
-  if (loading) {
+  if (!staff.ready) {
     return (
-      <div className="flex justify-center py-16">
+      <div className="staff-center">
         <Spinner size="lg" />
       </div>
     )
   }
-  if (!isAdminRole(role)) {
-    return <Navigate to="/app/profile" replace />
+  if (!staff.me) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
   }
-  if (requireFullAdmin && role !== 'ADMIN') {
-    return <Navigate to="/app/admin" replace />
+  if (staff.me.password_change_required) {
+    return <Navigate to="/set-password" replace />
+  }
+  if (section && !staff.hasSection(section)) {
+    const fallback = firstAllowedPath(staff.me.sections)
+    if (fallback && fallback !== location.pathname) {
+      return <Navigate to={fallback} replace />
+    }
+    return (
+      <div className="staff-empty">
+        <p>Для вашей роли нет доступных разделов. Обратитесь к владельцу платформы.</p>
+      </div>
+    )
   }
   return <>{children}</>
 }

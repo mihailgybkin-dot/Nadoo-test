@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { mediaSrcForDisplay } from '../../lib/rentalPreviewUrl'
 import { GradientButton } from '../../ui/GradientButton'
 import { Spinner } from '../../ui/Spinner'
@@ -156,7 +157,7 @@ function PartyLine({
     <p>
       <span className="text-on-surface-variant">{label} </span>
       {id ? (
-        <Link to={`/app/admin/users/${id}`} className="text-primary">
+        <Link to={adminPath(`/users/${id}`)} className="text-primary">
           {name || id.slice(0, 8)}
         </Link>
       ) : (
@@ -294,7 +295,7 @@ export default function AdminDealDetail() {
 
   return (
     <div className="space-y-md pb-10">
-      <Link to="/app/admin/deals" className="text-sm text-primary">
+      <Link to={adminPath('/deals')} className="text-sm text-primary">
         ← {t('admin.tabDeals')}
       </Link>
       {message && <p className="text-sm text-secondary">{message}</p>}

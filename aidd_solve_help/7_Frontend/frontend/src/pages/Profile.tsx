@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, useAuth } from '../auth'
-import { isAdminRole } from '../lib/adminApi'
 import { coinName, heroName } from '../lib/childProfile'
 import { isVerificationVerified, resolveAvatarImgSrc } from '../lib/userProfile'
 import { Icon } from '../ui/Icon'
@@ -912,14 +911,6 @@ export default function Profile() {
                 )
               }
               onClick={() => navigate('/app/verification')}
-            />
-          )}
-          {isAdminRole(user?.role) && (
-            <SettingRow
-              icon="admin_panel_settings"
-              label={t('profile.adminPanel')}
-              value={user?.role === 'CEO' ? t('profile.adminCeo') : t('profile.adminFull')}
-              onClick={() => navigate('/app/admin')}
             />
           )}
           <SettingRow

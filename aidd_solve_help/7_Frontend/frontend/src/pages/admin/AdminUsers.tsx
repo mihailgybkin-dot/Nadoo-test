@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { accountStatusLabel, adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 import { resolveSignupChannel, signupChannelBadgeClass, signupChannelLabel } from './signupChannel'
 
@@ -104,7 +105,7 @@ export default function AdminUsers() {
           {items.map((u) => (
             <Link
               key={u.id}
-              to={`/app/admin/users/${u.id}`}
+              to={adminPath(`/users/${u.id}`)}
               className="block px-4 py-3 hover:bg-surface-container-high"
             >
               <div className="flex items-start justify-between gap-2">

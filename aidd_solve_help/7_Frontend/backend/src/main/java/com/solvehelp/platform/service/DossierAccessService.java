@@ -1,8 +1,12 @@
 package com.solvehelp.platform.service;
 
 import com.solvehelp.platform.config.AdminProperties;
+import com.solvehelp.platform.domain.StaffAccount;
 import com.solvehelp.platform.domain.User;
+import com.solvehelp.platform.repository.StaffAccountRepository;
 import com.solvehelp.platform.repository.UserRepository;
+import com.solvehelp.platform.security.StaffPermissions;
+import com.solvehelp.platform.security.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,19 +29,33 @@ public class DossierAccessService {
     private final AdminProperties adminProperties;
     private final AdminBootstrapService adminBootstrapService;
     private final UserRepository userRepository;
+    private final StaffAccountRepository staffAccountRepository;
 
     public void assertCanExport(UUID adminId, String dossierKeyHeader) {
         if (adminId == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Требуется авторизация");
         }
-        User admin = userRepository.findById(adminId).orElse(null);
-        if (admin == null || !"ADMIN".equals(admin.getRole())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нет доступа");
-        }
-
-        if (adminProperties.isDossierOwnerOnly() && !isAllowedExporter(admin)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Выгрузка досье доступна только владельцу платформы");
+        StaffAccount staff = staffAccountRepository.findById(adminId).orElse(null);
+        if (staff != null) {
+            if (!staff.isActive()
+                    || !StaffPermissions.has(staff.getRole(), StaffPermissions.Permission.USERS_DOSSIER)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нет доступа");
+            }
+            if (adminProperties.isDossierOwnerOnly()
+                    && !StaffRoles.OWNER.equals(staff.getRole())
+                    && !parseAllowlist(adminProperties.getDossierExportAdminIds()).contains(staff.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Выгрузка досье доступна только владельцу платформы");
+            }
+        } else {
+            User admin = userRepository.findById(adminId).orElse(null);
+            if (admin == null || !"ADMIN".equals(admin.getRole())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нет доступа");
+            }
+            if (adminProperties.isDossierOwnerOnly() && !isAllowedExporter(admin)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Выгрузка досье доступна только владельцу платформы");
+            }
         }
 
         String requiredKey = adminProperties.getDossierExportKey();

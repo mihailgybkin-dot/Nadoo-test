@@ -17,7 +17,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/verification")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("@staffPermissionService.has('VERIFICATION_VIEW')")
 public class AdminVerificationController {
 
     private final AdminVerificationService adminVerificationService;
@@ -51,6 +51,7 @@ public class AdminVerificationController {
      * Одобрение. Тело: last_name, first_name, middle_name, passport_series, passport_number.
      * Аккаунт подтверждается сразу, снимок удаляется через сутки.
      */
+    @PreAuthorize("@staffPermissionService.has('VERIFICATION_DECIDE')")
     @PostMapping("/{id}/approve")
     public ResponseEntity<?> approve(@AuthenticationPrincipal UUID adminId,
                                      @PathVariable UUID id,
@@ -66,6 +67,7 @@ public class AdminVerificationController {
     }
 
     /** Исправление реквизитов, пока снимок ещё не удалён. */
+    @PreAuthorize("@staffPermissionService.has('VERIFICATION_DECIDE')")
     @PostMapping("/{id}/correct")
     public ResponseEntity<?> correct(@AuthenticationPrincipal UUID adminId,
                                      @PathVariable UUID id,
@@ -96,6 +98,7 @@ public class AdminVerificationController {
         return body != null ? body.get(key) : null;
     }
 
+    @PreAuthorize("@staffPermissionService.has('VERIFICATION_DECIDE')")
     @PostMapping("/{id}/reject")
     public ResponseEntity<Void> reject(@AuthenticationPrincipal UUID adminId,
                                        @PathVariable UUID id,

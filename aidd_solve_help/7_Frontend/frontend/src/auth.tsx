@@ -14,6 +14,13 @@ import {
   refreshAccessToken,
 } from './lib/authSession'
 import { isAccessTokenStale } from './lib/jwt'
+import { isStaffHost } from './lib/staffHost'
+import {
+  clearStaffTokens,
+  getStaffAccessSync,
+  getStaffRefreshSync,
+  refreshStaffAccessToken,
+} from './lib/staffAuthStorage'
 import i18n from './i18n'
 
 type AuthContextType = {
@@ -303,12 +310,32 @@ export function resolveApiBaseUrl(): string {
   return ''
 }
 
+/** На staff-хосте api ходит со staff-токеном; пользовательская сессия там не используется. */
+function currentAccessToken(): string | null {
+  return isStaffHost() ? getStaffAccessSync() : getTokenSync()
+}
+
+function currentRefreshToken(): string | null {
+  return isStaffHost() ? getStaffRefreshSync() : getRefreshSync()
+}
+
 async function tryRefreshAccessToken(baseUrl: string): Promise<string | null> {
-  return refreshAccessToken(baseUrl)
+  return isStaffHost() ? refreshStaffAccessToken(baseUrl) : refreshAccessToken(baseUrl)
+}
+
+function handleFinalUnauthorized(): void {
+  const hadToken = !!currentAccessToken() || !!currentRefreshToken()
+  if (isStaffHost()) {
+    clearStaffTokens()
+    if (hadToken && window.location.pathname !== '/login') window.location.href = '/login'
+    return
+  }
+  void clearAuthStorage()
+  if (hadToken) window.location.href = '/app/auth/register-request'
 }
 
 function shouldForceLogoutOnError(status: number, text: string): boolean {
-  if (status !== 403) return false
+  if (status !== 403 || isStaffHost()) return false
   try {
     const j = JSON.parse(text) as { error?: string; message?: string }
     const code = (j.error ?? '').toLowerCase()
@@ -333,7 +360,7 @@ async function tryRefreshAndRetry<T>(
   baseUrl: string,
   retry: () => Promise<T>,
 ): Promise<T | null> {
-  if (retried || !getRefreshSync()) return null
+  if (retried || !currentRefreshToken()) return null
   const authStatus = status === 401 || (status === 403 && shouldTryRefreshOn403(text))
   if (!authStatus) return null
   const newToken = await tryRefreshAccessToken(baseUrl)
@@ -342,7 +369,7 @@ async function tryRefreshAndRetry<T>(
 }
 
 export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
-  const getToken = () => getTokenSync()
+  const getToken = () => currentAccessToken()
   function assertNativeIosHasApiBase() {
     if (!baseUrl?.trim() && isCapacitorNative()) {
       const plat = (window as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.()
@@ -382,9 +409,7 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
       if (retriedRes !== null) return retriedRes
     }
     if (res.status === 401) {
-      const hadToken = !!getToken() || !!getRefreshSync()
-      void clearAuthStorage()
-      if (hadToken) window.location.href = '/app/auth/register-request'
+      handleFinalUnauthorized()
       throw new Error('Unauthorized')
     }
     if (!res.ok) {
@@ -413,9 +438,7 @@ export function apiClient(baseUrl: string = resolveApiBaseUrl()): ApiClient {
       if (retriedRes !== null) return retriedRes
     }
     if (res.status === 401) {
-      const hadToken = !!getToken() || !!getRefreshSync()
-      void clearAuthStorage()
-      if (hadToken) window.location.href = '/app/auth/register-request'
+      handleFinalUnauthorized()
       throw new Error('Unauthorized')
     }
     if (!res.ok) {

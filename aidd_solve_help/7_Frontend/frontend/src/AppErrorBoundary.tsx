@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import i18n from './i18n'
 import { captureException } from './lib/observability'
+import { isStaffHost } from './lib/staffHost'
 
 type Props = { children: ReactNode }
 type State = { error: Error | null }
@@ -70,7 +71,7 @@ export class AppErrorBoundary extends Component<Props, State> {
               type="button"
               onClick={() => {
                 this.setState({ error: null })
-                window.location.href = '/app'
+                window.location.href = isStaffHost() ? '/' : '/app'
               }}
               style={{
                 padding: '10px 16px',

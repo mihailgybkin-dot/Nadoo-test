@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, type PassportRequisitesBody } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { GradientButton } from '../../ui/GradientButton'
 import { Spinner } from '../../ui/Spinner'
 import { Modal } from '../../ui/Modal'
@@ -318,7 +319,7 @@ export default function AdminVerification() {
                 {String(detail.phone ?? '')}
               </p>
               <p className="text-sm">
-                <Link to={`/app/admin/users/${String(detail.user_id ?? '')}`} className="text-primary text-sm">
+                <Link to={adminPath(`/users/${String(detail.user_id ?? '')}`)} className="text-primary text-sm">
                   {t('admin.viewUserProfile')}
                 </Link>
               </p>

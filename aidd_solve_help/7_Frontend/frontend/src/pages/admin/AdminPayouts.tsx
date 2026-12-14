@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, type AdminPayoutRow } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { GradientButton } from '../../ui/GradientButton'
 import { Modal } from '../../ui/Modal'
 import { Spinner } from '../../ui/Spinner'
@@ -85,7 +86,7 @@ export default function AdminPayouts() {
               </p>
               <p className="text-xs text-on-surface-variant">
                 {t('admin.labelUser')}{' '}
-                <Link to={`/app/admin/users/${p.user_id}`} className="text-primary">
+                <Link to={adminPath(`/users/${p.user_id}`)} className="text-primary">
                   {p.user_id}
                 </Link>
               </p>

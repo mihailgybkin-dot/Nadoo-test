@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { api } from '../../auth'
 import { accountStatusLabel, adminApi, moderationStatusLabel } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { GradientButton } from '../../ui/GradientButton'
 import { Modal } from '../../ui/Modal'
 import { Spinner } from '../../ui/Spinner'
@@ -25,8 +25,6 @@ type VerificationHistoryItem = {
   reject_reason?: string
   file_count?: number
 }
-
-type AssignableRole = 'USER' | 'CEO' | 'ADMIN'
 
 function verificationStatusLabel(status: string | undefined, t: (key: string) => string): string {
   switch (status) {
@@ -67,21 +65,10 @@ export default function AdminUserDetail() {
   const [suspendReason, setSuspendReason] = useState('')
   const [dossierKeyOpen, setDossierKeyOpen] = useState(false)
   const [dossierKey, setDossierKey] = useState(() => sessionStorage.getItem('nadoo_dossier_key') || '')
-  const [iAmOwner, setIAmOwner] = useState(false)
-  const [myUserId, setMyUserId] = useState<string | null>(null)
-  const [draftRole, setDraftRole] = useState<AssignableRole>('USER')
 
   const load = () => {
     if (!userId) return
-    adminApi.getUser(userId).then((u) => {
-      setData(u)
-      const r = String(u.role ?? 'USER').toUpperCase()
-      if (r === 'ADMIN' || r === 'CEO' || r === 'USER') {
-        setDraftRole(r)
-      } else {
-        setDraftRole('USER')
-      }
-    }).catch(() => setData(null))
+    adminApi.getUser(userId).then(setData).catch(() => setData(null))
     adminApi
       .getUserVerificationHistory(userId)
       .then((rows) => setVerificationHistory(rows as VerificationHistoryItem[]))
@@ -91,19 +78,6 @@ export default function AdminUserDetail() {
   useEffect(() => {
     load()
   }, [userId])
-
-  useEffect(() => {
-    api
-      .get<{ id?: string; is_platform_owner?: boolean }>('/v1/users/me')
-      .then((me) => {
-        setIAmOwner(Boolean(me?.is_platform_owner))
-        setMyUserId(me?.id ? String(me.id) : null)
-      })
-      .catch(() => {
-        setIAmOwner(false)
-        setMyUserId(null)
-      })
-  }, [])
 
   const suspend = async () => {
     if (!userId || !suspendReason.trim()) return
@@ -127,21 +101,6 @@ export default function AdminUserDetail() {
     try {
       await adminApi.reactivateUser(userId)
       setMessage(t('admin.userReactivated'))
-      load()
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : t('admin.error'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const saveRole = async () => {
-    if (!userId) return
-    setBusy(true)
-    setMessage('')
-    try {
-      await adminApi.setUserRole(userId, draftRole)
-      setMessage(t('admin.roleUpdated'))
       load()
     } catch (e) {
       setMessage(e instanceof Error ? e.message : t('admin.error'))
@@ -198,15 +157,12 @@ export default function AdminUserDetail() {
   const accountStatus = String(data.account_status ?? 'active')
   const currentRole = String(data.role ?? 'USER')
   const targetIsOwner = Boolean(data.is_platform_owner)
-  const canManageRole =
-    iAmOwner && userId !== myUserId && !targetIsOwner && accountStatus !== 'deleted'
-  const roleDirty = draftRole !== currentRole.toUpperCase()
   const signupChannel = resolveSignupChannel(data)
   const vkUserId = vkIdFromUser(data)
 
   return (
     <div className="space-y-md">
-      <Link to="/app/admin/users" className="text-sm text-primary">
+      <Link to={adminPath('/users')} className="text-sm text-primary">
         ← {t('admin.tabUsers')}
       </Link>
 
@@ -253,32 +209,6 @@ export default function AdminUserDetail() {
             <span className="ml-2 text-xs text-on-surface-variant">({t('admin.platformOwnerBadge')})</span>
           ) : null}
         </p>
-        {canManageRole ? (
-          <div className="rounded-lg border border-outline-variant/30 bg-surface-container-high/40 p-3 space-y-2">
-            <p className="text-sm font-semibold text-on-surface">{t('admin.assignRoleTitle')}</p>
-            <p className="text-xs text-on-surface-variant">{t('admin.assignRoleHint')}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="rounded-lg bg-surface-container-high border border-outline-variant/40 px-3 py-2 text-sm text-on-surface"
-                value={draftRole}
-                disabled={busy}
-                onChange={(e) => setDraftRole(e.target.value as AssignableRole)}
-              >
-                <option value="USER">{t('admin.roleUser')}</option>
-                <option value="CEO">{t('admin.roleCeo')}</option>
-                <option value="ADMIN">{t('admin.roleAdmin')}</option>
-              </select>
-              <GradientButton type="button" disabled={busy || !roleDirty} onClick={() => void saveRole()}>
-                {t('admin.saveRole')}
-              </GradientButton>
-            </div>
-            <ul className="text-xs text-on-surface-variant list-disc pl-4 space-y-0.5">
-              <li>{t('admin.roleUserDesc')}</li>
-              <li>{t('admin.roleCeoDesc')}</li>
-              <li>{t('admin.roleAdminDesc')}</li>
-            </ul>
-          </div>
-        ) : null}
         <p>
           <span className="text-on-surface-variant">{t('admin.labelAccountStatus')} </span>
           {accountStatusLabel(accountStatus)}
@@ -399,7 +329,7 @@ export default function AdminUserDetail() {
                   <div className="rounded-lg border border-outline-variant/30 overflow-hidden bg-black/20 min-h-[200px]">
                     <AdminVerificationDocPreview docId={item.id} index={previewIndex} />
                   </div>
-                  <Link to={`/app/admin/verification`} className="text-xs text-primary">
+                  <Link to={adminPath('/verification')} className="text-xs text-primary">
                     {t('admin.tabVerification')} →
                   </Link>
                 </div>
@@ -417,7 +347,7 @@ export default function AdminUserDetail() {
           listings.map((l) => (
             <Link
               key={l.id}
-              to={`/app/admin/listings/${l.listing_type}/${l.id}`}
+              to={adminPath(`/listings/${l.listing_type}/${l.id}`)}
               className="block px-4 py-3 hover:bg-surface-container-high text-sm"
             >
               {l.listing_type === 'rental' ? t('admin.typeRental') : t('admin.typeTaskSingular')} · {l.title} ·{' '}
@@ -435,7 +365,7 @@ export default function AdminUserDetail() {
           deals.map((d) => (
             <Link
               key={d.id}
-              to={`/app/admin/deals/${d.id}`}
+              to={adminPath(`/deals/${d.id}`)}
               className="block px-4 py-3 hover:bg-surface-container-high text-sm"
             >
               {d.deal_type} · {d.status} · {d.total_amount} ₽

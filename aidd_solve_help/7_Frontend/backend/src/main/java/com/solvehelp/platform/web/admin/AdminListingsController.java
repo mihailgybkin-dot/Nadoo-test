@@ -14,7 +14,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/listings")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("@staffPermissionService.has('LISTINGS_VIEW')")
 public class AdminListingsController {
 
     private final AdminListingsService adminListingsService;
@@ -43,6 +43,7 @@ public class AdminListingsController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/rental/{id}/approve")
     public ResponseEntity<?> approveRental(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
         if (adminId == null) {
@@ -53,6 +54,7 @@ public class AdminListingsController {
                 : ResponseEntity.badRequest().body(Map.of("error", "approve_failed"));
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/rental/{id}/reject")
     public ResponseEntity<?> rejectRental(@AuthenticationPrincipal UUID adminId,
                                           @PathVariable UUID id,
@@ -66,6 +68,7 @@ public class AdminListingsController {
                 : ResponseEntity.badRequest().body(Map.of("error", "reject_failed"));
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/rental/{id}/hide")
     public ResponseEntity<?> hideRental(@AuthenticationPrincipal UUID adminId,
                                         @PathVariable UUID id,
@@ -79,6 +82,7 @@ public class AdminListingsController {
                 : ResponseEntity.badRequest().body(Map.of("error", "hide_failed"));
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/task/{id}/approve")
     public ResponseEntity<?> approveTask(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
         if (adminId == null) {
@@ -89,6 +93,7 @@ public class AdminListingsController {
                 : ResponseEntity.badRequest().body(Map.of("error", "approve_failed"));
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/task/{id}/reject")
     public ResponseEntity<?> rejectTask(@AuthenticationPrincipal UUID adminId,
                                         @PathVariable UUID id,
@@ -102,6 +107,7 @@ public class AdminListingsController {
                 : ResponseEntity.badRequest().body(Map.of("error", "reject_failed"));
     }
 
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MODERATE')")
     @PostMapping("/task/{id}/hide")
     public ResponseEntity<?> hideTask(@AuthenticationPrincipal UUID adminId,
                                       @PathVariable UUID id,
@@ -116,6 +122,7 @@ public class AdminListingsController {
     }
 
     /** Пересчитать lat/lon аренд по тексту address (номер дома → 2GIS). */
+    @PreAuthorize("@staffPermissionService.has('LISTINGS_MAINTENANCE')")
     @PostMapping("/repair-rental-coords")
     public ResponseEntity<Map<String, Object>> repairRentalCoords() {
         int updated = listingsService.repairRentalCoordinatesFromAddress();

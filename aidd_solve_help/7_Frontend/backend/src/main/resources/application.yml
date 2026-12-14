@@ -73,7 +73,8 @@ app:
     webhook-per-minute: ${RATE_LIMIT_WEBHOOK_PER_MIN:120}
   cors:
     # Список паттернов/ориджинов (WebConfig — allowedOriginPatterns): LAN Wi‑Fi, Vite :5173, nginx :3000
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,https://localhost,http://localhost,capacitor://localhost,ionic://localhost,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000}
+    # В prod список задаёт CORS_ORIGINS; он должен включать https://783t1ys1.nadoo.ru (админка сотрудников).
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000,https://localhost,http://localhost,capacitor://localhost,ionic://localhost,http://192.168.0.*:5173,http://192.168.0.*:3000,http://192.168.1.*:5173,http://192.168.1.*:3000,https://783t1ys1.nadoo.ru}
   sms:
     enabled: ${SMS_ENABLED:false}
     api-url: ${SMS_API_URL:https://sms.ru}
@@ -103,6 +104,17 @@ app:
     dossier-owner-only: ${DOSSIER_OWNER_ONLY:true}
     dossier-export-admin-ids: ${DOSSIER_EXPORT_ADMIN_IDS:}
     dossier-export-key: ${DOSSIER_EXPORT_KEY:}
+  # Сотрудники админ-панели (отдельный вход /staff/auth)
+  staff:
+    login-url: ${STAFF_LOGIN_URL:https://783t1ys1.nadoo.ru}
+    invite-ttl-hours: ${STAFF_INVITE_TTL_HOURS:72}
+    session-idle-hours: ${STAFF_SESSION_IDLE_HOURS:12}
+    refresh-ttl-days: ${STAFF_REFRESH_TTL_DAYS:7}
+    password-max-age-days: ${STAFF_PASSWORD_MAX_AGE_DAYS:90}
+    max-failed-logins: ${STAFF_MAX_FAILED_LOGINS:5}
+    lock-minutes: ${STAFF_LOCK_MINUTES:15}
+    # Аварийно пустить в /admin/** пользовательский JWT ADMIN/CEO (по умолчанию — только staff-токен)
+    allow-user-admin-tokens: ${STAFF_ALLOW_USER_ADMIN_TOKENS:false}
   rental:
     renewal:
       # Дожим первой выплаты / продлений — не ждать минуту после актов.

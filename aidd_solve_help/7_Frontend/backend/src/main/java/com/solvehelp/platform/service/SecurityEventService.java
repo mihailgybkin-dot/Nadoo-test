@@ -3,6 +3,7 @@ package com.solvehelp.platform.service;
 import com.solvehelp.platform.domain.SecurityEvent;
 import com.solvehelp.platform.domain.User;
 import com.solvehelp.platform.repository.SecurityEventRepository;
+import com.solvehelp.platform.repository.StaffAccountRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.web.user.UserDisplayName;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class SecurityEventService {
 
     private final SecurityEventRepository eventRepository;
     private final UserRepository userRepository;
+    private final StaffAccountRepository staffAccountRepository;
     private final NotificationService notificationService;
 
     @Transactional
@@ -93,7 +95,10 @@ public class SecurityEventService {
     @Transactional
     public void reportAdminAction(UUID actorId, String action, String message, String detailsJson) {
         String actor = actorId != null
-                ? userRepository.findById(actorId).map(UserDisplayName::from).orElse(actorId.toString())
+                ? staffAccountRepository.findById(actorId)
+                        .map(s -> s.getDisplayName() + " (сотрудник)")
+                        .or(() -> userRepository.findById(actorId).map(UserDisplayName::from))
+                        .orElse(actorId.toString())
                 : "—";
         String msg = message != null ? message : ("Критичное админ-действие: " + action);
         upsert(SecurityEvent.TYPE_ADMIN_ACTION,

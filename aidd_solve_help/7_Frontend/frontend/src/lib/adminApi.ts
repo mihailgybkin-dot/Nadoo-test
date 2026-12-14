@@ -1,13 +1,77 @@
 import { api, resolveApiBaseUrl } from '../auth'
+import { getTokenSync } from './authStorage'
+import { getStaffAccessSync } from './staffAuthStorage'
+import { isStaffHost } from './staffHost'
+import { STAFF_ROLES, type StaffMe } from './staffRoles'
 
-export type AdminRole = 'ADMIN' | 'CEO' | 'USER' | string
+export type AdminRole = 'OWNER' | 'TECH_COFOUNDER' | 'ADMIN' | 'MODERATOR' | 'SUPPORT' | 'CEO' | 'USER' | string
 
+/** Любая роль сотрудника админ-панели. */
 export function isAdminRole(role: string | undefined | null): boolean {
-  return role === 'ADMIN' || role === 'CEO'
+  return !!role && (STAFF_ROLES as string[]).includes(role)
 }
 
+/** Полный операционный доступ (StaffRoles.FULL_ADMIN). */
 export function isFullAdmin(role: string | undefined | null): boolean {
-  return role === 'ADMIN'
+  return role === 'OWNER' || role === 'TECH_COFOUNDER' || role === 'ADMIN'
+}
+
+export type StaffCard = {
+  id: string
+  email: string
+  display_name?: string | null
+  role: string
+  role_label?: string
+  status: string
+  status_label?: string
+  invited_at?: string | null
+  invite_expires_at?: string | null
+  last_login_at?: string | null
+  disabled_at?: string | null
+  password_changed_at?: string | null
+  created_at?: string | null
+  invited_by_staff_id?: string | null
+  invited_by_name?: string | null
+  actions?: {
+    resend_invite?: boolean
+    set_role?: boolean
+    reset_password?: boolean
+    disable?: boolean
+    enable?: boolean
+  }
+  assignable_roles?: string[]
+  is_owner?: boolean
+  is_self?: boolean
+}
+
+/** Раздел «Сотрудники» (/v1/admin/staff): владелец и технический сооснователь. */
+export const staffAdminApi = {
+  list: (filters: { role?: string; status?: string; query?: string } = {}) => {
+    const params = new URLSearchParams()
+    if (filters.role) params.set('role', filters.role)
+    if (filters.status) params.set('status', filters.status)
+    if (filters.query?.trim()) params.set('query', filters.query.trim())
+    const qs = params.toString()
+    return api.get<{ items: StaffCard[]; total: number; assignable_roles?: string[] }>(
+      `/v1/admin/staff${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  get: (id: string) => api.get<StaffCard>(`/v1/admin/staff/${id}`),
+
+  create: (body: { display_name: string; email: string; role: string }) =>
+    api.post<StaffCard>('/v1/admin/staff', body),
+
+  resendInvite: (id: string) => api.post<StaffCard>(`/v1/admin/staff/${id}/resend-invite`),
+
+  setRole: (id: string, role: string) => api.put<StaffCard>(`/v1/admin/staff/${id}/role`, { role }),
+
+  resetPassword: (id: string) => api.post<StaffCard>(`/v1/admin/staff/${id}/reset-password`),
+
+  disable: (id: string, reason?: string) =>
+    api.post<StaffCard>(`/v1/admin/staff/${id}/disable`, reason ? { reason } : {}),
+
+  enable: (id: string) => api.post<StaffCard>(`/v1/admin/staff/${id}/enable`),
 }
 
 export type AdminDashboard = {
@@ -161,12 +225,6 @@ export const adminApi = {
     api.post(`/v1/admin/users/${id}/suspend`, { reason }),
 
   reactivateUser: (id: string) => api.post(`/v1/admin/users/${id}/reactivate`),
-
-  setUserRole: (id: string, role: 'USER' | 'CEO' | 'ADMIN') =>
-    api.put<{ ok?: boolean; role?: string; message?: string; error?: string }>(
-      `/v1/admin/users/${id}/role`,
-      { role },
-    ),
 
   listDeals: (status: string, dealType: string, page: number, query = '') => {
     const params = new URLSearchParams({ page: String(page), size: '20' })
@@ -330,13 +388,28 @@ export const adminApi = {
 
 /** Заголовок Authorization для просмотра файла верификации (img/iframe). */
 export function adminAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('solvehelp_token')
+  const token = isStaffHost() ? getStaffAccessSync() : getTokenSync()
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+export function fetchStaffMe(): Promise<StaffMe> {
+  return api.get<StaffMe>('/v1/staff/auth/me')
+}
+
+/** На staff-хосте роль и разделы берутся из /staff/auth/me; пользовательская роль там не действует. */
 export async function fetchCurrentRole(): Promise<AdminRole> {
+  if (isStaffHost()) {
+    const me = await fetchStaffMe()
+    return me?.role ?? 'USER'
+  }
   const me = await api.get<{ role?: string }>('/v1/users/me')
   return me?.role ?? 'USER'
+}
+
+export async function fetchStaffSections(): Promise<string[]> {
+  if (!isStaffHost()) return []
+  const me = await fetchStaffMe()
+  return me?.sections ?? []
 }
 
 export function moderationStatusLabel(status: string | undefined): string {

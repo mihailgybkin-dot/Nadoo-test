@@ -15,7 +15,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/errors")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('OWNER','TECH_COFOUNDER','ADMIN')")
 public class AdminClientErrorsController {
 
     private final ClientErrorReportService clientErrorReportService;

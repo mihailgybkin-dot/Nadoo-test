@@ -55,6 +55,8 @@ public class SupportInboxService {
             List.of(SupportIncident.STATUS_OPEN, SupportIncident.STATUS_IN_PROGRESS,
                     SupportIncident.STATUS_NEEDS_INFO);
 
+    static final String ESCALATION_NOTE_PREFIX = "[Передано администратору] ";
+
     private static final Map<String, String> MESSAGE_TEMPLATES = Map.ofEntries(
             Map.entry("greeting", "Здравствуйте! Поддержка Nadoo на связи. Чем можем помочь?"),
             Map.entry("need_info", "Пожалуйста, пришлите дополнительные детали и фото, если есть."),
@@ -586,6 +588,28 @@ public class SupportInboxService {
                 ok = Boolean.TRUE.equals(r.get("ok"));
                 summary = ok ? "Статус денежных последствий обновлён вручную" : str(r.get("message"));
                 result.putAll(r);
+            }
+            case "escalate_to_admin" -> {
+                if (comment.isBlank()) {
+                    return Optional.of(Map.of("ok", false, "error", "comment_required",
+                            "message", "Укажите причину передачи администратору."));
+                }
+                if (SupportIncident.STATUS_RESOLVED.equals(inc.getStatus())) {
+                    return Optional.of(Map.of("ok", false, "error", "incident_resolved",
+                            "message", "Обращение уже закрыто."));
+                }
+                inc.setStatus(SupportIncident.STATUS_IN_PROGRESS);
+                inc.setAssigneeAdminId(null);
+                inc.setResolutionNote(ESCALATION_NOTE_PREFIX + comment);
+                incidentRepository.save(inc);
+                adminAuditService.log(adminId, "inbox_escalate_to_admin", inc.getDealId(),
+                        inc.getOpenedByUserId(), null, comment,
+                        "{\"incident_id\":\"" + inc.getId() + "\"}");
+                // Внутренняя передача: без системного сообщения в чат сторон.
+                result.put("ok", true);
+                result.put("summary", "Обращение передано администратору");
+                result.put("status", inc.getStatus());
+                return Optional.of(result);
             }
             case "reconcile_money_status" -> {
                 Deal deal = inc.getDealId() != null

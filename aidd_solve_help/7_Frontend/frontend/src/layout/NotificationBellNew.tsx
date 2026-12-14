@@ -25,17 +25,12 @@ function parsePayload(json: string): Record<string, unknown> {
 
 function hrefFromPayload(payload: Record<string, unknown>): string | null {
   const path = payload.path
-  if (typeof path === 'string' && path.startsWith('/app/')) return path
-  const incidentId = payload.incident_id
-  if (typeof incidentId === 'string' && incidentId.length > 0) {
-    return `/app/admin/inbox/${incidentId}`
+  if (typeof path === 'string' && path.startsWith('/app/') && !path.startsWith('/app/admin')) return path
+  // Служебные уведомления админ-панели в пользовательском приложении не открываем.
+  for (const key of ['incident_id', 'security_event_id', 'report_id']) {
+    const v = payload[key]
+    if (typeof v === 'string' && v.length > 0) return null
   }
-  const securityEventId = payload.security_event_id
-  if (typeof securityEventId === 'string' && securityEventId.length > 0) {
-    return `/app/admin/security/${securityEventId}`
-  }
-  const reportId = payload.report_id
-  if (typeof reportId === 'string' && reportId.length > 0) return `/app/admin/errors/${reportId}`
   const chatId = payload.chat_id
   if (typeof chatId === 'string' && chatId.length > 0) return `/app/chats/${chatId}`
   const dealId = payload.deal_id

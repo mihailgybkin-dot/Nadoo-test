@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Сотрудники админки: отдельный вход, не связан с users. -->
+    <changeSet id="095-staff-accounts" author="platform">
+        <createTable tableName="staff_accounts">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="email" type="varchar(255)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_staff_accounts_email"/>
+            </column>
+            <column name="display_name" type="varchar(120)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="role" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="password_hash" type="varchar(255)"/>
+            <column name="invite_password_hash" type="varchar(255)"/>
+            <column name="invite_expires_at" type="timestamptz"/>
+            <column name="must_change_password" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="password_changed_at" type="timestamptz"/>
+            <column name="invited_by_staff_id" type="uuid"/>
+            <column name="invited_at" type="timestamptz"/>
+            <column name="last_login_at" type="timestamptz"/>
+            <column name="disabled_at" type="timestamptz"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="failed_login_count" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="locked_until" type="timestamptz"/>
+        </createTable>
+        <sql>ALTER TABLE staff_accounts ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE staff_accounts ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <sql>ALTER TABLE staff_accounts ALTER COLUMN updated_at SET DEFAULT now()</sql>
+        <sql>ALTER TABLE staff_accounts ADD CONSTRAINT ck_staff_accounts_email_lower CHECK (email = lower(email))</sql>
+        <sql>ALTER TABLE staff_accounts ADD CONSTRAINT ck_staff_accounts_role
+            CHECK (role IN ('OWNER', 'TECH_COFOUNDER', 'ADMIN', 'MODERATOR', 'SUPPORT', 'CEO'))</sql>
+        <sql>ALTER TABLE staff_accounts ADD CONSTRAINT ck_staff_accounts_status
+            CHECK (status IN ('INVITED', 'EMAIL_FAILED', 'INVITE_EXPIRED', 'ACTIVE', 'DISABLED'))</sql>
+        <!-- Владелец платформы один. -->
+        <sql>CREATE UNIQUE INDEX uq_staff_accounts_single_owner ON staff_accounts (role) WHERE role = 'OWNER'</sql>
+        <createIndex tableName="staff_accounts" indexName="idx_staff_accounts_role_status">
+            <column name="role"/>
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="095-staff-sessions" author="platform">
+        <createTable tableName="staff_sessions">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="staff_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_staff_sessions_staff"
+                             referencedTableName="staff_accounts"
+                             referencedColumnNames="id"
+                             deleteCascade="true"/>
+            </column>
+            <column name="refresh_token_hash" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked_at" type="timestamptz"/>
+        </createTable>
+        <sql>ALTER TABLE staff_sessions ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE staff_sessions ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <createIndex tableName="staff_sessions" indexName="idx_staff_sessions_staff">
+            <column name="staff_id"/>
+        </createIndex>
+        <createIndex tableName="staff_sessions" indexName="uq_staff_sessions_refresh_hash" unique="true">
+            <column name="refresh_token_hash"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

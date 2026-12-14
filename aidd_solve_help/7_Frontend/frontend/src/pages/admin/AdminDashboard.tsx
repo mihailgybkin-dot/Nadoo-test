@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, type AdminDashboard } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
+import { useStaffAuthOptional } from '../../staff/StaffAuthContext'
 import { Icon } from '../../ui/Icon'
 import { Spinner } from '../../ui/Spinner'
 
@@ -49,8 +51,11 @@ function StatCard({ item }: { item: StatItem }) {
 
 export default function AdminDashboardPage() {
   const { t } = useTranslation()
+  const staff = useStaffAuthOptional()
   const [data, setData] = useState<AdminDashboard | null>(null)
   const [error, setError] = useState('')
+
+  const canOpen = (section: string) => (staff ? staff.hasSection(section) : true)
 
   useEffect(() => {
     adminApi
@@ -75,54 +80,74 @@ export default function AdminDashboardPage() {
     )
   }
 
-  const items: StatItem[] = [
-    { label: t('admin.usersCount'), value: data.users_count ?? 0, icon: 'group', tone: 'primary' },
-    { label: t('admin.registrationsToday'), value: data.registrations_today ?? 0, icon: 'person_add', tone: 'primary' },
-    { label: t('admin.registrations7d'), value: data.registrations_7d ?? 0, icon: 'trending_up', tone: 'secondary' },
+  const linkIf = (section: string, path: string) => (canOpen(section) ? adminPath(path) : undefined)
+
+  // Бэк не отдаёт метрики, закрытые для роли (финансы/очереди) — такие карточки не показываем.
+  const raw: Array<Omit<StatItem, 'value'> & { value: number | undefined }> = [
+    { label: t('admin.usersCount'), value: data.users_count, icon: 'group', tone: 'primary' },
+    { label: t('admin.registrationsToday'), value: data.registrations_today, icon: 'person_add', tone: 'primary' },
+    { label: t('admin.registrations7d'), value: data.registrations_7d, icon: 'trending_up', tone: 'secondary' },
     {
       label: t('admin.listingsPending'),
-      value: data.listings_pending_count ?? 0,
+      value: data.listings_pending_count,
       icon: 'fact_check',
       tone: 'warning',
-      href: '/app/admin/listings?status=pending',
+      href: linkIf('listings', '/listings?status=pending'),
     },
     {
       label: t('admin.verificationPending'),
-      value: data.verification_pending_count ?? 0,
+      value: data.verification_pending_count,
       icon: 'badge',
       tone: 'warning',
-      href: '/app/admin/verification',
+      href: linkIf('verification', '/verification'),
     },
     {
       label: t('admin.payoutsPending'),
-      value: data.payouts_pending_count ?? 0,
+      value: data.payouts_pending_count,
       icon: 'account_balance',
       tone: 'warning',
-      href: '/app/admin/payouts',
+      href: linkIf('payouts', '/payouts'),
     },
-    { label: t('admin.rentalListings'), value: data.rental_listings_count ?? 0, icon: 'vpn_key', tone: 'primary' },
-    { label: t('admin.taskListings'), value: data.task_listings_count ?? 0, icon: 'task_alt', tone: 'secondary' },
-    { label: t('admin.dealsActive'), value: data.deals_active_count ?? 0, icon: 'handshake', tone: 'secondary', href: '/app/admin/deals?status=active' },
-    { label: t('admin.dealsCompleted'), value: data.completed_deals_count ?? 0, icon: 'verified', tone: 'tertiary' },
-    { label: t('admin.dealsCancelled'), value: data.cancelled_deals_count ?? 0, icon: 'cancel', tone: 'tertiary' },
-    { label: t('admin.usersSuspended'), value: data.users_suspended_count ?? 0, icon: 'block', tone: 'tertiary' },
-    { label: t('admin.turnover'), value: data.total_turnover ?? 0, icon: 'paid', tone: 'tertiary' },
-    { label: t('admin.platformCommission'), value: data.total_platform_commission ?? 0, icon: 'savings', tone: 'tertiary' },
+    { label: t('admin.rentalListings'), value: data.rental_listings_count, icon: 'vpn_key', tone: 'primary' },
+    { label: t('admin.taskListings'), value: data.task_listings_count, icon: 'task_alt', tone: 'secondary' },
+    {
+      label: t('admin.dealsActive'),
+      value: data.deals_active_count,
+      icon: 'handshake',
+      tone: 'secondary',
+      href: linkIf('deals', '/deals?status=active'),
+    },
+    { label: t('admin.dealsCompleted'), value: data.completed_deals_count, icon: 'verified', tone: 'tertiary' },
+    { label: t('admin.dealsCancelled'), value: data.cancelled_deals_count, icon: 'cancel', tone: 'tertiary' },
+    { label: t('admin.usersSuspended'), value: data.users_suspended_count, icon: 'block', tone: 'tertiary' },
+    { label: t('admin.turnover'), value: data.total_turnover, icon: 'paid', tone: 'tertiary' },
+    { label: t('admin.platformCommission'), value: data.total_platform_commission, icon: 'savings', tone: 'tertiary' },
   ]
+  const items: StatItem[] = raw
+    .filter((it) => it.value != null)
+    .map((it) => ({ ...it, value: Number(it.value) }))
+
+  const quickLinks = [
+    { section: 'listings', path: '/listings', label: t('admin.linkListings') },
+    { section: 'verification', path: '/verification', label: t('admin.linkVerification') },
+    { section: 'payouts', path: '/payouts', label: t('admin.linkPayouts') },
+    { section: 'audit', path: '/audit', label: t('admin.linkAudit') },
+  ].filter((l) => canOpen(l.section))
 
   return (
     <div className="space-y-md">
-      <p className="text-sm text-on-surface-variant">
-        {t('admin.quickLinks')}{' '}
-        <Link to="/app/admin/listings" className="text-primary">{t('admin.linkListings')}</Link>
-        {' · '}
-        <Link to="/app/admin/verification" className="text-primary">{t('admin.linkVerification')}</Link>
-        {' · '}
-        <Link to="/app/admin/payouts" className="text-primary">{t('admin.linkPayouts')}</Link>
-        {' · '}
-        <Link to="/app/admin/audit" className="text-primary">{t('admin.linkAudit')}</Link>
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter">
+      {quickLinks.length > 0 && (
+        <p className="text-sm text-on-surface-variant">
+          {t('admin.quickLinks')}{' '}
+          {quickLinks.map((l, i) => (
+            <span key={l.path}>
+              {i > 0 && ' · '}
+              <Link to={adminPath(l.path)} className="text-primary">{l.label}</Link>
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter">
         {items.map((it) => (
           <StatCard key={it.label} item={it} />
         ))}

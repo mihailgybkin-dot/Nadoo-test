@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, type AdminAuditRow } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 function actionLabel(action: string, t: (key: string) => string): string {
@@ -67,7 +68,7 @@ export default function AdminAudit() {
               {row.target_user_id ? (
                 <p className="text-xs">
                   {t('admin.labelUser')}{' '}
-                  <Link to={`/app/admin/users/${row.target_user_id}`} className="text-primary">
+                  <Link to={adminPath(`/users/${row.target_user_id}`)} className="text-primary">
                     {row.target_user_id}
                   </Link>
                 </p>
@@ -75,7 +76,7 @@ export default function AdminAudit() {
               {row.deal_id ? (
                 <p className="text-xs">
                   {t('admin.labelDeal')}{' '}
-                  <Link to={`/app/admin/deals/${row.deal_id}`} className="text-primary">
+                  <Link to={adminPath(`/deals/${row.deal_id}`)} className="text-primary">
                     {row.deal_id}
                   </Link>
                 </p>

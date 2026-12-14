@@ -11,7 +11,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/admin/audit")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('OWNER','TECH_COFOUNDER','ADMIN')")
 public class AdminAuditController {
 
     private final AdminAuditService adminAuditService;

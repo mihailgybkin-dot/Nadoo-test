@@ -11,9 +11,9 @@ import LoginConfirm from './pages/LoginConfirm'
 import ForgotPassword from './pages/ForgotPassword'
 import SetPassword from './pages/SetPassword'
 import PinSetup from './pages/PinSetup'
-import AdminRouteGuard from './pages/admin/AdminRouteGuard'
 import { Spinner } from './ui/Spinner'
 import { lazyWithRetry } from './lib/lazyWithRetry'
+import { isStaffHost } from './lib/staffHost'
 import { AnalyticsConsent } from './components/AnalyticsConsent'
 import { AppErrorBoundary } from './AppErrorBoundary'
 import BrandWelcome from './components/BrandWelcome'
@@ -34,23 +34,7 @@ const Deals = lazyWithRetry(() => import('./pages/Deals'))
 const DealDetail = lazyWithRetry(() => import('./pages/DealDetail'))
 const ActiveRental = lazyWithRetry(() => import('./pages/ActiveRental'))
 
-const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'))
-const AdminDashboardPage = lazyWithRetry(() => import('./pages/admin/AdminDashboard'))
-const AdminVerification = lazyWithRetry(() => import('./pages/admin/AdminVerification'))
-const AdminUsers = lazyWithRetry(() => import('./pages/admin/AdminUsers'))
-const AdminUserDetail = lazyWithRetry(() => import('./pages/admin/AdminUserDetail'))
-const AdminDeals = lazyWithRetry(() => import('./pages/admin/AdminDeals'))
-const AdminDealDetail = lazyWithRetry(() => import('./pages/admin/AdminDealDetail'))
-const AdminInbox = lazyWithRetry(() => import('./pages/admin/AdminInbox'))
-const AdminInboxDetail = lazyWithRetry(() => import('./pages/admin/AdminInboxDetail'))
-const AdminErrors = lazyWithRetry(() => import('./pages/admin/AdminErrors'))
-const AdminErrorDetail = lazyWithRetry(() => import('./pages/admin/AdminErrorDetail'))
-const AdminSecurity = lazyWithRetry(() => import('./pages/admin/AdminSecurity'))
-const AdminSecurityDetail = lazyWithRetry(() => import('./pages/admin/AdminSecurityDetail'))
-const AdminListings = lazyWithRetry(() => import('./pages/admin/AdminListings'))
-const AdminListingDetail = lazyWithRetry(() => import('./pages/admin/AdminListingDetail'))
-const AdminPayouts = lazyWithRetry(() => import('./pages/admin/AdminPayouts'))
-const AdminAudit = lazyWithRetry(() => import('./pages/admin/AdminAudit'))
+const StaffApp = lazyWithRetry(() => import('./staff/StaffApp'))
 const Verification = lazyWithRetry(() => import('./pages/Verification'))
 const OfferSign = lazyWithRetry(() => import('./pages/OfferSign'))
 const Wallet = lazyWithRetry(() => import('./pages/Wallet'))
@@ -110,6 +94,19 @@ function AndroidBackHandler() {
 }
 
 export default function App() {
+  if (isStaffHost()) {
+    return (
+      <AppErrorBoundary>
+        <Suspense fallback={<div className="flex justify-center py-16"><Spinner size="lg" /></div>}>
+          <StaffApp />
+        </Suspense>
+      </AppErrorBoundary>
+    )
+  }
+  return <UserApp />
+}
+
+function UserApp() {
   const { t } = useTranslation()
   return (
     <AppErrorBoundary>
@@ -162,178 +159,9 @@ export default function App() {
           <Route path="offers/sign" element={<AuthGate><OfferSign /></AuthGate>} />
           <Route path="legal" element={<Legal />} />
           <Route path="legal/:docId" element={<LegalDocumentView />} />
-          <Route path="ceo/dashboard" element={<Navigate to="/app/admin" replace />} />
-          <Route
-            path="admin"
-            element={
-              <PrivateRoute>
-                <AdminRouteGuard>
-                  <Suspense fallback={<div className="flex justify-center py-16"><Spinner size="lg" /></div>}>
-                    <AdminLayout />
-                  </Suspense>
-                </AdminRouteGuard>
-              </PrivateRoute>
-            }
-          >
-            <Route
-              index
-              element={
-                <Suspense fallback={<Spinner />}>
-                  <AdminDashboardPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="listings"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminListings />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="listings/:listingType/:listingId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminListingDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="payouts"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminPayouts />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="audit"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminAudit />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="verification"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminVerification />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="users"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminUsers />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="users/:userId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminUserDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="deals"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminDeals />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="deals/:dealId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminDealDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="inbox"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminInbox />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="inbox/:incidentId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminInboxDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="errors"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminErrors />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="errors/:reportId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminErrorDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="security"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminSecurity />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-            <Route
-              path="security/:eventId"
-              element={
-                <AdminRouteGuard requireFullAdmin>
-                  <Suspense fallback={<Spinner />}>
-                    <AdminSecurityDetail />
-                  </Suspense>
-                </AdminRouteGuard>
-              }
-            />
-          </Route>
+          {/* Админ-панель на app-хосте закрыта. */}
+          <Route path="ceo/*" element={<Navigate to="/app" replace />} />
+          <Route path="admin/*" element={<Navigate to="/app" replace />} />
           <Route path="nado-market" element={<AuthGate><NadoMarket /></AuthGate>} />
           <Route path="family" element={<AuthGate><FamilyCabinet /></AuthGate>} />
           <Route path="family/tasks" element={<AuthGate><FamilyCabinet /></AuthGate>} />

@@ -1,7 +1,9 @@
 package com.solvehelp.platform.service;
 
 import com.solvehelp.platform.domain.AdminAction;
+import com.solvehelp.platform.domain.StaffAccount;
 import com.solvehelp.platform.repository.AdminActionRepository;
+import com.solvehelp.platform.repository.StaffAccountRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.web.user.UserDisplayName;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ public class AdminAuditService {
 
     private final AdminActionRepository adminActionRepository;
     private final UserRepository userRepository;
+    private final StaffAccountRepository staffAccountRepository;
 
     @Transactional
     public void log(UUID adminUserId, String action, UUID dealId, UUID targetUserId,
@@ -60,8 +63,16 @@ public class AdminAuditService {
             if (a.getAmountRub() != null) {
                 m.put("amount_rub", a.getAmountRub().toPlainString());
             }
-            userRepository.findById(a.getAdminUserId()).ifPresent(u ->
-                    m.put("admin_display_name", UserDisplayName.from(u)));
+            StaffAccount staff = staffAccountRepository.findById(a.getAdminUserId()).orElse(null);
+            if (staff != null) {
+                m.put("admin_display_name", staff.getDisplayName());
+                m.put("admin_role", staff.getRole());
+                m.put("admin_kind", "staff");
+            } else {
+                userRepository.findById(a.getAdminUserId()).ifPresent(u ->
+                        m.put("admin_display_name", UserDisplayName.from(u)));
+                m.put("admin_kind", "user");
+            }
             m.put("admin_user_id", a.getAdminUserId().toString());
             items.add(m);
         }

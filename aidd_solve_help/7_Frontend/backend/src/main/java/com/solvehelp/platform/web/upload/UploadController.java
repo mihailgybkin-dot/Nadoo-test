@@ -1,5 +1,6 @@
 package com.solvehelp.platform.web.upload;
 
+import com.solvehelp.platform.security.StaffRoles;
 import com.solvehelp.platform.service.UploadService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -16,11 +17,20 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
 public class UploadController {
+
+    /** Роли админки, которым нужны приватные фото сделок/чатов (паспорта — отдельно, /uploads/verification закрыт). */
+    private static final Set<String> ADMIN_VIEWER_AUTHORITIES = Set.of(
+            StaffRoles.authority(StaffRoles.OWNER),
+            StaffRoles.authority(StaffRoles.TECH_COFOUNDER),
+            StaffRoles.authority(StaffRoles.ADMIN),
+            StaffRoles.authority(StaffRoles.MODERATOR),
+            StaffRoles.authority(StaffRoles.SUPPORT));
 
     private final UploadService uploadService;
 
@@ -49,7 +59,7 @@ public class UploadController {
         }
         boolean admin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch("ROLE_ADMIN"::equals);
+                .anyMatch(ADMIN_VIEWER_AUTHORITIES::contains);
         return uploadService.resolveForViewer(userId, filename, admin)
                 .map(this::fileResponse)
                 .orElse(ResponseEntity.notFound().build());

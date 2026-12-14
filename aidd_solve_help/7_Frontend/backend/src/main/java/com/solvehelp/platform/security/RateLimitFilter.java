@@ -31,7 +31,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/auth/login-email-confirm",
             "/auth/register-confirm",
             "/auth/register-email-confirm",
-            "/auth/forgot-password-confirm"
+            "/auth/forgot-password-confirm",
+            "/staff/auth/login",
+            "/staff/auth/set-password",
+            "/staff/auth/change-password"
     );
 
     private static final class Window {
@@ -75,7 +78,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (STRICT_AUTH_PATHS.contains(path) && "POST".equalsIgnoreCase(request.getMethod())) {
             limit = authStrictPerMinute;
             bucketKey = "auth-strict:" + clientKey(request);
-        } else if (path.startsWith("/auth/")) {
+        } else if (path.startsWith("/auth/")
+                || (path.startsWith("/staff/auth/") && "POST".equalsIgnoreCase(request.getMethod()))) {
             limit = authPerMinute;
             bucketKey = "auth:" + clientKey(request);
         } else if ("/upload".equals(path) && "POST".equalsIgnoreCase(request.getMethod())) {

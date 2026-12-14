@@ -19,7 +19,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/deals")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("@staffPermissionService.has('DEALS_VIEW')")
 public class AdminDealsController {
 
     private final AdminDealsService adminDealsService;
@@ -44,6 +44,7 @@ public class AdminDealsController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/{id}/cancel")
     public ResponseEntity<Map<String, Object>> cancel(@AuthenticationPrincipal UUID adminId,
                                                       @PathVariable UUID id,
@@ -59,6 +60,7 @@ public class AdminDealsController {
      * Приоритетная выплата: landlord_period | landlord_delivery | landlord_due |
      * tenant_leftover | tenant_full (весь остаток Кубышки, включая залог).
      */
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/{id}/force-payout")
     public ResponseEntity<Map<String, Object>> forcePayout(@AuthenticationPrincipal UUID adminId,
                                                            @PathVariable UUID id,
@@ -70,6 +72,7 @@ public class AdminDealsController {
         return Boolean.TRUE.equals(r.get("ok")) ? ResponseEntity.ok(r) : ResponseEntity.badRequest().body(r);
     }
 
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/{id}/complete")
     public ResponseEntity<Map<String, Object>> complete(@AuthenticationPrincipal UUID adminId,
                                                         @PathVariable UUID id,
@@ -84,6 +87,7 @@ public class AdminDealsController {
      * Решение спора по сделке: refund_initiator (возврат плательщику) |
      * payout_respondent (выплата получателю) | rejected (спор отклонён).
      */
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/{id}/resolve-dispute")
     public ResponseEntity<Map<String, Object>> resolveDispute(@AuthenticationPrincipal UUID adminId,
                                                               @PathVariable UUID id,
@@ -104,6 +108,7 @@ public class AdminDealsController {
     }
 
     /** Принудительно пересобрать и разослать PDF актов текущим шаблоном. */
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/{id}/resend-acts")
     public ResponseEntity<Map<String, Object>> resendActs(@AuthenticationPrincipal UUID adminId,
                                                           @PathVariable UUID id) {
@@ -129,6 +134,7 @@ public class AdminDealsController {
     /**
      * Решение претензии по залогу: approved_amount_rub + comment, или reject=true.
      */
+    @PreAuthorize("@staffPermissionService.has('DEALS_MANAGE')")
     @PostMapping("/deposit-claims/{claimId}/resolve")
     public ResponseEntity<?> resolveDepositClaim(@AuthenticationPrincipal UUID adminId,
                                                  @PathVariable UUID claimId,

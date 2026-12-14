@@ -1,5 +1,6 @@
 package com.solvehelp.platform.web.admin;
 
+import com.solvehelp.platform.service.staff.StaffPermissionService;
 import com.solvehelp.platform.service.support.SupportInboxService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,10 +15,11 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/inbox")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("@staffPermissionService.has('INBOX_VIEW')")
 public class AdminInboxController {
 
     private final SupportInboxService supportInboxService;
+    private final StaffPermissionService staffPermissionService;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
@@ -40,6 +42,7 @@ public class AdminInboxController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PreAuthorize("@staffPermissionService.has('INBOX_ACT')")
     @PostMapping("/{id}/messages")
     public ResponseEntity<?> reply(@AuthenticationPrincipal UUID adminId,
                                    @PathVariable UUID id,
@@ -68,6 +71,7 @@ public class AdminInboxController {
                         "message", "Не удалось отправить ответ. Проверьте инцидент и chat_id.")));
     }
 
+    @PreAuthorize("@staffPermissionService.has('INBOX_ACT')")
     @PostMapping("/{id}/actions")
     public ResponseEntity<?> action(@AuthenticationPrincipal UUID adminId,
                                     @PathVariable UUID id,
@@ -78,6 +82,11 @@ public class AdminInboxController {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "action_required",
                     "message", "Укажите action."));
+        }
+        if (!staffPermissionService.canRunInboxAction(action)) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "error", "forbidden",
+                    "message", "Это действие доступно только администратору."));
         }
         return supportInboxService.adminPlaybook(adminId, id, action, body)
                 .<ResponseEntity<?>>map(r -> Boolean.TRUE.equals(r.get("ok"))

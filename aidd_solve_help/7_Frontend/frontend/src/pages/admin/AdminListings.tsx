@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi, moderationStatusLabel, type AdminListingRow } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminListings() {
@@ -74,7 +75,7 @@ export default function AdminListings() {
           {items.map((row) => (
             <Link
               key={row.id}
-              to={`/app/admin/listings/${row.listing_type}/${row.id}`}
+              to={adminPath(`/listings/${row.listing_type}/${row.id}`)}
               className="flex gap-3 px-4 py-3 hover:bg-surface-container-high"
             >
               {row.primary_image_url ? (

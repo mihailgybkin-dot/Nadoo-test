@@ -38,7 +38,7 @@ import java.util.UUID;
 
 @RequiredArgsConstructor
 
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('OWNER','TECH_COFOUNDER','ADMIN')")
 
 public class AdminPayoutsController {
 

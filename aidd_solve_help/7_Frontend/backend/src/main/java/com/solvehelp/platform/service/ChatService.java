@@ -4,6 +4,7 @@ import com.solvehelp.platform.domain.ChatMessage;
 import com.solvehelp.platform.domain.Deal;
 import com.solvehelp.platform.domain.DealChat;
 import com.solvehelp.platform.domain.RentalListing;
+import com.solvehelp.platform.domain.StaffAccount;
 import com.solvehelp.platform.domain.SupportIncident;
 import com.solvehelp.platform.domain.TaskListing;
 import com.solvehelp.platform.domain.User;
@@ -12,7 +13,9 @@ import com.solvehelp.platform.repository.ChatMessageRepository;
 import com.solvehelp.platform.repository.DealChatRepository;
 import com.solvehelp.platform.repository.RentalListingRepository;
 import com.solvehelp.platform.repository.DealRepository;
+import com.solvehelp.platform.repository.StaffAccountRepository;
 import com.solvehelp.platform.repository.SupportIncidentRepository;
+import com.solvehelp.platform.security.StaffPermissions;
 import com.solvehelp.platform.repository.TaskListingRepository;
 import com.solvehelp.platform.repository.UserRepository;
 import com.solvehelp.platform.service.support.SupportAiHooks;
@@ -69,6 +72,7 @@ public class ChatService {
     private final VerificationLevelService verificationLevelService;
     private final SupportAiHooks supportAiHooks;
     private final DisciplineService disciplineService;
+    private final StaffAccountRepository staffAccountRepository;
 
     public boolean canUseChat(UUID userId) {
         return verificationLevelService.canUseDealChat(userId);
@@ -325,6 +329,11 @@ public class ChatService {
         if (accessor != null && "ADMIN".equals(accessor.getRole())) {
             return true;
         }
+        if (accessor == null && userId != null
+                && (isStaffWith(userId, StaffPermissions.Permission.INBOX_VIEW)
+                || isStaffWith(userId, StaffPermissions.Permission.DEALS_VIEW))) {
+            return true;
+        }
         if (c.getTaskListingId() != null && c.getResponderId() != null) {
             TaskListing t = taskListingRepository.findById(c.getTaskListingId()).orElse(null);
             if (t == null) return false;
@@ -517,8 +526,22 @@ public class ChatService {
         return nl < 0 ? t : t.substring(0, nl).trim();
     }
 
+    /** Пользователь с ролью ADMIN или активный сотрудник, которому доступны обращения. */
     private boolean isAdmin(UUID userId) {
-        return userRepository.findById(userId).map(u -> "ADMIN".equals(u.getRole())).orElse(false);
+        if (userId == null) {
+            return false;
+        }
+        if (userRepository.findById(userId).map(u -> "ADMIN".equals(u.getRole())).orElse(false)) {
+            return true;
+        }
+        return isStaffWith(userId, StaffPermissions.Permission.INBOX_ACT);
+    }
+
+    private boolean isStaffWith(UUID staffId, StaffPermissions.Permission permission) {
+        return staffAccountRepository.findById(staffId)
+                .filter(StaffAccount::isActive)
+                .map(s -> StaffPermissions.has(s.getRole(), permission))
+                .orElse(false);
     }
 
     private void notifyAdminsAboutSupport(UUID chatId, UUID fromUserId, String preview) {

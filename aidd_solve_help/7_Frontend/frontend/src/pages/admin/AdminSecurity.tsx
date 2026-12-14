@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 type SecurityRow = {
@@ -115,7 +116,7 @@ export default function AdminSecurity() {
           {items.map((row) => (
             <Link
               key={row.id}
-              to={`/app/admin/security/${row.id}`}
+              to={adminPath(`/security/${row.id}`)}
               className="block px-4 py-3 hover:bg-surface-container-high"
             >
               <p className="font-semibold text-on-surface truncate">{row.title || typeLabel(row.event_type)}</p>

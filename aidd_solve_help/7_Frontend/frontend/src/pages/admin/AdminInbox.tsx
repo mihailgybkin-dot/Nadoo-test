@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 type InboxRow = {
@@ -23,6 +24,7 @@ type InboxRow = {
   created_at?: string | null
   opened_by_user_id?: string | null
   parties_brief?: string | null
+  resolution_note?: string | null
 }
 
 type SlaLevel = 'ok' | 'warn' | 'crit'
@@ -154,7 +156,7 @@ export default function AdminInbox() {
             return (
               <Link
                 key={row.id}
-                to={`/app/admin/inbox/${row.id}`}
+                to={adminPath(`/inbox/${row.id}`)}
                 className={`block px-4 py-3 hover:bg-surface-container-high ${slaBorder(sla.level)}`}
               >
                 <div className="flex items-start gap-2">
@@ -177,6 +179,11 @@ export default function AdminInbox() {
                     </p>
                     <p className="text-xs text-on-surface-variant mt-0.5">
                       {statusLabel(row.status)} · возраст {sla.ageLabel}
+                      {row.status !== 'resolved' && (row.resolution_note ?? '').startsWith('[Передано администратору]') && (
+                        <span className="ml-2 inline-flex rounded-full bg-amber-400/15 px-2 py-0.5 font-semibold text-amber-300">
+                          Передано администратору
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>

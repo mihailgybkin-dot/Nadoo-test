@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminSecurityDetail() {
@@ -66,7 +67,7 @@ export default function AdminSecurityDetail() {
   if (!data) {
     return (
       <div className="space-y-2">
-        <Link to="/app/admin/security" className="text-sm text-primary">
+        <Link to={adminPath('/security')} className="text-sm text-primary">
           ← К безопасности
         </Link>
         <p className="text-on-surface-variant">Событие не найдено</p>
@@ -76,7 +77,7 @@ export default function AdminSecurityDetail() {
 
   return (
     <div className="space-y-md">
-      <Link to="/app/admin/security" className="text-sm text-primary">
+      <Link to={adminPath('/security')} className="text-sm text-primary">
         ← К безопасности
       </Link>
 

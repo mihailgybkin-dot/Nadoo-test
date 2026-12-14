@@ -13,7 +13,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/security")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('OWNER','TECH_COFOUNDER','ADMIN')")
 public class AdminSecurityController {
 
     private final SecurityEventService securityEventService;

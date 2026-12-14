@@ -2,7 +2,13 @@ package com.solvehelp.platform.config;
 
 import com.solvehelp.platform.security.JwtAuthFilter;
 import com.solvehelp.platform.security.RateLimitFilter;
+import com.solvehelp.platform.security.StaffJwtAuthFilter;
+import com.solvehelp.platform.security.StaffRoles;
 import com.solvehelp.platform.service.SecurityEventService;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -32,9 +38,19 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private static final String[] STAFF_ALL_ROLES = {
+            StaffRoles.OWNER, StaffRoles.TECH_COFOUNDER, StaffRoles.ADMIN,
+            StaffRoles.MODERATOR, StaffRoles.SUPPORT, StaffRoles.CEO};
+    private static final String[] STAFF_ADMIN_PANEL_ROLES = {
+            StaffRoles.OWNER, StaffRoles.TECH_COFOUNDER, StaffRoles.ADMIN,
+            StaffRoles.MODERATOR, StaffRoles.SUPPORT};
+    private static final String[] STAFF_MANAGER_ROLES = {StaffRoles.OWNER, StaffRoles.TECH_COFOUNDER};
+
     private final JwtAuthFilter jwtAuthFilter;
+    private final StaffJwtAuthFilter staffJwtAuthFilter;
     private final RateLimitFilter rateLimitFilter;
     private final SecurityEventService securityEventService;
+    private final StaffProperties staffProperties;
 
     @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000}")
     private String allowedOrigins;
@@ -89,6 +105,9 @@ public class SecurityConfig {
                                 maybeReportAdminProbe(request);
                                 writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
                                         "unauthorized", "Требуется авторизация");
+                            } else if (hasAuthority(authentication, StaffRoles.AUTHORITY_PASSWORD_CHANGE_REQUIRED)) {
+                                writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                                        "password_change_required", "Сначала задайте новый пароль");
                             } else {
                                 maybeReportAdminProbe(request);
                                 writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
@@ -130,16 +149,63 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/uploads/verification/**").denyAll()
                         // Фото объявлений в <img> без JWT
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
-                        // Админ-дашборд — ADMIN и CEO (только обзор)
-                        .requestMatchers(HttpMethod.GET, "/admin/dashboard").hasAnyRole("ADMIN", "CEO")
-                        // Остальная админка — только ADMIN
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // Вход сотрудников админки (отдельно от /auth пользователей)
+                        .requestMatchers(HttpMethod.POST, "/staff/auth/login", "/staff/auth/refresh").permitAll()
+                        .requestMatchers("/staff/auth/**").access(staffTokenOnly())
+                        // Обзор — все роли сотрудников, включая CEO
+                        .requestMatchers(HttpMethod.GET, "/admin/dashboard").access(staffWithAnyRole(STAFF_ALL_ROLES))
+                        // Раздел «Сотрудники» — владелец и технический сооснователь
+                        .requestMatchers("/admin/staff", "/admin/staff/**").access(staffWithAnyRole(STAFF_MANAGER_ROLES))
+                        // Остальная админка — сотрудники кроме CEO; детальные права — @PreAuthorize + StaffPermissionService
+                        .requestMatchers("/admin/**").access(staffWithAnyRole(STAFF_ADMIN_PANEL_ROLES))
                         // Всё остальное — только с JWT access-токеном
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(staffJwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Любой валидный staff-токен (в т.ч. до смены одноразового пароля). Пользовательский JWT не подходит. */
+    private AuthorizationManager<RequestAuthorizationContext> staffTokenOnly() {
+        return (authentication, context) -> new AuthorizationDecision(
+                hasAuthority(authentication.get(), StaffRoles.AUTHORITY_STAFF));
+    }
+
+    /**
+     * Staff-токен с одной из ролей. Пользовательский JWT (ADMIN/CEO) пускается только
+     * при app.staff.allow-user-admin-tokens=true (аварийный режим).
+     */
+    private AuthorizationManager<RequestAuthorizationContext> staffWithAnyRole(String... roles) {
+        return (authentication, context) -> {
+            Authentication a = authentication.get();
+            if (a == null || !a.isAuthenticated()) {
+                return new AuthorizationDecision(false);
+            }
+            boolean staff = hasAuthority(a, StaffRoles.AUTHORITY_STAFF);
+            if (!staff && !staffProperties.isAllowUserAdminTokens()) {
+                return new AuthorizationDecision(false);
+            }
+            for (String role : roles) {
+                if (hasAuthority(a, StaffRoles.authority(role))) {
+                    return new AuthorizationDecision(true);
+                }
+            }
+            return new AuthorizationDecision(false);
+        };
+    }
+
+    private static boolean hasAuthority(Authentication authentication, String authority) {
+        if (authentication == null) {
+            return false;
+        }
+        for (GrantedAuthority g : authentication.getAuthorities()) {
+            if (authority.equals(g.getAuthority())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void maybeReportAdminProbe(jakarta.servlet.http.HttpServletRequest request) {

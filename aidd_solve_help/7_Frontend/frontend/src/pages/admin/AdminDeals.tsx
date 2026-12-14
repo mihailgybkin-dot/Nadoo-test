@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 type DealRow = {
@@ -148,7 +149,7 @@ export default function AdminDeals() {
             return (
               <Link
                 key={d.id}
-                to={`/app/admin/deals/${d.id}`}
+                to={adminPath(`/deals/${d.id}`)}
                 className="block px-4 py-3 hover:bg-surface-container-high"
               >
                 <p className="font-semibold text-on-surface">

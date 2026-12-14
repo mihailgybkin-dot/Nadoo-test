@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 export default function AdminErrorDetail() {
@@ -66,7 +67,7 @@ export default function AdminErrorDetail() {
   if (!data) {
     return (
       <div className="space-y-2">
-        <Link to="/app/admin/errors" className="text-sm text-primary">
+        <Link to={adminPath('/errors')} className="text-sm text-primary">
           ← К журналу
         </Link>
         <p className="text-on-surface-variant">Ошибка не найдена</p>
@@ -78,7 +79,7 @@ export default function AdminErrorDetail() {
 
   return (
     <div className="space-y-md">
-      <Link to="/app/admin/errors" className="text-sm text-primary">
+      <Link to={adminPath('/errors')} className="text-sm text-primary">
         ← К журналу
       </Link>
 
@@ -96,7 +97,7 @@ export default function AdminErrorDetail() {
         {userId && (
           <p className="text-sm">
             Пользователь:{' '}
-            <Link to={`/app/admin/users/${userId}`} className="text-primary">
+            <Link to={adminPath(`/users/${userId}`)} className="text-primary">
               {String(data.user_display_name ?? userId)}
             </Link>
             {typeof data.user_phone === 'string' && data.user_phone ? ` · ${data.user_phone}` : ''}

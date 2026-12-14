@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../lib/adminApi'
+import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
 
 const PAGE_SIZE = 50
@@ -180,7 +181,7 @@ export default function AdminErrors() {
                     aria-label="Выбрать ошибку"
                   />
                 </label>
-                <Link to={`/app/admin/errors/${row.id}`} className="min-w-0 flex-1">
+                <Link to={adminPath(`/errors/${row.id}`)} className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-on-surface truncate">{row.message || '—'}</p>
