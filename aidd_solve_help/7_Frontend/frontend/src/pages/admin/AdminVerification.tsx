@@ -33,16 +33,16 @@ type QueueItem = {
 
 type StatusFilter = 'pending' | 'rejected' | 'verified' | 'all'
 
-function statusBadgeClass(status: string | undefined): string {
+function pillClass(status: string | undefined): string {
   switch (status) {
     case 'pending':
-      return 'bg-amber-500/20 text-amber-200'
+      return 'staff-pill staff-pill--wait'
     case 'verified':
-      return 'bg-green-500/20 text-green-200'
+      return 'staff-pill staff-pill--ok'
     case 'rejected':
-      return 'bg-red-500/20 text-red-300'
+      return 'staff-pill staff-pill--bad'
     default:
-      return 'bg-surface-container-high text-on-surface-variant'
+      return 'staff-pill staff-pill--muted'
   }
 }
 
@@ -65,25 +65,6 @@ export default function AdminVerification() {
   const [passportNumber, setPassportNumber] = useState('')
   const [confirmStep, setConfirmStep] = useState(false)
 
-  const loadQueue = useCallback(() => {
-    setLoading(true)
-    adminApi
-      .getVerificationQueue(statusFilter)
-      .then((rows) => setQueue(rows as unknown as QueueItem[]))
-      .catch((e: Error) => setMessage(e.message))
-      .finally(() => setLoading(false))
-  }, [statusFilter])
-
-  useEffect(() => {
-    loadQueue()
-    setSelectedId(null)
-    setDetail(null)
-  }, [loadQueue])
-
-  useEffect(() => {
-    setPreviewIndex(0)
-  }, [selectedId])
-
   const resetForm = () => {
     setConfirmStep(false)
     setFixLastName('')
@@ -102,6 +83,43 @@ export default function AdminVerification() {
     setPassportNumber(String(d.passport_number ?? ''))
   }
 
+  const openDetail = useCallback((id: string) => {
+    setSelectedId(id)
+    setDetail(null)
+    resetForm()
+    adminApi
+      .getVerificationDetail(id)
+      .then((d) => {
+        setDetail(d)
+        if (String(d.status ?? '') === 'verified') fillForm(d)
+      })
+      .catch((e: Error) => setMessage(e.message))
+  }, [])
+
+  const loadQueue = useCallback(() => {
+    setLoading(true)
+    adminApi
+      .getVerificationQueue(statusFilter)
+      .then((rows) => setQueue(rows as unknown as QueueItem[]))
+      .catch((e: Error) => setMessage(e.message))
+      .finally(() => setLoading(false))
+  }, [statusFilter])
+
+  useEffect(() => {
+    setSelectedId(null)
+    setDetail(null)
+    loadQueue()
+  }, [loadQueue])
+
+  useEffect(() => {
+    if (loading || selectedId || queue.length === 0) return
+    openDetail(queue[0].id)
+  }, [loading, queue, selectedId, openDetail])
+
+  useEffect(() => {
+    setPreviewIndex(0)
+  }, [selectedId])
+
   const requisitesBody = (): PassportRequisitesBody => ({
     last_name: fixLastName.trim(),
     first_name: fixFirstName.trim(),
@@ -118,19 +136,6 @@ export default function AdminVerification() {
     fixMiddleName.trim().length <= 100 &&
     digitsOnly(passportSeries).length === 4 &&
     digitsOnly(passportNumber).length === 6
-
-  const openDetail = (id: string) => {
-    setSelectedId(id)
-    setDetail(null)
-    resetForm()
-    adminApi
-      .getVerificationDetail(id)
-      .then((d) => {
-        setDetail(d)
-        if (String(d.status ?? '') === 'verified') fillForm(d)
-      })
-      .catch((e: Error) => setMessage(e.message))
-  }
 
   const reloadOpenCard = async (id: string) => {
     const d = await adminApi.getVerificationDetail(id)
@@ -210,265 +215,245 @@ export default function AdminVerification() {
     .filter(Boolean)
     .join(' ')
   const fieldClass =
-    'w-full rounded-lg bg-surface-container-high border border-outline-variant/40 px-3 py-2 text-sm text-on-surface'
+    'w-full rounded-xl bg-[rgb(var(--c-surface-container-high))] border border-[var(--staff-border)] px-3 py-2.5 text-sm text-on-surface'
 
   const statusLabel = (status: string | undefined) => {
     switch (status) {
       case 'pending':
-        return t('admin.verificationStatusPending')
+        return 'ожидает'
       case 'verified':
-        return t('admin.verificationStatusVerified')
+        return 'одобрена'
       case 'rejected':
-        return t('admin.verificationStatusRejected')
+        return 'отклонена'
       default:
         return status ?? '—'
     }
   }
 
   const tabs: { key: StatusFilter; label: string }[] = [
-    { key: 'pending', label: t('admin.verificationStatusPending') },
-    { key: 'rejected', label: t('admin.verificationStatusRejected') },
-    { key: 'verified', label: t('admin.verificationStatusVerified') },
-    { key: 'all', label: t('admin.verificationStatusAll') },
+    { key: 'pending', label: 'На проверке' },
+    { key: 'rejected', label: 'Отклонённые' },
+    { key: 'verified', label: 'Одобренные' },
+    { key: 'all', label: 'Все' },
   ]
 
   return (
-    <div className="space-y-md">
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-              statusFilter === tab.key
-                ? 'border-primary bg-primary/20 text-primary'
-                : 'border-outline-variant/40 text-on-surface-variant hover:bg-surface-container-high'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
+    <div>
+      <p className="staff-page-lead">Сверить ФИО и паспорт с документом, затем одобрить или отклонить</p>
       {message && (
-        <p className="text-sm text-on-surface-variant rounded-lg bg-surface-container-high px-3 py-2">{message}</p>
-      )}
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <Spinner />
-        </div>
-      ) : queue.length === 0 ? (
-        <p className="text-on-surface-variant text-sm">{t('admin.queueEmpty')}</p>
-      ) : (
-        <div className="glass-panel rounded-xl overflow-hidden divide-y divide-outline-variant/20">
-          {queue.map((row) => (
-            <button
-              key={row.id}
-              type="button"
-              onClick={() => openDetail(row.id)}
-              className={`w-full text-left px-4 py-3 hover:bg-surface-container-high transition-colors ${
-                selectedId === row.id ? 'bg-surface-container-high' : ''
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-on-surface">{row.display_name || row.user_id}</p>
-                  <p className="text-xs text-on-surface-variant">{row.phone}</p>
-                  <p className="text-xs text-on-surface-variant">
-                    {t('admin.verificationSubmitted')}: {row.created_at}
-                  </p>
-                  {row.reviewed_at && (
-                    <p className="text-xs text-on-surface-variant">
-                      {t('admin.verificationReviewed')}: {row.reviewed_at}
-                    </p>
-                  )}
-                  {row.reject_reason && (
-                    <p className="text-xs text-red-300 mt-1">
-                      {t('admin.labelReason')} {row.reject_reason}
-                    </p>
-                  )}
-                </div>
-                <span className={`shrink-0 px-2 py-0.5 rounded text-xs font-semibold ${statusBadgeClass(row.status)}`}>
-                  {statusLabel(row.status)}
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
+        <p className="mb-3 text-sm text-on-surface-variant rounded-xl bg-[rgb(var(--c-surface-container))] px-3 py-2 border border-[var(--staff-border)]">
+          {message}
+        </p>
       )}
 
-      {selectedId && (
-        <div className="glass-panel rounded-xl p-md space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="headline text-lg font-bold">{t('admin.application')}</h2>
-            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${statusBadgeClass(detailStatus)}`}>
-              {statusLabel(detailStatus)}
-            </span>
+      <div className="staff-desk">
+        <section className="staff-panel">
+          <div className="staff-panel__head" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <h2 className="staff-panel__title">Очередь</h2>
+            <div className="staff-chip-row">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={`staff-chip${statusFilter === tab.key ? ' is-active' : ''}`}
+                  onClick={() => setStatusFilter(tab.key)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
-          {!detail ? (
-            <Spinner />
-          ) : (
-            <>
-              <p className="text-sm">
-                <span className="text-on-surface-variant">{t('admin.labelName')} </span>
-                {String(detail.display_name ?? '')}
-              </p>
-              <p className="text-sm">
-                <span className="text-on-surface-variant">{t('admin.labelPhone')} </span>
-                {String(detail.phone ?? '')}
-              </p>
-              <p className="text-sm">
-                <Link to={adminPath(`/users/${String(detail.user_id ?? '')}`)} className="text-primary text-sm">
-                  {t('admin.viewUserProfile')}
-                </Link>
-              </p>
-              <p className="text-sm">
-                <span className="text-on-surface-variant">{t('admin.labelEmailVerified')} </span>
-                {detail.email_verified ? t('admin.yes') : t('admin.no')}
-              </p>
-              <p className="text-sm">
-                <span className="text-on-surface-variant">{t('admin.labelPdConsent')} </span>
-                {detail.pd_consent ? t('admin.yes') : t('admin.no')}
-              </p>
-              {detail.reject_reason ? (
-                <p className="text-sm text-red-300">
-                  <span className="text-on-surface-variant">{t('admin.labelReason')} </span>
-                  {String(detail.reject_reason)}
-                </p>
-              ) : null}
-              {detail.reviewed_at ? (
-                <p className="text-sm">
-                  <span className="text-on-surface-variant">{t('admin.verificationReviewed')}: </span>
-                  {String(detail.reviewed_at)}
-                </p>
-              ) : null}
-              {filesRemain && fileCount > 1 && (
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: fileCount }, (_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setPreviewIndex(i)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                        previewIndex === i
-                          ? 'border-primary bg-primary/20 text-primary'
-                          : 'border-outline-variant/40 text-on-surface-variant'
-                      }`}
-                    >
-                      {filesMeta[i]?.name ? filesMeta[i].name : t('admin.fileN', { n: i + 1 })}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {filesRemain && (
-                <div className="rounded-lg border border-outline-variant/30 overflow-hidden bg-black/20 min-h-[200px]">
-                  <AdminVerificationDocPreview docId={selectedId} index={previewIndex} />
-                </div>
-              )}
-              {detailStatus === 'verified' && !filesRemain && (
-                <div className="space-y-1">
-                  <p className="text-sm text-on-surface-variant">{t('admin.passportScanDeleted')}</p>
-                  <p className="text-lg font-bold text-on-surface">
-                    {savedLine}
-                    {savedPassport ? `, ${savedPassport}` : ''}
-                  </p>
-                </div>
-              )}
-              {(isPending || (detailStatus === 'verified' && filesRemain)) && (
-                <div className="rounded-lg border border-outline-variant/30 bg-surface-container-high/50 p-3 space-y-2">
-                  {isPending && confirmStep ? null : detailStatus === 'verified' && filesRemain && detail.files_purge_at ? (
-                    <p className="text-sm text-on-surface">
-                      {t('admin.passportScanDeletesAt', { when: formatMoscow(detail.files_purge_at) })}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-on-surface-variant">{t('admin.fioFixHint')}</p>
-                  )}
-                  {isPending && confirmStep ? (
-                    <>
-                      <p className="text-xs uppercase tracking-wide text-on-surface-variant">
-                        {t('admin.passportConfirmTitle')}
-                      </p>
-                      <p className="text-xl font-bold text-on-surface">
-                        {typedLine}, {seriesDigits} {numberDigits}
-                      </p>
-                      <p className="text-sm text-on-surface">{t('admin.passportConfirmNote')}</p>
-                    </>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        value={fixLastName}
-                        onChange={(e) => setFixLastName(e.target.value)}
-                        placeholder={t('admin.fioFixLastName')}
-                        className={fieldClass}
-                      />
-                      <input
-                        value={fixFirstName}
-                        onChange={(e) => setFixFirstName(e.target.value)}
-                        placeholder={t('admin.fioFixFirstName')}
-                        className={fieldClass}
-                      />
-                      <input
-                        value={fixMiddleName}
-                        onChange={(e) => setFixMiddleName(e.target.value)}
-                        placeholder={t('admin.passportMiddleName')}
-                        className={`${fieldClass} col-span-2`}
-                      />
-                      <input
-                        value={passportSeries}
-                        onChange={(e) => setPassportSeries(e.target.value)}
-                        placeholder={t('admin.passportSeries')}
-                        inputMode="numeric"
-                        className={fieldClass}
-                      />
-                      <input
-                        value={passportNumber}
-                        onChange={(e) => setPassportNumber(e.target.value)}
-                        placeholder={t('admin.passportNumber')}
-                        inputMode="numeric"
-                        className={fieldClass}
-                      />
+          <div className="staff-panel__body">
+            {loading ? (
+              <div className="flex justify-center py-10">
+                <Spinner />
+              </div>
+            ) : queue.length === 0 ? (
+              <p className="px-3 py-8 text-sm text-on-surface-variant text-center">{t('admin.queueEmpty')}</p>
+            ) : (
+              queue.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => openDetail(row.id)}
+                  className={`staff-row${selectedId === row.id ? ' is-active' : ''}`}
+                >
+                  <div className="staff-row__top">
+                    <div>
+                      <div className="staff-row__name">{row.display_name || row.user_id}</div>
+                      <div className="staff-row__sub">{row.phone || '—'}</div>
                     </div>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {isPending && confirmStep ? (
-                      <>
-                        <GradientButton type="button" disabled={busy} onClick={() => void approve()}>
-                          {t('admin.passportConfirmDelete')}
-                        </GradientButton>
-                        <button
-                          type="button"
-                          className="px-4 py-2 rounded-xl border border-outline-variant/40 text-sm font-semibold text-on-surface"
-                          onClick={() => setConfirmStep(false)}
-                        >
-                          {t('admin.passportBackToEdit')}
-                        </button>
-                      </>
-                    ) : isPending ? (
-                      <GradientButton type="button" disabled={busy || !canConfirm} onClick={() => void approve()}>
-                        {t('admin.approve')}
-                      </GradientButton>
-                    ) : (
-                      <GradientButton type="button" disabled={busy || !canConfirm} onClick={() => void correct()}>
-                        {t('admin.passportSaveCorrection')}
-                      </GradientButton>
+                    <span className={pillClass(row.status)}>{statusLabel(row.status)}</span>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="staff-panel">
+          <div className="staff-panel__head">
+            <h2 className="staff-panel__title">Карточка проверки</h2>
+            {selectedId && detail && (
+              <span className={pillClass(detailStatus)}>{statusLabel(detailStatus)}</span>
+            )}
+          </div>
+          <div className="staff-panel__body staff-panel__body--pad">
+            {!selectedId ? (
+              <p className="text-sm text-on-surface-variant py-10 text-center">Выберите заявку слева</p>
+            ) : !detail ? (
+              <div className="flex justify-center py-10">
+                <Spinner />
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-on-surface-variant mb-3">
+                  Сверить ФИО, серию и номер с документом ·{' '}
+                  <Link to={adminPath(`/users/${String(detail.user_id ?? '')}`)} className="text-primary font-semibold">
+                    профиль пользователя
+                  </Link>
+                </p>
+
+                <div className="staff-verify-grid">
+                  <div>
+                    {filesRemain && fileCount > 1 && (
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        {Array.from({ length: fileCount }, (_, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setPreviewIndex(i)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                              previewIndex === i
+                                ? 'border-primary bg-primary/20 text-primary'
+                                : 'border-[var(--staff-border)] text-on-surface-variant'
+                            }`}
+                          >
+                            {filesMeta[i]?.name ? filesMeta[i].name : t('admin.fileN', { n: i + 1 })}
+                          </button>
+                        ))}
+                      </div>
                     )}
-                    {isPending && (
-                      <button
-                        type="button"
-                        className="px-4 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm font-semibold"
-                        onClick={() => setRejectOpen(true)}
-                      >
-                        {t('admin.reject')}
-                      </button>
+                    {filesRemain ? (
+                      <div className="staff-verify-preview">
+                        <AdminVerificationDocPreview docId={selectedId} index={previewIndex} />
+                      </div>
+                    ) : (
+                      <div className="staff-verify-preview flex items-center justify-center p-6 text-center text-sm text-on-surface-variant">
+                        {detailStatus === 'verified'
+                          ? t('admin.passportScanDeleted')
+                          : 'Фото паспорта, только для модератора'}
+                      </div>
                     )}
                   </div>
+
+                  <div className="staff-verify-fields">
+                    {detailStatus === 'verified' && !filesRemain && (
+                      <p className="text-lg font-bold text-on-surface mb-2">
+                        {savedLine}
+                        {savedPassport ? `, ${savedPassport}` : ''}
+                      </p>
+                    )}
+                    {(isPending || (detailStatus === 'verified' && filesRemain)) && (
+                      <>
+                        {isPending && confirmStep ? (
+                          <>
+                            <p className="text-xs uppercase tracking-wide text-on-surface-variant">
+                              {t('admin.passportConfirmTitle')}
+                            </p>
+                            <p className="text-xl font-bold text-on-surface">
+                              {typedLine}, {seriesDigits} {numberDigits}
+                            </p>
+                            <p className="text-sm text-on-surface">{t('admin.passportConfirmNote')}</p>
+                          </>
+                        ) : (
+                          <>
+                            {detailStatus === 'verified' && filesRemain && detail.files_purge_at ? (
+                              <p className="text-sm text-on-surface">
+                                {t('admin.passportScanDeletesAt', { when: formatMoscow(detail.files_purge_at) })}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-on-surface-variant">{t('admin.fioFixHint')}</p>
+                            )}
+                            <input
+                              value={fixLastName}
+                              onChange={(e) => setFixLastName(e.target.value)}
+                              placeholder="Фамилия"
+                              className={fieldClass}
+                            />
+                            <input
+                              value={fixFirstName}
+                              onChange={(e) => setFixFirstName(e.target.value)}
+                              placeholder="Имя"
+                              className={fieldClass}
+                            />
+                            <input
+                              value={fixMiddleName}
+                              onChange={(e) => setFixMiddleName(e.target.value)}
+                              placeholder="Отчество"
+                              className={fieldClass}
+                            />
+                            <input
+                              value={passportSeries}
+                              onChange={(e) => setPassportSeries(e.target.value)}
+                              placeholder="Серия"
+                              inputMode="numeric"
+                              className={fieldClass}
+                            />
+                            <input
+                              value={passportNumber}
+                              onChange={(e) => setPassportNumber(e.target.value)}
+                              placeholder="Номер"
+                              inputMode="numeric"
+                              className={fieldClass}
+                            />
+                          </>
+                        )}
+                        <div className="staff-verify-actions">
+                          {isPending && confirmStep ? (
+                            <>
+                              <GradientButton type="button" disabled={busy} onClick={() => void approve()}>
+                                {t('admin.passportConfirmDelete')}
+                              </GradientButton>
+                              <button
+                                type="button"
+                                className="staff-btn staff-btn--ghost"
+                                onClick={() => setConfirmStep(false)}
+                              >
+                                {t('admin.passportBackToEdit')}
+                              </button>
+                            </>
+                          ) : isPending ? (
+                            <GradientButton type="button" disabled={busy || !canConfirm} onClick={() => void approve()}>
+                              Одобрить
+                            </GradientButton>
+                          ) : (
+                            <GradientButton type="button" disabled={busy || !canConfirm} onClick={() => void correct()}>
+                              {t('admin.passportSaveCorrection')}
+                            </GradientButton>
+                          )}
+                          {isPending && (
+                            <button
+                              type="button"
+                              className="staff-btn staff-btn--danger-outline"
+                              onClick={() => setRejectOpen(true)}
+                            >
+                              Отклонить
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                    <p className="text-xs text-on-surface-variant mt-2">
+                      После решения заявка уходит из очереди. Это ежедневная работа модератора.
+                    </p>
+                  </div>
                 </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+              </>
+            )}
+          </div>
+        </section>
+      </div>
 
       <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title={t('admin.rejectReasonTitle')}>
         <textarea

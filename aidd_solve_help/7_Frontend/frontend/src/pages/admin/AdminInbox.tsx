@@ -113,34 +113,54 @@ export default function AdminInbox() {
 
   return (
     <div className="space-y-md">
-      <div className="flex flex-wrap gap-2">
-        <select
-          value={status}
-          onChange={(e) => {
-            setPage(0)
-            setStatus(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="all">Все статусы</option>
-          <option value="open">Открыт</option>
-          <option value="in_progress">В работе</option>
-          <option value="resolved">Решён</option>
-        </select>
-        <select
-          value={type}
-          onChange={(e) => {
-            setPage(0)
-            setType(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="all">Все типы</option>
-          <option value="deal_dispute">Спор по сделке</option>
-          <option value="deposit_claim_support">Претензия по залогу</option>
-          <option value="payment_stuck">Зависшая оплата</option>
-          <option value="support_thread_open">Обращение в поддержку</option>
-        </select>
+      <div className="staff-toolbar staff-toolbar--stack">
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Статус</span>
+          {(
+            [
+              ['all', 'Все'],
+              ['open', 'Открыт'],
+              ['in_progress', 'В работе'],
+              ['resolved', 'Решён'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`staff-chip${status === value ? ' is-active' : ''}`}
+              onClick={() => {
+                setPage(0)
+                setStatus(value)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Тип</span>
+          {(
+            [
+              ['all', 'Все'],
+              ['deal_dispute', 'Спор по сделке'],
+              ['deposit_claim_support', 'Претензия по залогу'],
+              ['payment_stuck', 'Зависшая оплата'],
+              ['support_thread_open', 'Обращение в поддержку'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`staff-chip${type === value ? ' is-active' : ''}`}
+              onClick={() => {
+                setPage(0)
+                setType(value)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (

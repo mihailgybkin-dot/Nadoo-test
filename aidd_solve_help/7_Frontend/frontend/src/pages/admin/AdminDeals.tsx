@@ -104,36 +104,56 @@ export default function AdminDeals() {
           placeholder={t('admin.searchDealsPlaceholder')}
           className="min-w-[16rem] flex-1 rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
         />
-        <select
-          value={status}
-          onChange={(e) => {
-            setPage(0)
-            setStatus(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="">{t('admin.allStatuses')}</option>
-          <option value="active">{t('admin.statusActive')}</option>
-          <option value="draft">{t('admin.statusDraft')}</option>
-          <option value="pending_payment">{t('admin.statusPendingPayment')}</option>
-          <option value="pending_escrow">{t('admin.statusPendingEscrow')}</option>
-          <option value="return_requested">{t('admin.statusReturnRequested')}</option>
-          <option value="dispute">{t('admin.statusDispute')}</option>
-          <option value="completed">{t('admin.statusCompleted')}</option>
-          <option value="cancelled">{t('admin.statusCancelled')}</option>
-        </select>
-        <select
-          value={dealType}
-          onChange={(e) => {
-            setPage(0)
-            setDealType(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="">{t('admin.allTypes')}</option>
-          <option value="rental">{t('admin.typeRental')}</option>
-          <option value="task">{t('admin.typeTask')}</option>
-        </select>
+      </div>
+      <div className="staff-chip-row">
+        <span className="staff-chip-row__label">Статус</span>
+        {(
+          [
+            ['', t('admin.allStatuses')],
+            ['active', t('admin.statusActive')],
+            ['draft', t('admin.statusDraft')],
+            ['pending_payment', t('admin.statusPendingPayment')],
+            ['pending_escrow', t('admin.statusPendingEscrow')],
+            ['return_requested', t('admin.statusReturnRequested')],
+            ['dispute', t('admin.statusDispute')],
+            ['completed', t('admin.statusCompleted')],
+            ['cancelled', t('admin.statusCancelled')],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value || 'all'}
+            type="button"
+            className={`staff-chip${status === value ? ' is-active' : ''}`}
+            onClick={() => {
+              setPage(0)
+              setStatus(value)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="staff-chip-row">
+        <span className="staff-chip-row__label">Тип</span>
+        {(
+          [
+            ['', t('admin.allTypes')],
+            ['rental', t('admin.typeRental')],
+            ['task', t('admin.typeTask')],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value || 'all'}
+            type="button"
+            className={`staff-chip${dealType === value ? ' is-active' : ''}`}
+            onClick={() => {
+              setPage(0)
+              setDealType(value)
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       {loading ? (
         <div className="flex justify-center py-8">

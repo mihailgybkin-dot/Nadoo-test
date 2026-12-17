@@ -37,7 +37,8 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class StaffInviteService {
 
-    static final String INVITE_SUBJECT = "Доступ в админ-панель Nadoo";
+    static final String INVITE_SUBJECT = "Авторизация и вход в админ-панель Nadoo";
+    private static final String LOGO_URL = "https://nadoo.ru/assets/apple-touch-icon.png";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final int DISPLAY_NAME_MAX = 120;
 
@@ -261,12 +262,15 @@ public class StaffInviteService {
 
         boolean sent;
         try {
-            emailSender.sendEmail(staff.getEmail(), INVITE_SUBJECT, inviteText(staff, oneTimePassword));
+            String plain = inviteText(staff, oneTimePassword);
+            String html = inviteHtml(staff, oneTimePassword);
+            emailSender.sendHtmlEmail(staff.getEmail(), INVITE_SUBJECT, plain, html);
             sent = true;
         } catch (Exception e) {
             sent = false;
-            log.warn("Staff invite email failed for {}: {}", StaffViews.maskEmail(staff.getEmail()),
-                    e.getClass().getSimpleName());
+            log.warn("Staff invite email failed for {}: {} — {}", StaffViews.maskEmail(staff.getEmail()),
+                    e.getClass().getSimpleName(),
+                    e.getCause() != null ? e.getCause().toString() : e.getMessage());
         }
         if (!sent) {
             staff.setStatus(StaffAccount.STATUS_EMAIL_FAILED);
@@ -295,12 +299,78 @@ public class StaffInviteService {
                 + "\n"
                 + "Войти в админ-панель: " + url + "\n"
                 + "\n"
-                + "Требования к новому паролю:\n"
+                + "Важно! Новый пароль должен соответствовать следующим требованиям:\n"
                 + "— есть цифры;\n"
                 + "— от 12 до 20 знаков;\n"
                 + "— есть заглавные и строчные буквы;\n"
                 + "— есть спецсимволы;\n"
                 + "— пароль нужно менять не реже одного раза в 3 месяца.\n";
+    }
+
+    String inviteHtml(StaffAccount staff, String oneTimePassword) {
+        String url = staffProperties.getLoginUrl();
+        String email = escapeHtml(staff.getEmail());
+        String password = escapeHtml(oneTimePassword);
+        String role = escapeHtml(StaffRoles.label(staff.getRole()));
+        String safeUrl = escapeHtml(url);
+        return """
+                <!DOCTYPE html>
+                <html lang="ru">
+                <body style="margin:0;padding:0;background:#f4f6f5;">
+                <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f6f5;">
+                  <tr><td align="center" style="padding:32px 16px;">
+                    <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;">
+                      <tr><td align="center" style="padding:28px 28px 8px;">
+                        <img src="%s" width="64" height="64" alt="Nadoo" style="display:block;border:0;border-radius:16px;">
+                      </td></tr>
+                      <tr><td style="padding:8px 28px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1a2b27;">
+                        <p style="margin:0 0 18px;">Добрый день! Для вас готов доступ в админ-панель Nadoo.</p>
+                        <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#eef1f0;border-radius:12px;">
+                          <tr><td style="padding:18px 20px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1a2b27;">
+                            <div><strong>Логин:</strong> <a href="mailto:%s" style="color:#0b6bcb;text-decoration:none;">%s</a></div>
+                            <div><strong>Пароль:</strong> %s</div>
+                            <div><strong>Роль:</strong> %s</div>
+                            <div><strong>Адрес входа:</strong> <a href="%s" style="color:#0b6bcb;text-decoration:none;">%s</a></div>
+                            <p style="margin:14px 0 0;font-size:13px;color:#5a6b66;">Пароль одноразовый. При первом входе его нужно заменить на свой.</p>
+                          </td></tr>
+                        </table>
+                        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px auto;">
+                          <tr><td align="center" style="border-radius:10px;background:#2f3a37;">
+                            <a href="%s" style="display:inline-block;padding:14px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
+                              Войти в админ-панель
+                            </a>
+                          </td></tr>
+                        </table>
+                        <p style="margin:8px 0 6px;font-weight:700;">Важно! Новый пароль должен соответствовать следующим требованиям:</p>
+                        <ul style="margin:0;padding-left:20px;color:#3d4f4a;font-size:14px;">
+                          <li>есть цифры;</li>
+                          <li>от 12 до 20 знаков;</li>
+                          <li>есть заглавные и строчные буквы;</li>
+                          <li>есть спецсимволы;</li>
+                          <li>пароль нужно менять не реже одного раза в 3 месяца.</li>
+                        </ul>
+                        <p style="margin:20px 0 0;font-size:13px;color:#7a8a85;">Если вы не ждали это письмо, просто не используйте его.</p>
+                      </td></tr>
+                      <tr><td style="padding:20px 28px 28px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#8a9a95;">
+                        Nadoo · noreply@nadoo.ru
+                      </td></tr>
+                    </table>
+                  </td></tr>
+                </table>
+                </body>
+                </html>
+                """.formatted(LOGO_URL, email, email, password, role, safeUrl, safeUrl, safeUrl);
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 
     // ---------------------------------------------------------------- access helpers

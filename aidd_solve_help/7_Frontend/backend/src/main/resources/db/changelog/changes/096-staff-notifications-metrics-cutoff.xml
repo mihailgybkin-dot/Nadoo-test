@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+    <!-- Уведомления сотрудников (не app users). -->
+    <changeSet id="096-staff-notifications" author="platform">
+        <createTable tableName="staff_notifications">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="staff_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="fk_staff_notifications_staff"
+                             referencedTableName="staff_accounts"
+                             referencedColumnNames="id"
+                             deleteCascade="true"/>
+            </column>
+            <column name="type" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="text"/>
+            <column name="body" type="text"/>
+            <column name="payload_json" type="text"/>
+            <column name="read_at" type="timestamptz"/>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE staff_notifications ALTER COLUMN id SET DEFAULT gen_random_uuid()</sql>
+        <sql>ALTER TABLE staff_notifications ALTER COLUMN created_at SET DEFAULT now()</sql>
+        <createIndex tableName="staff_notifications" indexName="idx_staff_notifications_staff_created">
+            <column name="staff_id"/>
+            <column name="created_at"/>
+        </createIndex>
+        <createIndex tableName="staff_notifications" indexName="idx_staff_notifications_staff_unread">
+            <column name="staff_id"/>
+            <column name="read_at"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Cutoff для оборота/комиссии в админ-обзоре (сброс тестовых цифр без удаления ledger). -->
+    <changeSet id="096-platform-settings" author="platform">
+        <createTable tableName="platform_settings">
+            <column name="setting_key" type="varchar(64)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="setting_value" type="text"/>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE platform_settings ALTER COLUMN updated_at SET DEFAULT now()</sql>
+    </changeSet>
+
+    <!-- Старые «админские» уведомления в колокольчике приложения больше не нужны. -->
+    <changeSet id="096-purge-app-admin-notifications" author="platform">
+        <sql>
+            DELETE FROM app_notifications
+            WHERE type IN ('support_appeal', 'client_error', 'security_event')
+        </sql>
+    </changeSet>
+</databaseChangeLog>

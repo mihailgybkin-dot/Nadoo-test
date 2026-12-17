@@ -22,6 +22,7 @@ public class NotificationService {
     private final UserRepository userRepository;
     private final PlatformFinanceProperties financeProperties;
     private final PushNotificationService pushNotificationService;
+    private final StaffNotificationService staffNotificationService;
 
     private AppNotification persist(AppNotification n) {
         AppNotification saved = appNotificationRepository.save(n);
@@ -126,8 +127,7 @@ public class NotificationService {
     }
 
     /**
-     * Обращение в поддержку / сообщение в support-треде — только ADMIN, в инбокс админки
-     * (не как обычный «чат с другом»). Не шлём chat_message обычным аккаунтам.
+     * Обращение в поддержку — только сотрудникам staff_accounts (не в колокольчик app.nadoo.ru).
      */
     @Transactional
     public void notifyAdminsSupportAppeal(UUID incidentId, UUID chatId, UUID fromUserId,
@@ -137,52 +137,36 @@ public class NotificationService {
             preview = preview.substring(0, 137) + "...";
         }
         String name = senderName != null && !senderName.isBlank() ? senderName : "Пользователь";
-        String path = incidentId != null
-                ? "/app/admin/inbox/" + incidentId
-                : "/app/admin/inbox";
+        String path = incidentId != null ? "/inbox/" + incidentId : "/inbox";
         String payload = incidentId != null
                 ? String.format("{\"incident_id\":\"%s\",\"chat_id\":\"%s\",\"path\":\"%s\"}",
                 incidentId, chatId != null ? chatId : "", path)
                 : String.format("{\"chat_id\":\"%s\",\"path\":\"%s\"}",
                 chatId != null ? chatId : "", path);
-        for (User admin : userRepository.findByRole("ADMIN")) {
-            if (fromUserId != null && admin.getId().equals(fromUserId)) {
-                continue;
-            }
-            persist(AppNotification.builder()
-                    .userId(admin.getId())
-                    .type("support_appeal")
-                    .title("Обращение в поддержку")
-                    .body(name + ": " + preview)
-                    .payloadJson(payload)
-                    .build());
-        }
+        staffNotificationService.notifySupportStaff(
+                "support_appeal",
+                "Обращение в поддержку",
+                name + ": " + preview,
+                payload);
     }
 
-    /** Ошибка у пользователя — уведомление всем ADMIN (для журнала в админке). */
+    /** Ошибка у пользователя — сотрудникам ops (не users.role ADMIN). */
     @Transactional
     public void notifyAdminsClientError(UUID reportId, String messagePreview, UUID fromUserId) {
         String preview = messagePreview != null ? messagePreview.trim() : "Ошибка клиента";
         if (preview.length() > 160) {
             preview = preview.substring(0, 157) + "...";
         }
-        String payload = String.format("{\"report_id\":\"%s\",\"path\":\"/app/admin/errors/%s\"}",
+        String payload = String.format("{\"report_id\":\"%s\",\"path\":\"/errors/%s\"}",
                 reportId, reportId);
-        for (User admin : userRepository.findByRole("ADMIN")) {
-            if (fromUserId != null && admin.getId().equals(fromUserId)) {
-                continue;
-            }
-            persist(AppNotification.builder()
-                    .userId(admin.getId())
-                    .type("client_error")
-                    .title("Ошибка у пользователя")
-                    .body(preview)
-                    .payloadJson(payload)
-                    .build());
-        }
+        staffNotificationService.notifyOpsStaff(
+                "client_error",
+                "Ошибка у пользователя",
+                preview,
+                payload);
     }
 
-    /** Событие безопасности — уведомление всем ADMIN. */
+    /** Событие безопасности — сотрудникам ops. */
     @Transactional
     public void notifyAdminsSecurityEvent(UUID eventId, String severity, String title, String messagePreview) {
         String preview = messagePreview != null ? messagePreview.trim() : "Событие безопасности";
@@ -197,17 +181,13 @@ public class NotificationService {
             notifTitle = notifTitle + ": " + (title.length() > 60 ? title.substring(0, 57) + "..." : title);
         }
         String payload = String.format(
-                "{\"security_event_id\":\"%s\",\"path\":\"/app/admin/security/%s\",\"severity\":\"%s\"}",
+                "{\"security_event_id\":\"%s\",\"path\":\"/security/%s\",\"severity\":\"%s\"}",
                 eventId, eventId, sev.replace("\"", ""));
-        for (User admin : userRepository.findByRole("ADMIN")) {
-            persist(AppNotification.builder()
-                    .userId(admin.getId())
-                    .type("security_event")
-                    .title(notifTitle)
-                    .body(preview)
-                    .payloadJson(payload)
-                    .build());
-        }
+        staffNotificationService.notifyOpsStaff(
+                "security_event",
+                notifTitle,
+                preview,
+                payload);
     }
 
     /** Исполнитель отменил задание после назначения — заказчику: объявление снова в ленте. */

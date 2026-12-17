@@ -350,6 +350,9 @@ public class StaffAuthService {
         staff.setMustChangePassword(false);
         staff.setInvitePasswordHash(null);
         staff.setInviteExpiresAt(null);
+        // Иначе после смены пароля при активной блокировке вход с новым паролем всё равно отказывает.
+        staff.setFailedLoginCount(0);
+        staff.setLockedUntil(null);
         if (!staff.isDisabled()) {
             staff.setStatus(StaffAccount.STATUS_ACTIVE);
         }

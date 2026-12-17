@@ -45,8 +45,20 @@ public class EmailSenderConfig {
                     try {
                         smtpFinal.sendEmail(toEmail, subject, text);
                     } catch (EmailDeliveryException e) {
-                        log.warn("SMTP failed, using email relay for {}", maskEmail(toEmail));
+                        log.warn("SMTP failed, using email relay for {}: {}", maskEmail(toEmail),
+                                e.getCause() != null ? e.getCause().toString() : e.getMessage());
                         relay.sendEmail(toEmail, subject, text);
+                    }
+                }
+
+                @Override
+                public void sendHtmlEmail(String toEmail, String subject, String plainText, String htmlBody) {
+                    try {
+                        smtpFinal.sendHtmlEmail(toEmail, subject, plainText, htmlBody);
+                    } catch (EmailDeliveryException e) {
+                        log.warn("SMTP HTML failed, using email relay for {}: {}", maskEmail(toEmail),
+                                e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                        relay.sendHtmlEmail(toEmail, subject, plainText, htmlBody);
                     }
                 }
 
@@ -55,7 +67,8 @@ public class EmailSenderConfig {
                     try {
                         smtpFinal.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
                     } catch (EmailDeliveryException e) {
-                        log.warn("SMTP failed, using email relay for {}", maskEmail(toEmail));
+                        log.warn("SMTP failed, using email relay for {}: {}", maskEmail(toEmail),
+                                e.getCause() != null ? e.getCause().toString() : e.getMessage());
                         relay.sendEmailWithPdf(toEmail, subject, text, filename, pdfBytes);
                     }
                 }
@@ -71,6 +84,11 @@ public class EmailSenderConfig {
                 @Override
                 public void sendEmail(String toEmail, String subject, String text) {
                     relay.sendEmail(toEmail, subject, text);
+                }
+
+                @Override
+                public void sendHtmlEmail(String toEmail, String subject, String plainText, String htmlBody) {
+                    relay.sendHtmlEmail(toEmail, subject, plainText, htmlBody);
                 }
 
                 @Override
@@ -90,6 +108,11 @@ public class EmailSenderConfig {
                 @Override
                 public void sendEmail(String toEmail, String subject, String text) {
                     smtpFinal.sendEmail(toEmail, subject, text);
+                }
+
+                @Override
+                public void sendHtmlEmail(String toEmail, String subject, String plainText, String htmlBody) {
+                    smtpFinal.sendHtmlEmail(toEmail, subject, plainText, htmlBody);
                 }
 
                 @Override

@@ -16,16 +16,15 @@ public class CeoDashboardService {
     private final RentalListingRepository rentalListingRepository;
     private final TaskListingRepository taskListingRepository;
     private final DealRepository dealRepository;
-    private final WalletLedgerEntryRepository walletLedgerEntryRepository;
-    private final WalletService walletService;
+    private final PlatformMetricsService platformMetricsService;
 
     public Map<String, Object> getDashboard() {
         long users = userRepository.count();
         long rentals = rentalListingRepository.count();
         long tasks = taskListingRepository.count();
         long completed = dealRepository.countByStatus("completed");
-        BigDecimal turnover = nz(walletLedgerEntryRepository.sumGrossTurnover());
-        BigDecimal commission = nz(walletService.platformCommissionBalance());
+        BigDecimal turnover = platformMetricsService.grossTurnover();
+        BigDecimal commission = platformMetricsService.platformCommission();
         return Map.of(
                 "users_count", (int) users,
                 "rental_listings_count", (int) rentals,
@@ -34,9 +33,5 @@ public class CeoDashboardService {
                 "total_turnover", turnover.setScale(0, RoundingMode.HALF_UP).intValue(),
                 "total_platform_commission", commission.setScale(0, RoundingMode.HALF_UP).intValue()
         );
-    }
-
-    private static BigDecimal nz(BigDecimal b) {
-        return b != null ? b : BigDecimal.ZERO;
     }
 }

@@ -46,8 +46,18 @@ public interface WalletLedgerEntryRepository extends JpaRepository<WalletLedgerE
     @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.category = 'SERVICE_FEE' AND e.direction = 'DEBIT'")
     BigDecimal sumPlatformCommission();
 
+    @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.category = 'SERVICE_FEE' AND e.direction = 'DEBIT' "
+            + "AND e.createdAt >= :from")
+    BigDecimal sumPlatformCommissionSince(@Param("from") Instant from);
+
     @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.direction = 'DEBIT' "
             + "AND e.category IN ('TASK_ESCROW_FREEZE', 'RENTAL_FREEZE_DEPOSIT', 'RENTAL_FREEZE_RENT', "
             + "'RENTAL_FREEZE_DELIVERY', 'RENTAL_RENEWAL_PAY', 'RENTAL_BUYOUT', 'TASK_PAY_OUT')")
     BigDecimal sumGrossTurnover();
+
+    @Query("SELECT COALESCE(SUM(e.amountRub), 0) FROM WalletLedgerEntry e WHERE e.direction = 'DEBIT' "
+            + "AND e.category IN ('TASK_ESCROW_FREEZE', 'RENTAL_FREEZE_DEPOSIT', 'RENTAL_FREEZE_RENT', "
+            + "'RENTAL_FREEZE_DELIVERY', 'RENTAL_RENEWAL_PAY', 'RENTAL_BUYOUT', 'TASK_PAY_OUT') "
+            + "AND e.createdAt >= :from")
+    BigDecimal sumGrossTurnoverSince(@Param("from") Instant from);
 }

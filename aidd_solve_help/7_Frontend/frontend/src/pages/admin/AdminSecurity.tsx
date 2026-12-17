@@ -88,21 +88,28 @@ export default function AdminSecurity() {
         Попытки взлома, брутфорс, rate limit и подозрительный доступ к админке. При критичных событиях
         приходит уведомление в колокольчик.
       </p>
-      <div className="flex flex-wrap gap-2">
-        <select
-          value={status}
-          onChange={(e) => {
-            setPage(0)
-            setStatus(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="open">Открытые</option>
-          <option value="new">Новые</option>
-          <option value="seen">Просмотренные</option>
-          <option value="resolved">Закрытые</option>
-          <option value="all">Все</option>
-        </select>
+      <div className="staff-chip-row">
+        {(
+          [
+            ['open', 'Открытые'],
+            ['new', 'Новые'],
+            ['seen', 'Просмотренные'],
+            ['resolved', 'Закрытые'],
+            ['all', 'Все'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={`staff-chip${status === value ? ' is-active' : ''}`}
+            onClick={() => {
+              setPage(0)
+              setStatus(value)
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {loading ? (

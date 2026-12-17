@@ -37,6 +37,24 @@ public class SmtpEmailSender {
         sendEmailWithPdf(toEmail, subject, text, null, null);
     }
 
+    public void sendHtmlEmail(String toEmail, String subject, String plainText, String htmlBody) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(emailProperties.getFrom(), "Nadoo");
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            String plain = plainText != null ? plainText : "";
+            String html = htmlBody != null && !htmlBody.isBlank() ? htmlBody : layoutHtml(toHtml(plain));
+            helper.setText(plain, html);
+            mailSender.send(message);
+            log.info("HTML email '{}' sent via SMTP to {}", subject, maskEmail(toEmail));
+        } catch (Exception e) {
+            log.error("Failed to send HTML email '{}' to {}", subject, maskEmail(toEmail), e);
+            throw new EmailDeliveryException("Не удалось отправить письмо на email. Попробуйте позже.", e);
+        }
+    }
+
     public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
         try {
             MimeMessage message = mailSender.createMimeMessage();

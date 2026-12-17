@@ -66,16 +66,21 @@ function CreateStaffModal({
           <span>Email</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label className="staff-field">
+        <div className="staff-field">
           <span>Роль</span>
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <div className="staff-chip-row">
             {roles.map((r) => (
-              <option key={r} value={r}>
+              <button
+                key={r}
+                type="button"
+                className={`staff-chip${role === r ? ' is-active' : ''}`}
+                onClick={() => setRole(r)}
+              >
                 {staffRoleLabel(r)}
-              </option>
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </div>
         <p className="staff-hint" style={{ textAlign: 'left' }}>
           На email сразу уйдёт письмо с одноразовым паролем. При первом входе сотрудник задаст свой пароль.
         </p>
@@ -138,35 +143,61 @@ export default function AdminStaff() {
 
   return (
     <div>
-      <div className="staff-toolbar">
-        <input
-          className="staff-input staff-toolbar__search"
-          placeholder="Поиск по имени или email"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select className="staff-input" value={role} onChange={(e) => setRole(e.target.value)}>
-          <option value="">Все роли</option>
-          {STAFF_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {staffRoleLabel(r)}
-            </option>
-          ))}
-        </select>
-        <select className="staff-input" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Все статусы</option>
-          {STAFF_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {staffStatusLabel(s)}
-            </option>
-          ))}
-        </select>
-        {assignable.length > 0 && (
-          <button type="button" className="staff-btn staff-btn--primary" onClick={() => setCreateOpen(true)}>
-            <Icon name="person_add" size={18} />
-            Создать доступ
+      <div className="staff-toolbar staff-toolbar--stack">
+        <div className="staff-toolbar" style={{ marginBottom: 0 }}>
+          <input
+            className="staff-input staff-toolbar__search"
+            placeholder="Поиск по имени или email"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {assignable.length > 0 && (
+            <button type="button" className="staff-btn staff-btn--primary" onClick={() => setCreateOpen(true)}>
+              <Icon name="person_add" size={18} />
+              Создать доступ
+            </button>
+          )}
+        </div>
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Роль</span>
+          <button
+            type="button"
+            className={`staff-chip${!role ? ' is-active' : ''}`}
+            onClick={() => setRole('')}
+          >
+            Все
           </button>
-        )}
+          {STAFF_ROLES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`staff-chip${role === r ? ' is-active' : ''}`}
+              onClick={() => setRole(r)}
+            >
+              {staffRoleLabel(r)}
+            </button>
+          ))}
+        </div>
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Статус</span>
+          <button
+            type="button"
+            className={`staff-chip${!status ? ' is-active' : ''}`}
+            onClick={() => setStatus('')}
+          >
+            Все
+          </button>
+          {STAFF_STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`staff-chip${status === s ? ' is-active' : ''}`}
+              onClick={() => setStatus(s)}
+            >
+              {staffStatusLabel(s)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {notice && (

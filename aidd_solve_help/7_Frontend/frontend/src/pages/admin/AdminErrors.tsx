@@ -131,21 +131,30 @@ export default function AdminErrors() {
         Журнал ошибок пользователей. Отметьте галочками записи и закройте пачкой — или откройте одну, чтобы скопировать лог.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          value={status}
-          onChange={(e) => {
-            setPage(0)
-            setSelected(new Set())
-            setStatus(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="open">Открытые</option>
-          <option value="new">Новые</option>
-          <option value="seen">Просмотренные</option>
-          <option value="resolved">Решённые</option>
-          <option value="all">Все</option>
-        </select>
+        <div className="staff-chip-row">
+          {(
+            [
+              ['open', 'Открытые'],
+              ['new', 'Новые'],
+              ['seen', 'Просмотренные'],
+              ['resolved', 'Решённые'],
+              ['all', 'Все'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`staff-chip${status === value ? ' is-active' : ''}`}
+              onClick={() => {
+                setPage(0)
+                setSelected(new Set())
+                setStatus(value)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {unresolvedOnPage.length > 0 && (
           <label className="flex items-center gap-2 text-sm text-on-surface-variant cursor-pointer">
             <input

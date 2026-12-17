@@ -58,6 +58,35 @@ public class RelayEmailSender {
         sendEmailWithPdf(toEmail, subject, text, null, null);
     }
 
+    public void sendHtmlEmail(String toEmail, String subject, String plainText, String htmlBody) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(emailProperties.getRelaySecret());
+        java.util.HashMap<String, String> body = new java.util.HashMap<>();
+        body.put("to", toEmail);
+        body.put("subject", subject);
+        body.put("text", plainText != null ? plainText : "");
+        if (htmlBody != null && !htmlBody.isBlank()) {
+            body.put("html", htmlBody);
+        }
+        HttpEntity<java.util.Map<String, String>> request = new HttpEntity<>(body, headers);
+        try {
+            ResponseEntity<Map> response = restTemplate.postForEntity(
+                    emailProperties.getRelayUrl(),
+                    request,
+                    Map.class
+            );
+            Object ok = response.getBody() != null ? response.getBody().get("ok") : null;
+            if (!response.getStatusCode().is2xxSuccessful() || !Boolean.TRUE.equals(ok)) {
+                throw new EmailDeliveryException("Не удалось отправить письмо на email. Попробуйте позже.");
+            }
+            log.info("HTML email '{}' relayed to {}", subject, maskEmail(toEmail));
+        } catch (RestClientException e) {
+            log.error("Email relay failed for {}", maskEmail(toEmail), e);
+            throw new EmailDeliveryException("Не удалось отправить письмо на email. Попробуйте позже.", e);
+        }
+    }
+
     public void sendEmailWithPdf(String toEmail, String subject, String text, String filename, byte[] pdfBytes) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

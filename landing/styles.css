@@ -117,13 +117,10 @@ h3 { font-size: 1.1rem; font-weight: 600; }
 .nplus {
   width: 38px; height: 38px;
   border-radius: 13px;
-  display: grid; place-items: center;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 0.82rem;
-  color: #04221c;
-  background: linear-gradient(135deg, var(--cyan-soft), #18b89d);
-  box-shadow: 0 4px 18px rgba(45, 225, 194, 0.45);
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  box-shadow: 0 4px 18px rgba(45, 225, 194, 0.28);
 }
 .nav { display: flex; gap: 24px; margin-left: auto; }
 .nav a { font-size: 0.92rem; font-weight: 600; color: var(--muted); transition: color 0.2s; }

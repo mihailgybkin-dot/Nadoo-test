@@ -98,4 +98,5 @@
     <include file="db/changelog/changes/093-offer-hide-street.xml"/>
     <include file="db/changelog/changes/094-users-nickname.xml"/>
     <include file="db/changelog/changes/095-staff-accounts.xml"/>
+    <include file="db/changelog/changes/096-staff-notifications-metrics-cutoff.xml"/>
 </databaseChangeLog>

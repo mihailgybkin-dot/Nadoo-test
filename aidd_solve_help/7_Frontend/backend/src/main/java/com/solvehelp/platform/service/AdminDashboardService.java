@@ -24,8 +24,8 @@ public class AdminDashboardService {
     private final TaskListingRepository taskListingRepository;
     private final DealRepository dealRepository;
     private final VerificationDocumentRepository verificationDocumentRepository;
-    private final WalletLedgerEntryRepository walletLedgerEntryRepository;
     private final WalletPayoutRequestRepository walletPayoutRequestRepository;
+    private final PlatformMetricsService platformMetricsService;
 
     public Map<String, Object> getDashboard() {
         ZonedDateTime now = ZonedDateTime.now(MOSCOW);
@@ -50,8 +50,9 @@ public class AdminDashboardService {
         long payoutsPending = walletPayoutRequestRepository.findByStatusOrderByCreatedAtAsc("pending").size();
         long usersSuspended = userRepository.countByAccountStatus("suspended");
 
-        BigDecimal turnover = nz(walletLedgerEntryRepository.sumGrossTurnover());
-        BigDecimal commission = nz(walletLedgerEntryRepository.sumPlatformCommission());
+        BigDecimal turnover = platformMetricsService.grossTurnover();
+        BigDecimal commission = platformMetricsService.platformCommission();
+        Instant metricsCutoff = platformMetricsService.metricsCutoffOrNull();
 
         Map<String, Object> m = new HashMap<>();
         m.put("users_count", (int) usersTotal);
@@ -68,6 +69,9 @@ public class AdminDashboardService {
         m.put("users_suspended_count", (int) usersSuspended);
         m.put("total_turnover", turnover.setScale(0, RoundingMode.HALF_UP).intValue());
         m.put("total_platform_commission", commission.setScale(0, RoundingMode.HALF_UP).intValue());
+        if (metricsCutoff != null) {
+            m.put("metrics_cutoff_at", metricsCutoff.toString());
+        }
         return m;
     }
 

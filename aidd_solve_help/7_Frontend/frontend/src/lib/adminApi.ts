@@ -89,6 +89,17 @@ export type AdminDashboard = {
   users_suspended_count?: number
   total_turnover?: number
   total_platform_commission?: number
+  metrics_cutoff_at?: string
+}
+
+export type StaffNotificationItem = {
+  id: string
+  type?: string
+  title?: string
+  body?: string
+  payload_json?: string
+  read_at?: string | null
+  created_at?: string | null
 }
 
 export type AdminListingRow = {
@@ -138,6 +149,22 @@ export type PassportRequisitesBody = {
 
 export const adminApi = {
   getDashboard: () => api.get<AdminDashboard>('/v1/admin/dashboard'),
+
+  resetMetrics: () =>
+    api.post<{ ok: boolean; metrics_cutoff_at?: string; total_turnover?: number; total_platform_commission?: number }>(
+      '/v1/admin/dashboard/metrics/reset',
+    ),
+
+  getStaffNotifications: (limit = 30) =>
+    api.get<{ unread_count: number; items: StaffNotificationItem[] }>(
+      `/v1/admin/notifications?limit=${limit}`,
+    ),
+
+  getStaffUnreadCount: () => api.get<{ unread_count: number }>('/v1/admin/notifications/unread-count'),
+
+  markStaffNotificationRead: (id: string) => api.post<{ ok: boolean }>(`/v1/admin/notifications/${id}/read`),
+
+  markAllStaffNotificationsRead: () => api.post<{ ok: boolean; marked: number }>('/v1/admin/notifications/read-all'),
 
   getVerificationQueue: (status = 'pending') =>
     api.get<Array<Record<string, string>>>(`/v1/admin/verification/queue?status=${encodeURIComponent(status)}`),

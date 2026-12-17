@@ -29,7 +29,7 @@ public final class StaffRoles {
 
     private static final Map<String, String> LABELS = Map.of(
             OWNER, "Владелец платформы",
-            TECH_COFOUNDER, "Технический сооснователь",
+            TECH_COFOUNDER, "Tech Cofounder",
             ADMIN, "Администратор",
             MODERATOR, "Модератор",
             SUPPORT, "Поддержка",

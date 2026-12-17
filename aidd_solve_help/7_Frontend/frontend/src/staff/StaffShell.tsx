@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { adminApi } from '../lib/adminApi'
+import { adminApi, type StaffNotificationItem } from '../lib/adminApi'
 import { STAFF_SECTIONS, sectionForPath, staffRoleLabel, type StaffSection } from '../lib/staffRoles'
 import { useThemeMode } from '../theme/useThemeMode'
 import { Icon } from '../ui/Icon'
@@ -12,6 +12,17 @@ import './staff.css'
 type Badges = Partial<Record<StaffSection, number>>
 
 const BADGE_POLL_MS = 30_000
+const BRAND_ICON = '/brand/app-icon.png?v=20261214'
+
+function pathFromPayload(payloadJson: string | undefined): string | null {
+  if (!payloadJson) return null
+  try {
+    const p = JSON.parse(payloadJson) as { path?: string }
+    return typeof p.path === 'string' && p.path.startsWith('/') ? p.path : null
+  } catch {
+    return null
+  }
+}
 
 function useSectionBadges(sections: string[]): Badges {
   const [badges, setBadges] = useState<Badges>({})
@@ -131,6 +142,107 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
   )
 }
 
+function StaffNotificationsBell() {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [unread, setUnread] = useState(0)
+  const [items, setItems] = useState<StaffNotificationItem[]>([])
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  const load = () => {
+    adminApi
+      .getStaffNotifications(20)
+      .then((r) => {
+        setUnread(Number(r.unread_count ?? 0))
+        setItems(r.items ?? [])
+      })
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    load()
+    const id = window.setInterval(load, BADGE_POLL_MS)
+    return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [open])
+
+  const openItem = async (n: StaffNotificationItem) => {
+    if (!n.read_at) {
+      try {
+        await adminApi.markStaffNotificationRead(n.id)
+      } catch {
+        /* ignore */
+      }
+    }
+    const path = pathFromPayload(n.payload_json)
+    setOpen(false)
+    load()
+    if (path) navigate(path)
+  }
+
+  const markAll = async () => {
+    try {
+      await adminApi.markAllStaffNotificationsRead()
+      load()
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <div className="staff-notif" ref={rootRef}>
+      <button
+        type="button"
+        className="staff-icon-btn"
+        aria-label="Уведомления"
+        title="Уведомления"
+        onClick={() => {
+          setOpen((v) => !v)
+          if (!open) load()
+        }}
+      >
+        <Icon name="notifications" size={20} />
+        {unread > 0 && <span className="staff-icon-btn__dot">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      {open && (
+        <div className="staff-notif__panel">
+          <div className="staff-notif__head">
+            <span>Уведомления</span>
+            {unread > 0 && (
+              <button type="button" className="staff-btn staff-btn--ghost" onClick={() => void markAll()}>
+                Прочитать все
+              </button>
+            )}
+          </div>
+          {items.length === 0 ? (
+            <p className="staff-notif__empty">Пока пусто</p>
+          ) : (
+            items.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                className={`staff-notif__item${!n.read_at ? ' is-unread' : ''}`}
+                onClick={() => void openItem(n)}
+              >
+                <div className="staff-notif__item-title">{n.title || 'Событие'}</div>
+                <div className="staff-notif__item-body">{n.body || ''}</div>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function StaffShell() {
   const { me, logout } = useStaffAuth()
   const { isDark, toggle } = useThemeMode()
@@ -152,7 +264,7 @@ export default function StaffShell() {
     <div className="staff-shell">
       <aside className="staff-sidebar">
         <div className="staff-brand">
-          <span className="staff-brand__mark">N</span>
+          <img className="staff-brand__mark" src={BRAND_ICON} alt="" width={32} height={32} />
           <span className="staff-brand__name">Nadoo · Админ-панель</span>
         </div>
         <nav className="staff-nav">
@@ -172,16 +284,29 @@ export default function StaffShell() {
             )
           })}
         </nav>
+        <p className="staff-sidebar__foot">Отдельный адрес, не приложение</p>
       </aside>
 
       <div className="staff-main">
         <header className="staff-header">
-          <h1 className="staff-header__title">{current?.label ?? 'Админ-панель'}</h1>
+          <div className="staff-header__titles">
+            <h1 className="staff-header__title">{current?.label ?? 'Админ-панель'}</h1>
+            {current?.key === 'dashboard' && (
+              <p className="staff-header__lead">Очереди и сводка площадки</p>
+            )}
+            {current?.key === 'verification' && (
+              <p className="staff-header__lead">Проверка документа перед сделками</p>
+            )}
+            {current?.key === 'users' && (
+              <p className="staff-header__lead">Список людей и карточка</p>
+            )}
+          </div>
           <div className="staff-header__right">
             <div className="staff-user">
               <span className="staff-user__name">{me?.display_name || me?.email}</span>
               <span className="staff-user__role">{staffRoleLabel(me?.role)}</span>
             </div>
+            <StaffNotificationsBell />
             <button
               type="button"
               className="staff-icon-btn"

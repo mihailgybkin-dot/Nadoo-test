@@ -18,6 +18,7 @@ if (-not $cfg['VPS_HOST'] -or -not $cfg['VPS_USER']) {
 
 $vpsHost = $cfg['VPS_HOST']
 $vpsUser = $cfg['VPS_USER']
+$vpsPort = if ($cfg['VPS_SSH_PORT']) { [int]$cfg['VPS_SSH_PORT'] } else { 587 }
 $key = $global:NadooDeployKey
 
 $WorkDir = Get-NadooDeployWorkDir -DeployRoot $DeployRoot
@@ -50,14 +51,21 @@ Write-Host ("Archive: {0} MB ({1})" -f $mb, $remoteName) -ForegroundColor Cyan
 
 $sshBase = @(
   '-i', $key,
+  '-p', "$vpsPort",
   '-o', 'StrictHostKeyChecking=accept-new',
   '-o', 'ConnectTimeout=120',
   '-o', 'ServerAliveInterval=15'
 )
+$scpBase = @(
+  '-i', $key,
+  '-P', "$vpsPort",
+  '-o', 'StrictHostKeyChecking=accept-new',
+  '-o', 'ConnectTimeout=120'
+)
 $target = "{0}@{1}" -f $vpsUser, $vpsHost
 
-Write-Host ("=== OpenSSH upload to {0} ===" -f $vpsHost) -ForegroundColor Cyan
-& scp @sshBase $tarPath ("{0}:/root/{1}" -f $target, $remoteName)
+Write-Host ("=== OpenSSH upload to {0}:{1} ===" -f $vpsHost, $vpsPort) -ForegroundColor Cyan
+& scp @scpBase $tarPath ("{0}:/root/{1}" -f $target, $remoteName)
 if ($LASTEXITCODE -ne 0) { throw "scp archive failed: $LASTEXITCODE" }
 Write-Host 'Uploaded' -ForegroundColor Green
 
@@ -110,7 +118,7 @@ $remoteLines = @(
 )
 $remoteFile = Join-Path $WorkDir 'remote-deploy.sh'
 [IO.File]::WriteAllText($remoteFile, (($remoteLines -join "`n") + "`n"))
-& scp @sshBase $remoteFile ("{0}:/root/remote-deploy.sh" -f $target)
+& scp @scpBase $remoteFile ("{0}:/root/remote-deploy.sh" -f $target)
 if ($LASTEXITCODE -ne 0) { throw "scp remote script failed: $LASTEXITCODE" }
 
 Write-Host '=== Build and restart on VPS ===' -ForegroundColor Cyan

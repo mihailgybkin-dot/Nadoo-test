@@ -684,74 +684,11 @@ export default function Home() {
   }, [searchLower]) // eslint-disable-line react-hooks/exhaustive-deps -- только при смене строки поиска
 
   // ── Синхронизация карусели с картой: карточка по центру → центр карты ──
-  const tasksScrollerRef = useRef<HTMLDivElement | null>(null)
-  const rentalsScrollerRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    const scroller = showsTasks ? tasksScrollerRef.current : null
-    if (!scroller) return
-    const cards = Array.from(scroller.querySelectorAll<HTMLElement>('[data-kind="task"][data-lat][data-lng]'))
-    if (cards.length === 0) return
-    let raf = 0
-    const onScroll = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        const rect = scroller.getBoundingClientRect()
-        const centerX = rect.left + rect.width / 2
-        let best: { el: HTMLElement; d: number } | null = null
-        for (const el of cards) {
-          const r = el.getBoundingClientRect()
-          const cx = r.left + r.width / 2
-          const d = Math.abs(cx - centerX)
-          if (!best || d < best.d) best = { el, d }
-        }
-        if (!best) return
-        const lat = Number(best.el.dataset.lat)
-        const lng = Number(best.el.dataset.lng)
-        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          setMapCenter([lat, lng])
-        }
-      })
+  const focusCarouselItem = useCallback((item: { lat?: number; lng?: number }) => {
+    if (item.lat != null && item.lng != null && Number.isFinite(item.lat) && Number.isFinite(item.lng)) {
+      setMapCenter([item.lat, item.lng])
     }
-    scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      scroller.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(raf)
-    }
-  }, [showsTasks, filteredTasks.length])
-
-  useEffect(() => {
-    const scroller = showsRentals ? rentalsScrollerRef.current : null
-    if (!scroller) return
-    const cards = Array.from(scroller.querySelectorAll<HTMLElement>('[data-kind="rental"][data-lat][data-lng]'))
-    if (cards.length === 0) return
-    let raf = 0
-    const onScroll = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        const rect = scroller.getBoundingClientRect()
-        const centerX = rect.left + rect.width / 2
-        let best: { el: HTMLElement; d: number } | null = null
-        for (const el of cards) {
-          const r = el.getBoundingClientRect()
-          const cx = r.left + r.width / 2
-          const d = Math.abs(cx - centerX)
-          if (!best || d < best.d) best = { el, d }
-        }
-        if (!best) return
-        const lat = Number(best.el.dataset.lat)
-        const lng = Number(best.el.dataset.lng)
-        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          setMapCenter([lat, lng])
-        }
-      })
-    }
-    scroller.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      scroller.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(raf)
-    }
-  }, [showsRentals, filteredRentals.length])
+  }, [])
 
   const mapClusters = useMemo(() => {
     const pins: ListingPin[] = [
@@ -1205,15 +1142,12 @@ export default function Home() {
             <>
               {showsTasks && (
                 <div className="mb-2">
-                  <div className="px-container-padding">
-                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">{t('home.layerTask')}</h2>
-                  </div>
                   {filteredTasks.length === 0 ? (
                     <p className="px-container-padding text-sm text-on-surface-variant">{t('home.emptyTasksNearby')}</p>
                   ) : (
                     <ListingCarousel
-                      ref={tasksScrollerRef}
                       showSoundToggle
+                      onActiveChange={focusCarouselItem}
                       items={filteredTasks.map((task) => ({
                         id: task.id,
                         href: `/app/tasks/${task.id}`,
@@ -1229,15 +1163,12 @@ export default function Home() {
 
               {showsRentals && (
                 <div>
-                  <div className="px-container-padding">
-                    <h2 className="text-h2 font-headline font-bold text-white drop-shadow-md">{t('home.layerRental')}</h2>
-                  </div>
                   {filteredRentals.length === 0 ? (
                     <p className="px-container-padding text-sm text-on-surface-variant">{t('home.emptyRentalsNearby')}</p>
                   ) : (
                     <ListingCarousel
-                      ref={rentalsScrollerRef}
                       showSoundToggle={!showsTasks}
+                      onActiveChange={focusCarouselItem}
                       items={filteredRentals.map((r) => ({
                         id: r.id,
                         href: `/app/rentals/${r.id}`,

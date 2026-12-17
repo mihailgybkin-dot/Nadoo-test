@@ -26,7 +26,7 @@ export function StaffAuthCard({
       </button>
       <div className="staff-auth__card">
         <div className="staff-brand staff-brand--center">
-          <span className="staff-brand__mark">N</span>
+          <img className="staff-brand__mark" src="/brand/app-icon.png?v=20261214" alt="" width={32} height={32} />
           <span className="staff-brand__name">Nadoo · Админ-панель</span>
         </div>
         <h1 className="staff-auth__title">{title}</h1>

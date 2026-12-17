@@ -38,6 +38,7 @@ $to = isset($data['to']) ? trim((string) $data['to']) : '';
 $code = isset($data['code']) ? trim((string) $data['code']) : '';
 $customSubject = isset($data['subject']) ? trim((string) $data['subject']) : '';
 $customText = isset($data['text']) ? (string) $data['text'] : '';
+$customHtml = isset($data['html']) ? (string) $data['html'] : '';
 $attachmentName = isset($data['attachment_name']) ? trim((string) $data['attachment_name']) : '';
 $attachmentMime = isset($data['attachment_mime']) ? trim((string) $data['attachment_mime']) : 'application/pdf';
 $attachmentB64 = isset($data['attachment_b64']) ? (string) $data['attachment_b64'] : '';
@@ -87,6 +88,11 @@ if ($code !== '') {
         echo json_encode(['ok' => false, 'message' => 'Invalid text']);
         exit;
     }
+    if ($customHtml !== '' && mb_strlen($customHtml) > 200000) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'message' => 'Invalid html']);
+        exit;
+    }
     $subject = str_replace(["\r", "\n"], ' ', $customSubject);
     $body = str_replace("\r\n", "\n", $customText);
 }
@@ -99,14 +105,17 @@ $smtpUser = trim((string) ($config['smtp_user'] ?? ''));
 $smtpPass = (string) ($config['smtp_password'] ?? '');
 $smtpPort = (int) ($config['smtp_port'] ?? 587);
 
+$htmlForSend = ($code === '') ? $customHtml : '';
+
 try {
     if ($smtpHost !== '' && $smtpUser !== '' && $smtpPass !== '') {
-        smtp_send($smtpHost, $smtpPort, $smtpUser, $smtpPass, $from, $fromName, $to, $subject, $body, $attachmentName, $attachmentMime, $attachmentBytes);
+        smtp_send($smtpHost, $smtpPort, $smtpUser, $smtpPass, $from, $fromName, $to, $subject, $body, $attachmentName, $attachmentMime, $attachmentBytes, $htmlForSend);
     } else {
         // Fallback: PHP mail() (хуже для Yandex/Mail.ru без корректного SPF/DKIM)
         $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
         $encodedFrom = '=?UTF-8?B?' . base64_encode($fromName) . '?= <' . $from . '>';
         $hasAttachment = $attachmentBytes !== null && $attachmentBytes !== '' && $attachmentName !== '';
+        $hasHtml = $htmlForSend !== '';
         if ($hasAttachment) {
             // mail() + вложение PDF: multipart/mixed (иначе акт уходит без файла)
             $boundary = 'nadoo-' . bin2hex(random_bytes(12));
@@ -127,6 +136,25 @@ try {
                 . "Content-Transfer-Encoding: base64\r\n"
                 . "Content-Disposition: attachment; filename=\"" . $attachmentName . "\"\r\n\r\n"
                 . chunk_split(base64_encode($attachmentBytes), 76, "\r\n")
+                . "--{$boundary}--\r\n";
+            $ok = @mail($to, $encodedSubject, $mailBody, $mailHeaders);
+        } elseif ($hasHtml) {
+            $boundary = 'nadoo-alt-' . bin2hex(random_bytes(12));
+            $mailHeaders = implode("\r\n", [
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+                'From: ' . $encodedFrom,
+                'Reply-To: ' . $from,
+                'X-Mailer: Nadoo-Relay',
+            ]);
+            $mailBody = "--{$boundary}\r\n"
+                . "Content-Type: text/plain; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", str_replace("\r\n", "\n", $body)) . "\r\n"
+                . "--{$boundary}\r\n"
+                . "Content-Type: text/html; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                . str_replace("\n", "\r\n", str_replace("\r\n", "\n", $htmlForSend)) . "\r\n"
                 . "--{$boundary}--\r\n";
             $ok = @mail($to, $encodedSubject, $mailBody, $mailHeaders);
         } else {
@@ -167,7 +195,8 @@ function smtp_send(
     string $body,
     string $attachmentName = '',
     string $attachmentMime = 'application/pdf',
-    ?string $attachmentBytes = null
+    ?string $attachmentBytes = null,
+    string $htmlBody = ''
 ): void {
     $errno = 0;
     $errstr = '';
@@ -203,6 +232,7 @@ function smtp_send(
     $messageId = sprintf('<%s@nadoo.ru>', bin2hex(random_bytes(12)));
     $normalizedBody = str_replace(["\r\n", "\r"], "\n", $body);
     $hasAttachment = $attachmentBytes !== null && $attachmentBytes !== '' && $attachmentName !== '';
+    $hasHtml = $htmlBody !== '';
     $headers = [
         'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
         'From: ' . $encodedFrom,
@@ -227,6 +257,20 @@ function smtp_send(
         $raw = implode("\r\n", $headers) . "\r\n\r\n"
             . "--{$boundary}\r\n" . $textPart . "\r\n"
             . "--{$boundary}\r\n" . $attPart
+            . "--{$boundary}--\r\n";
+    } elseif ($hasHtml) {
+        $boundary = 'nadoo-alt-' . bin2hex(random_bytes(12));
+        $headers[] = 'Content-Type: multipart/alternative; boundary="' . $boundary . '"';
+        $normalizedHtml = str_replace(["\r\n", "\r"], "\n", $htmlBody);
+        $textPart = "Content-Type: text/plain; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            . str_replace("\n", "\r\n", $normalizedBody);
+        $htmlPart = "Content-Type: text/html; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            . str_replace("\n", "\r\n", $normalizedHtml);
+        $raw = implode("\r\n", $headers) . "\r\n\r\n"
+            . "--{$boundary}\r\n" . $textPart . "\r\n"
+            . "--{$boundary}\r\n" . $htmlPart . "\r\n"
             . "--{$boundary}--\r\n";
     } else {
         $headers[] = 'Content-Type: text/plain; charset=UTF-8';

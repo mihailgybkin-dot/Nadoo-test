@@ -18,4 +18,6 @@ public interface StaffAccountRepository extends JpaRepository<StaffAccount, UUID
     boolean existsByRole(String role);
 
     List<StaffAccount> findAllByOrderByCreatedAtDesc();
+
+    List<StaffAccount> findByStatus(String status);
 }

@@ -39,7 +39,7 @@ export const STAFF_ROLES: StaffRole[] = ['OWNER', 'TECH_COFOUNDER', 'ADMIN', 'MO
 
 const ROLE_LABELS: Record<StaffRole, string> = {
   OWNER: 'Владелец',
-  TECH_COFOUNDER: 'Технический сооснователь',
+  TECH_COFOUNDER: 'Tech Cofounder',
   ADMIN: 'Администратор',
   MODERATOR: 'Модератор',
   SUPPORT: 'Поддержка',

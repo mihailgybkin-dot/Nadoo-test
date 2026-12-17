@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { accountStatusLabel, adminApi } from '../../lib/adminApi'
 import { adminPath } from '../../lib/adminPaths'
 import { Spinner } from '../../ui/Spinner'
+import { Icon } from '../../ui/Icon'
 import { resolveSignupChannel, signupChannelBadgeClass, signupChannelLabel } from './signupChannel'
 
 type UserRow = {
@@ -30,15 +31,17 @@ function contactLine(u: UserRow): string {
   return ''
 }
 
-function formatLastSeen(iso: string | undefined, t: (key: string, opts?: Record<string, string>) => string): string {
-  if (!iso) return t('admin.neverSeen')
-  const ts = Date.parse(iso)
-  if (Number.isNaN(ts)) return iso
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return t('admin.seenJustNow')
-  if (diffSec < 3600) return t('admin.seenMinutesAgo', { n: String(Math.floor(diffSec / 60)) })
-  if (diffSec < 86400) return t('admin.seenHoursAgo', { n: String(Math.floor(diffSec / 3600)) })
-  return t('admin.seenDaysAgo', { n: String(Math.floor(diffSec / 86400)) })
+function levelLabel(level: number | undefined): string {
+  if (level == null) return '—'
+  if (level >= 3) return 'сделки'
+  if (level >= 2) return 'проверка'
+  if (level >= 1) return 'телефон'
+  return 'старт'
+}
+
+function initialOf(name: string | undefined): string {
+  const s = (name || '?').trim()
+  return s ? s[0]!.toUpperCase() : '?'
 }
 
 export default function AdminUsers() {
@@ -49,6 +52,7 @@ export default function AdminUsers() {
   const [total, setTotal] = useState(0)
   const [onlineCount, setOnlineCount] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const load = useCallback(
     (silent = false) => {
@@ -56,9 +60,14 @@ export default function AdminUsers() {
       adminApi
         .listUsers(query, page)
         .then((res) => {
-          setItems(res.items as unknown as UserRow[])
+          const rows = res.items as unknown as UserRow[]
+          setItems(rows)
           setTotal(res.total)
           setOnlineCount(Number(res.online_count ?? 0))
+          setSelectedId((prev) => {
+            if (prev && rows.some((u) => u.id === prev)) return prev
+            return rows[0]?.id ?? null
+          })
         })
         .finally(() => {
           if (!silent) setLoading(false)
@@ -76,95 +85,172 @@ export default function AdminUsers() {
     return () => window.clearInterval(id)
   }, [load])
 
+  const selected = items.find((u) => u.id === selectedId) ?? null
+  const status = selected ? accountStatusLabel(selected.account_status) : ''
+  const blocked = selected?.account_status === 'suspended' || selected?.account_status === 'blocked'
+
   return (
-    <div className="space-y-md">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-on-surface-variant">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-green-400" aria-hidden />
-            {t('admin.onlineNow', { count: String(onlineCount) })}
-          </span>
-        </p>
-      </div>
-      <input
-        type="search"
-        placeholder={t('admin.searchUsersPlaceholder')}
-        value={query}
-        onChange={(e) => {
-          setPage(0)
-          setQuery(e.target.value)
-        }}
-        className="w-full rounded-xl border border-outline-variant/40 bg-surface-container-high px-4 py-2.5 text-sm text-on-surface"
-      />
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <Spinner />
-        </div>
-      ) : (
-        <div className="glass-panel rounded-xl overflow-hidden divide-y divide-outline-variant/20">
-          {items.map((u) => (
-            <Link
-              key={u.id}
-              to={adminPath(`/users/${u.id}`)}
-              className="block px-4 py-3 hover:bg-surface-container-high"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-on-surface flex flex-wrap items-center gap-1.5">
-                    <span>{u.display_name || u.id}</span>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${signupChannelBadgeClass(resolveSignupChannel(u))}`}
-                    >
-                      {signupChannelLabel(resolveSignupChannel(u), t)}
-                    </span>
-                    {u.has_parent ? (
-                      <span className="inline-flex items-center rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                        {t('admin.signupChildLinked')}
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="text-xs text-on-surface-variant">{contactLine(u)}</p>
-                  <p className="text-xs text-on-surface-variant">
-                    {t('admin.verificationLevel', { level: String(u.verification_level ?? 1) })} · {u.balance_rub} ₽ ·{' '}
-                    {u.role} · {accountStatusLabel(u.account_status)}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold ${
-                    u.online ? 'text-green-300' : 'text-on-surface-variant'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-2 w-2 rounded-full ${u.online ? 'bg-green-400' : 'bg-outline-variant'}`}
-                    aria-hidden
-                  />
-                  {u.online ? t('admin.online') : formatLastSeen(u.last_seen_at, t)}
-                </span>
+    <div>
+      <p className="staff-page-lead">
+        Список людей и карточка · онлайн сейчас: {onlineCount.toLocaleString('ru-RU')}
+      </p>
+
+      <div className="staff-desk staff-desk--users">
+        <section className="staff-panel">
+          <div className="staff-panel__head">
+            <h2 className="staff-panel__title">Пользователи</h2>
+            <span className="text-xs text-on-surface-variant">{total.toLocaleString('ru-RU')}</span>
+          </div>
+          <div className="px-3 pt-3">
+            <input
+              type="search"
+              placeholder="Телефон, имя, email"
+              value={query}
+              onChange={(e) => {
+                setPage(0)
+                setQuery(e.target.value)
+              }}
+              className="w-full rounded-xl border border-[var(--staff-border)] bg-[rgb(var(--c-surface-container-high))] px-3 py-2.5 text-sm text-on-surface"
+            />
+          </div>
+          <div className="staff-panel__body">
+            {loading ? (
+              <div className="flex justify-center py-10">
+                <Spinner />
               </div>
-            </Link>
-          ))}
-        </div>
-      )}
-      <div className="flex items-center justify-between text-sm">
-        <button
-          type="button"
-          disabled={page <= 0}
-          className="text-primary disabled:opacity-40"
-          onClick={() => setPage((p) => p - 1)}
-        >
-          {t('admin.prev')}
-        </button>
-        <span className="text-on-surface-variant">
-          {page + 1} / {Math.max(1, Math.ceil(total / 20))}
-        </span>
-        <button
-          type="button"
-          disabled={(page + 1) * 20 >= total}
-          className="text-primary disabled:opacity-40"
-          onClick={() => setPage((p) => p + 1)}
-        >
-          {t('admin.next')}
-        </button>
+            ) : items.length === 0 ? (
+              <p className="px-3 py-8 text-sm text-on-surface-variant text-center">Никого не найдено</p>
+            ) : (
+              items.map((u) => {
+                const st = accountStatusLabel(u.account_status)
+                const isBlocked = u.account_status === 'suspended' || u.account_status === 'blocked'
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => setSelectedId(u.id)}
+                    className={`staff-row${selectedId === u.id ? ' is-active' : ''}`}
+                  >
+                    <div className="staff-row__top">
+                      <div>
+                        <div className="staff-row__name flex flex-wrap items-center gap-1.5">
+                          <span>{u.display_name || u.id}</span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${signupChannelBadgeClass(resolveSignupChannel(u))}`}
+                          >
+                            {signupChannelLabel(resolveSignupChannel(u), t)}
+                          </span>
+                        </div>
+                        <div className="staff-row__sub">{contactLine(u) || '—'}</div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className={`staff-pill ${isBlocked ? 'staff-pill--bad' : 'staff-pill--ok'}`}>
+                          {isBlocked ? 'заблокирован' : 'активен'}
+                        </span>
+                        <span className="staff-pill staff-pill--muted">{levelLabel(u.verification_level)}</span>
+                      </div>
+                    </div>
+                    <div className="staff-row__sub mt-1">{st}</div>
+                  </button>
+                )
+              })
+            )}
+          </div>
+          {(page > 0 || items.length >= 20) && (
+            <div className="flex justify-between gap-2 px-3 py-3 border-t border-[var(--staff-border)]">
+              <button
+                type="button"
+                className="staff-btn staff-btn--ghost"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+              >
+                Назад
+              </button>
+              <button
+                type="button"
+                className="staff-btn staff-btn--ghost"
+                disabled={items.length < 20}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Ещё
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="staff-panel">
+          <div className="staff-panel__head">
+            <h2 className="staff-panel__title">Карточка пользователя</h2>
+          </div>
+          <div className="staff-panel__body staff-panel__body--pad">
+            {!selected ? (
+              <p className="text-sm text-on-surface-variant py-10 text-center">Выберите человека слева</p>
+            ) : (
+              <>
+                <div className="staff-card-hero">
+                  <span className="staff-card-avatar">{initialOf(selected.display_name)}</span>
+                  <div>
+                    <h3 className="staff-card-hero__name">{selected.display_name || selected.id}</h3>
+                    <p className="staff-card-hero__meta">
+                      {blocked ? 'заблокирован' : 'активен'}
+                      {!blocked && selected.verification_level != null && selected.verification_level >= 3
+                        ? ' · может совершать сделки'
+                        : ''}
+                      {status ? ` · ${status}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="staff-link-stack">
+                  <Link to={adminPath(`/users/${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Верификация</div>
+                      <div className="staff-link-tile__sub">
+                        уровень {selected.verification_level ?? 0} · {levelLabel(selected.verification_level)}
+                      </div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                  <Link to={adminPath(`/deals?user=${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Сделки</div>
+                      <div className="staff-link-tile__sub">аренда и задания</div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                  <Link to={adminPath(`/listings?user=${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Объявления</div>
+                      <div className="staff-link-tile__sub">его публикации</div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                  <Link to={adminPath(`/payouts?user=${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Выплаты</div>
+                      <div className="staff-link-tile__sub">история выводов</div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                  <Link to={adminPath(`/inbox?user=${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Обращения</div>
+                      <div className="staff-link-tile__sub">переписка с поддержкой</div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                  <Link to={adminPath(`/users/${selected.id}`)} className="staff-link-tile">
+                    <div>
+                      <div className="staff-link-tile__title">Полная карточка</div>
+                      <div className="staff-link-tile__sub">блокировка, досье, детали</div>
+                    </div>
+                    <Icon name="chevron_right" size={20} />
+                  </Link>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   )

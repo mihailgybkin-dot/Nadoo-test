@@ -132,21 +132,25 @@ export default function AdminStaffDetail() {
           {actions.set_role && roles.length > 0 && (
             <div className="staff-card staff-card--pad" style={{ marginBottom: 16 }}>
               <p style={{ margin: '0 0 10px', fontWeight: 700 }}>Роль</p>
+              <div className="staff-chip-row" style={{ marginBottom: 12 }}>
+                {!roles.includes(card.role) && (
+                  <button type="button" className={`staff-chip${draftRole === card.role ? ' is-active' : ''}`} disabled>
+                    {staffRoleLabel(card.role)}
+                  </button>
+                )}
+                {roles.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`staff-chip${draftRole === r ? ' is-active' : ''}`}
+                    disabled={busy}
+                    onClick={() => setDraftRole(r)}
+                  >
+                    {staffRoleLabel(r)}
+                  </button>
+                ))}
+              </div>
               <div className="staff-actions">
-                <select
-                  className="staff-input"
-                  style={{ width: 'auto', minWidth: 240 }}
-                  value={draftRole}
-                  disabled={busy}
-                  onChange={(e) => setDraftRole(e.target.value)}
-                >
-                  {!roles.includes(card.role) && <option value={card.role}>{staffRoleLabel(card.role)}</option>}
-                  {roles.map((r) => (
-                    <option key={r} value={r}>
-                      {staffRoleLabel(r)}
-                    </option>
-                  ))}
-                </select>
                 <button
                   type="button"
                   className="staff-btn staff-btn--primary"

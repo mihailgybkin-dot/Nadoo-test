@@ -36,32 +36,54 @@ export default function AdminListings() {
 
   return (
     <div className="space-y-md">
-      <div className="flex flex-wrap gap-2">
-        <select
-          value={listingType}
-          onChange={(e) => {
-            setPage(0)
-            setListingType(e.target.value as 'rental' | 'task')
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="rental">{t('admin.typeRental')}</option>
-          <option value="task">{t('admin.typeTask')}</option>
-        </select>
-        <select
-          value={moderationStatus}
-          onChange={(e) => {
-            setPage(0)
-            setModerationStatus(e.target.value)
-          }}
-          className="rounded-lg border border-outline-variant/40 bg-surface-container-high px-3 py-2 text-sm"
-        >
-          <option value="">{t('admin.moderationAll')}</option>
-          <option value="pending">{t('admin.moderationPending')}</option>
-          <option value="approved">{t('admin.moderationApproved')}</option>
-          <option value="rejected">{t('admin.moderationRejected')}</option>
-          <option value="hidden">{t('admin.moderationHidden')}</option>
-        </select>
+      <div className="staff-toolbar staff-toolbar--stack">
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Тип</span>
+          <button
+            type="button"
+            className={`staff-chip${listingType === 'rental' ? ' is-active' : ''}`}
+            onClick={() => {
+              setPage(0)
+              setListingType('rental')
+            }}
+          >
+            {t('admin.typeRental')}
+          </button>
+          <button
+            type="button"
+            className={`staff-chip${listingType === 'task' ? ' is-active' : ''}`}
+            onClick={() => {
+              setPage(0)
+              setListingType('task')
+            }}
+          >
+            {t('admin.typeTask')}
+          </button>
+        </div>
+        <div className="staff-chip-row">
+          <span className="staff-chip-row__label">Модерация</span>
+          {(
+            [
+              ['', t('admin.moderationAll')],
+              ['pending', t('admin.moderationPending')],
+              ['approved', t('admin.moderationApproved')],
+              ['rejected', t('admin.moderationRejected')],
+              ['hidden', t('admin.moderationHidden')],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value || 'all'}
+              type="button"
+              className={`staff-chip${moderationStatus === value ? ' is-active' : ''}`}
+              onClick={() => {
+                setPage(0)
+                setModerationStatus(value)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
